@@ -1,0 +1,29 @@
+# Web App (`@revalon/web`)
+
+Next.js 16 App Router frontend for Revalon.
+
+## Responsibilities
+
+- Wallet/auth UX via Privy + Wagmi.
+- Fetching API data through `@revalon/sdk`.
+- Rendering portfolio decomposition, dynamic LTV, drift monitor, earn dashboard.
+
+## Run
+
+```bash
+pnpm --filter @revalon/web dev
+pnpm --filter @revalon/web build
+pnpm --filter @revalon/web start
+```
+
+## Auth and API behavior
+
+- The SDK client is initialized in `src/app/providers.tsx`.
+- Protected hooks only run when `usePrivy().authenticated` is true.
+- API base URL is empty in-browser; `/api/v1/*` is rewritten in `next.config.mjs`.
+
+## Styling guidance
+
+- Global theme lives in `src/app/globals.css`.
+- Reusable shell/navigation in `src/components/Shell.tsx`.
+- Use existing utility classes (`card`, `btn-primary`, `pill-*`) for consistency.

@@ -1,6 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { Pool } from '@revalon/sdk';
+import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 
 export function usePoolStats() {
@@ -19,9 +20,10 @@ export function useApyHistory(days = 30) {
 }
 
 export function useLenderPosition(address: string | undefined) {
+  const { authenticated } = usePrivy();
   return useQuery({
     queryKey: ['lender-position', address],
-    enabled: !!address,
+    enabled: !!address && authenticated,
     queryFn: () => Pool.getLenderPosition(getClient(), address!),
   });
 }

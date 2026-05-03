@@ -1,12 +1,14 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Kalshi } from '@revalon/sdk';
+import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 
 export function useKalshiPositions(address: string | undefined) {
+  const { authenticated } = usePrivy();
   return useQuery({
     queryKey: ['kalshi-positions', address],
-    enabled: !!address,
+    enabled: !!address && authenticated,
     queryFn: () => Kalshi.getKalshiPositions(getClient(), address!),
   });
 }

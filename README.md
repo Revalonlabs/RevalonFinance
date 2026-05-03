@@ -155,6 +155,42 @@ pnpm install && pnpm typecheck && pnpm --filter @revalon/web build
 cd services/api && go test ./... -count=1
 ```
 
+### 5. API contract reference
+
+- OpenAPI spec: `openapi.yaml`
+- Route wiring source of truth: `services/api/internal/httpapi/router.go`
+
+### 6. CI/CD guardrails
+
+GitHub Actions workflows:
+
+- `.github/workflows/ci.yml` — critical quality gates on push/PR:
+  - pnpm install + workspace typecheck
+  - lint
+  - web production build
+  - contracts compile + tests
+  - API gofmt/vet/tests
+  - Docker compose image build smoke
+- `.github/workflows/cd.yml` — image build/publish + optional DigitalOcean SSH deploy.
+
+### 7. Auth troubleshooting (`unauthorized`)
+
+Protected endpoints (`/api/v1/loans*`, `/api/v1/admin*`, several `/pool` and `/kalshi`
+routes) **must** receive a Privy bearer token. A 401 here is usually expected when:
+
+- user is not signed in yet, or
+- frontend fired protected queries before auth state was ready.
+
+This repo now guards protected hooks behind `usePrivy().authenticated`, and the API
+client singleton updates token provider dynamically so auth headers are attached once
+login completes.
+
+If you still see 401s:
+
+1. Confirm browser request has `Authorization: Bearer ...` header.
+2. Confirm token audience matches `PRIVY_APP_ID`.
+3. Confirm backend JWKS URL resolves and server clock is sane.
+
 ### Troubleshooting Redis / Docker Compose
 
 **`No such image: redis:7.x-alpine`**  
@@ -171,6 +207,52 @@ These come from corrupted Docker Desktop / Compose state, not from this repo. Tr
 1. `docker compose down -v`
 2. Quit Docker Desktop fully, start it again  
 3. **Reset / factory reset** Docker Desktop only if you're comfortable losing local images/containers  
+
+---
+
+## Deployment strategy (DigitalOcean)
+
+### Recommended: Docker Compose on a single Droplet (v1)
+
+Use one repo + Compose deployment first:
+
+- faster setup and simpler rollback,
+- easier parity with local dev,
+- one place to manage env vars and service networking.
+
+Good fit while traffic is moderate and team size is small.
+
+### When to split into separate containers/services
+
+Move to split services when you need:
+
+- independent scaling for web vs API,
+- strict blast-radius isolation,
+- blue/green or canary deploys per service,
+- separate ownership/security boundaries.
+
+Practical progression:
+
+1. Start with Compose on Droplet.
+2. Move images to GHCR (already in CD workflow).
+3. Shift API/web to managed container platform (or Kubernetes) once ops needs justify it.
+
+---
+
+## Operator notes for LLM-assisted debugging
+
+For fast context gathering:
+
+1. Read `README.md`, then directory READMEs (`apps/*`, `services/api`, `packages/*`).
+2. Use `openapi.yaml` for endpoint intent and auth expectations.
+3. Check `services/api/internal/httpapi/router.go` for real route middleware.
+4. Verify money type boundaries (`AtomicAmount` in TS, integer/decimal in Go).
+5. Run smoke commands before deep debugging:
+   - `pnpm turbo typecheck --force`
+   - `pnpm --filter @revalon/web build`
+   - `cd services/api && go test ./... -count=1`
+   - `curl http://localhost:8080/healthz`
+   - `curl http://localhost:3000/api/v1/pool/stats`
 
 ---
 

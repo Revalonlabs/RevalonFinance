@@ -1,0 +1,703 @@
+openapi: 3.1.0
+info:
+  title: Revalon Finance API
+  version: 1.0.0
+  description: |
+    Revalon backend API for floor-aware lending on prediction markets.
+    Monetary values are atomic strings (USDC 6 decimals).
+servers:
+  - url: http://localhost:8080
+    description: Local API
+  - url: https://app.revalonlabs.xyz
+    description: Production gateway
+tags:
+  - name: Health
+  - name: Portfolio
+  - name: Quotes
+  - name: Loans
+  - name: Pool
+  - name: Kalshi
+  - name: Admin
+  - name: Liquidation
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  ts:
+                    type: integer
+  /api/v1/portfolio/{address}:
+    get:
+      tags: [Portfolio]
+      summary: Fetch and persist latest Polymarket portfolio snapshot
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+      responses:
+        "200":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioSnapshot"
+    post:
+      tags: [Portfolio]
+      summary: Refresh portfolio snapshot
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+      responses:
+        "200":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioSnapshot"
+  /api/v1/quotes:
+    post:
+      tags: [Quotes]
+      summary: Create signed quote for borrower
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+      responses:
+        "200":
+          description: Quote created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/quotes/{quoteId}:
+    get:
+      tags: [Quotes]
+      summary: Get quote by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: quoteId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Quote
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/loans:
+    get:
+      tags: [Loans]
+      summary: List loans for borrower
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: borrower
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Loan list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  loans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Loan"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/loans/{loanId}:
+    get:
+      tags: [Loans]
+      summary: Get loan by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanIdPath"
+      responses:
+        "200":
+          description: Loan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/loans/{loanId}/drift:
+    get:
+      tags: [Loans]
+      summary: Get drift metrics for a loan
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanIdPath"
+      responses:
+        "200":
+          description: Drift states
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  states:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DriftState"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/loans/open-submissions:
+    post:
+      tags: [Loans]
+      summary: Record open-loan transaction submission
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId, txHash]
+              properties:
+                quoteId:
+                  type: string
+                txHash:
+                  type: string
+      responses:
+        "200":
+          description: Accepted
+  /api/v1/loans/{loanId}/repay-preview:
+    get:
+      tags: [Loans]
+      summary: Preview repayment values
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanIdPath"
+      responses:
+        "200":
+          description: Repay preview
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/v1/loans/{loanId}/repay-submission:
+    post:
+      tags: [Loans]
+      summary: Record repay transaction submission
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [txHash]
+              properties:
+                txHash:
+                  type: string
+      responses:
+        "200":
+          description: Accepted
+  /api/v1/pool/stats:
+    get:
+      tags: [Pool]
+      summary: Pool aggregate stats
+      responses:
+        "200":
+          description: Pool stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoolStats"
+  /api/v1/pool/apy-history:
+    get:
+      tags: [Pool]
+      summary: APY history
+      parameters:
+        - in: query
+          name: days
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: APY points
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/v1/pool/position/{address}:
+    get:
+      tags: [Pool]
+      summary: Lender position
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+      responses:
+        "200":
+          description: Position
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/v1/pool/deposit-submission:
+    post:
+      tags: [Pool]
+      summary: Record deposit tx
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [txHash, usdcAtomic]
+              properties:
+                txHash:
+                  type: string
+                usdcAtomic:
+                  $ref: "#/components/schemas/AtomicAmount"
+      responses:
+        "200":
+          description: Accepted
+  /api/v1/pool/withdraw-submission:
+    post:
+      tags: [Pool]
+      summary: Record withdraw tx
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [txHash, rlUsdcAtomic]
+              properties:
+                txHash:
+                  type: string
+                rlUsdcAtomic:
+                  $ref: "#/components/schemas/AtomicAmount"
+      responses:
+        "200":
+          description: Accepted
+  /api/v1/kalshi/api-key:
+    post:
+      tags: [Kalshi]
+      summary: Store encrypted Kalshi API key
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, apiKey]
+              properties:
+                address:
+                  type: string
+                apiKey:
+                  type: string
+                subAccountId:
+                  type: string
+      responses:
+        "200":
+          description: Stored
+  /api/v1/kalshi/positions/{address}:
+    get:
+      tags: [Kalshi]
+      summary: Get Kalshi health/positions for user
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+      responses:
+        "200":
+          description: Kalshi status
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/v1/kalshi/portfolio-snapshot:
+    post:
+      tags: [Kalshi]
+      summary: Build Kalshi portfolio snapshot
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address:
+                  type: string
+      responses:
+        "200":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioSnapshot"
+  /api/v1/admin/system-status:
+    get:
+      tags: [Admin]
+      summary: System mode + policy status
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Policy/system status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStatus"
+  /api/v1/admin/markets:
+    get:
+      tags: [Admin]
+      summary: List allowlisted markets
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Markets
+    post:
+      tags: [Admin]
+      summary: Upsert allowlist market
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Upserted
+  /api/v1/admin/audit-events:
+    get:
+      tags: [Admin]
+      summary: List recent audit events
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Audit events
+  /api/v1/admin/drift/active:
+    get:
+      tags: [Admin]
+      summary: List active drift alerts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ActiveDriftAlert"
+  /api/v1/admin/categories:
+    get:
+      tags: [Admin]
+      summary: Category utilization against configured caps
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Category usage
+  /api/v1/admin/shadow-analyse:
+    post:
+      tags: [Admin]
+      summary: Run underwriting without creating a quote
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, source]
+              properties:
+                address:
+                  type: string
+                source:
+                  type: string
+                  enum: [polymarket, kalshi]
+      responses:
+        "200":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioSnapshot"
+  /api/v1/loans/{loanId}/liquidation-plan:
+    post:
+      tags: [Liquidation]
+      summary: Generate liquidation plan
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanIdPath"
+      responses:
+        "200":
+          description: Plan
+  /api/v1/liquidations/{planId}/approve:
+    post:
+      tags: [Liquidation]
+      summary: Approve liquidation plan
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approval accepted
+  /api/v1/liquidations/{planId}:
+    get:
+      tags: [Liquidation]
+      summary: Get liquidation plan
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Plan
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AddressPath:
+      in: path
+      name: address
+      required: true
+      schema:
+        type: string
+      description: 0x-prefixed wallet address
+    LoanIdPath:
+      in: path
+      name: loanId
+      required: true
+      schema:
+        type: string
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    AtomicAmount:
+      type: string
+      description: Integer string in 6-decimal atomic units
+      example: "85000000"
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    QuoteRequest:
+      type: object
+      required: [borrowerAddress, principalAtomic, collateralHash]
+      properties:
+        borrowerAddress:
+          type: string
+        principalAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        collateralHash:
+          type: string
+        source:
+          type: string
+          enum: [polymarket, kalshi]
+    QuoteResponse:
+      type: object
+      properties:
+        quoteId:
+          type: string
+        borrower:
+          type: string
+        principalAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        feeAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        debtAtMaturityAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        maturityTs:
+          type: integer
+        expiresAt:
+          type: integer
+        state:
+          type: string
+        borrowBaseAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        effectiveLtvBps:
+          type: integer
+    Loan:
+      type: object
+      additionalProperties: true
+      description: Loan schema is sourced from services/api/internal/loans and @revalon/types
+    PoolStats:
+      type: object
+      properties:
+        totalDepositsAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        deployedCapitalAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        reserveFundAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        exchangeRate:
+          type: string
+        apyBps:
+          type: integer
+        utilisationBps:
+          type: integer
+        trailing30dApyBps:
+          type: integer
+        zone:
+          type: string
+        withdrawalQueueDepthAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        reserveTopupBudgetAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+    PortfolioSnapshot:
+      type: object
+      additionalProperties: true
+    DriftState:
+      type: object
+      properties:
+        loanId:
+          type: string
+        conditionId:
+          type: string
+        alertLevel:
+          type: string
+          enum: [none, yellow, orange, red]
+        absoluteDriftBps:
+          type: integer
+        velocityBpsPerHour:
+          type: string
+        residualValuePct:
+          type: string
+        volumeDecayPct:
+          type: string
+        xplatformDeltaBps:
+          type: integer
+    ActiveDriftAlert:
+      type: object
+      properties:
+        loanId:
+          type: string
+        conditionId:
+          type: string
+        borrowerAddress:
+          type: string
+        alertLevel:
+          type: string
+        triggerReasons:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        metricsSnapshot:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    SystemStatus:
+      type: object
+      properties:
+        mode:
+          type: string
+        policyVersion:
+          type: integer
+        ltvFloorBps:
+          type: integer
+        ltvRiskBps:
+          type: integer
+        ltvKalshiFloorBps:
+          type: integer
+        ltvKalshiRiskBps:
+          type: integer
+        perBorrowerCapAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        globalCapAtomic:
+          $ref: "#/components/schemas/AtomicAmount"
+        settlementAsset:
+          type: string
+        policySigner:
+          type: string
