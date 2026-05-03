@@ -17,6 +17,14 @@ go run ./cmd/api
 go test ./... -count=1
 ```
 
+## Pre-push checks
+
+```bash
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+```
+
 ## Data + migrations
 
 - SQL migrations in `migrations/`.

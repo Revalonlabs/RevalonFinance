@@ -33,11 +33,11 @@ type ArbSnapshot struct {
 // Cache TTL is intentionally short (60s) — drift monitor reacts to events but
 // we still want to spread RPS across loans evenly.
 type PredexyArbFeed struct {
-	client   *marketsync.PredexyClient
-	mu       sync.RWMutex
-	cache    map[string]ArbSnapshot
-	fetchAt  time.Time
-	ttl      time.Duration
+	client  *marketsync.PredexyClient
+	mu      sync.RWMutex
+	cache   map[string]ArbSnapshot
+	fetchAt time.Time
+	ttl     time.Duration
 }
 
 func NewPredexyArbFeed(client *marketsync.PredexyClient, ttl time.Duration) *PredexyArbFeed {

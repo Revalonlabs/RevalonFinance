@@ -1,9 +1,9 @@
 // Package liquidation builds and tracks recovery plans.
 //
 // Plan generation strategy (system design §5.4):
-//   1. Redeem any condition that has resolved → exact payout.
-//   2. Merge YES+NO pairs for the loan's collateral on still-active markets.
-//   3. Sell residual side for any remaining shortfall (off-chain DEX, OZ Defender).
+//  1. Redeem any condition that has resolved → exact payout.
+//  2. Merge YES+NO pairs for the loan's collateral on still-active markets.
+//  3. Sell residual side for any remaining shortfall (off-chain DEX, OZ Defender).
 package liquidation
 
 import (
@@ -22,8 +22,8 @@ import (
 type StepType string
 
 const (
-	StepMerge       StepType = "merge"
-	StepRedeem      StepType = "redeem"
+	StepMerge        StepType = "merge"
+	StepRedeem       StepType = "redeem"
 	StepResidualSale StepType = "residual_sale"
 )
 
@@ -48,31 +48,31 @@ const (
 )
 
 type Step struct {
-	StepNo                int    `json:"stepNo"`
-	StepType              string `json:"stepType"`
-	ConditionID           string `json:"conditionId"`
-	QtyAtomic             string `json:"qtyAtomic"`
+	StepNo                 int    `json:"stepNo"`
+	StepType               string `json:"stepType"`
+	ConditionID            string `json:"conditionId"`
+	QtyAtomic              string `json:"qtyAtomic"`
 	ExpectedRecoveryAtomic string `json:"expectedRecoveryAtomic"`
-	ActualRecoveryAtomic  string `json:"actualRecoveryAtomic,omitempty"`
-	State                 string `json:"state"`
-	ExecutedTxHash        string `json:"executedTxHash,omitempty"`
-	Notes                 string `json:"notes,omitempty"`
+	ActualRecoveryAtomic   string `json:"actualRecoveryAtomic,omitempty"`
+	State                  string `json:"state"`
+	ExecutedTxHash         string `json:"executedTxHash,omitempty"`
+	Notes                  string `json:"notes,omitempty"`
 }
 
 type Plan struct {
-	PlanID                       string `json:"planId"`
-	LoanID                       string `json:"loanId"`
-	State                        string `json:"state"`
-	RequiredRecoveryAtomic       string `json:"requiredRecoveryAtomic"`
-	ExpectedFloorRecoveryAtomic  string `json:"expectedFloorRecoveryAtomic"`
+	PlanID                         string `json:"planId"`
+	LoanID                         string `json:"loanId"`
+	State                          string `json:"state"`
+	RequiredRecoveryAtomic         string `json:"requiredRecoveryAtomic"`
+	ExpectedFloorRecoveryAtomic    string `json:"expectedFloorRecoveryAtomic"`
 	ExpectedResidualRecoveryAtomic string `json:"expectedResidualRecoveryAtomic"`
-	NaiveBenchmarkAtomic         string `json:"naiveBenchmarkAtomic"`
-	CreatedAt                    int64  `json:"createdAt"`
-	ApprovedAt                   *int64 `json:"approvedAt,omitempty"`
-	FinalisedAt                  *int64 `json:"finalisedAt,omitempty"`
-	SurplusReturnedAtomic        string `json:"surplusReturnedAtomic,omitempty"`
-	ShortfallAtomic              string `json:"shortfallAtomic,omitempty"`
-	Steps                        []Step `json:"steps"`
+	NaiveBenchmarkAtomic           string `json:"naiveBenchmarkAtomic"`
+	CreatedAt                      int64  `json:"createdAt"`
+	ApprovedAt                     *int64 `json:"approvedAt,omitempty"`
+	FinalisedAt                    *int64 `json:"finalisedAt,omitempty"`
+	SurplusReturnedAtomic          string `json:"surplusReturnedAtomic,omitempty"`
+	ShortfallAtomic                string `json:"shortfallAtomic,omitempty"`
+	Steps                          []Step `json:"steps"`
 }
 
 type Service struct {

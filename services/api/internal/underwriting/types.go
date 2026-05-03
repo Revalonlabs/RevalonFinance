@@ -18,34 +18,34 @@ const (
 
 // PositionLeg is one (conditionId, YES qty, NO qty) view of a borrower's portfolio.
 type PositionLeg struct {
-	ConditionID  string
-	YesTokenID   string // numeric string (uint256)
-	NoTokenID    string
-	YesAtomic    money.Atomic
-	NoAtomic     money.Atomic
-	Source       PositionSource
+	ConditionID   string
+	YesTokenID    string // numeric string (uint256)
+	NoTokenID     string
+	YesAtomic     money.Atomic
+	NoAtomic      money.Atomic
+	Source        PositionSource
 	IsAllowlisted bool
 	// Last residual price in atomic USDC per contract for the residual side.
 	// Must be 0..1_000_000.
 	ResidualPriceAtomic money.Atomic
-	UnsupportedReason string
-	MarketTitle string
+	UnsupportedReason   string
+	MarketTitle         string
 }
 
 // Decomposed is the per-leg classification.
 type Decomposed struct {
-	Floor     money.Atomic
-	Risk      money.Atomic
-	Unsupported money.Atomic
+	Floor        money.Atomic
+	Risk         money.Atomic
+	Unsupported  money.Atomic
 	ResidualSide string // "YES" | "NO" | "NONE"
 }
 
 // Breakdown sums the legs into the totals the API + UI consume.
 type Breakdown struct {
-	Floor          money.Atomic
-	Risk           money.Atomic
-	Unsupported    money.Atomic
-	BorrowableNow  money.Atomic
+	Floor         money.Atomic
+	Risk          money.Atomic
+	Unsupported   money.Atomic
+	BorrowableNow money.Atomic
 }
 
 // LTVParams: bps applied to the floor & risk values for the bucket.
@@ -69,6 +69,6 @@ type FeeTier struct {
 
 // FeeTierConfig drives ComputeFee.
 type FeeTierConfig struct {
-	Tiers              []FeeTier
-	KalshiPremiumBps   int
+	Tiers            []FeeTier
+	KalshiPremiumBps int
 }

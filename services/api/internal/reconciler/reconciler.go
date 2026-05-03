@@ -2,12 +2,12 @@
 // events and materialises them into the DB.
 //
 // Pattern:
-//   1. Track last_processed_block per contract in `reconciler_state`.
-//   2. Poll every N seconds with FilterLogs() (Alchemy doesn't always support WS
-//      reliably on Amoy).
-//   3. Wait for `BlockConfirmations` confirmations before treating an event as
-//      final to survive reorgs (Polygon Amoy occasionally reorgs).
-//   4. (tx_hash, log_index) uniqueness in `loan_events` gives exactly-once.
+//  1. Track last_processed_block per contract in `reconciler_state`.
+//  2. Poll every N seconds with FilterLogs() (Alchemy doesn't always support WS
+//     reliably on Amoy).
+//  3. Wait for `BlockConfirmations` confirmations before treating an event as
+//     final to survive reorgs (Polygon Amoy occasionally reorgs).
+//  4. (tx_hash, log_index) uniqueness in `loan_events` gives exactly-once.
 package reconciler
 
 import (
@@ -45,12 +45,12 @@ const (
 var maxBlocksPerPoll = defaultMaxBlocksPerPoll
 
 type Reconciler struct {
-	chain        *contracts.Client
-	loans        *loans.Store
-	quotes       *quotes.Service
-	pool         *lendingpool.Service
-	liquidation  *liquidation.Service
-	log          *zap.Logger
+	chain         *contracts.Client
+	loans         *loans.Store
+	quotes        *quotes.Service
+	pool          *lendingpool.Service
+	liquidation   *liquidation.Service
+	log           *zap.Logger
 	confirmations uint64
 }
 
@@ -232,20 +232,20 @@ func (r *Reconciler) onLoanOpened(ctx context.Context, lg types.Log) error {
 	quoteHashHex := lg.Topics[3].Hex()
 
 	rec := &loans.LoanRecord{
-		LoanID:                 loanID,
-		BorrowerAddress:        strings.ToLower(borrower),
-		State:                  "active",
-		PrincipalAtomic:        b.Principal.String(),
-		FeeAtomic:              b.Fee.String(),
-		DebtAtMaturityAtomic:   b.DebtAtMaturity.String(),
-		OutstandingDebtAtomic:  b.DebtAtMaturity.String(),
-		SettlementAsset:        strings.ToLower(r.chain.SettlementAsset.Hex()),
-		OpenedAt:               time.Now().Unix(),
-		MaturityTs:             int64(b.MaturityTs),
-		HealthFactor:           "1.50000000",
-		CollateralHash:         "",
-		PolicyVersion:          b.PolicyVersion,
-		OpenedTxHash:           ptrStr(lg.TxHash.Hex()),
+		LoanID:                loanID,
+		BorrowerAddress:       strings.ToLower(borrower),
+		State:                 "active",
+		PrincipalAtomic:       b.Principal.String(),
+		FeeAtomic:             b.Fee.String(),
+		DebtAtMaturityAtomic:  b.DebtAtMaturity.String(),
+		OutstandingDebtAtomic: b.DebtAtMaturity.String(),
+		SettlementAsset:       strings.ToLower(r.chain.SettlementAsset.Hex()),
+		OpenedAt:              time.Now().Unix(),
+		MaturityTs:            int64(b.MaturityTs),
+		HealthFactor:          "1.50000000",
+		CollateralHash:        "",
+		PolicyVersion:         b.PolicyVersion,
+		OpenedTxHash:          ptrStr(lg.TxHash.Hex()),
 	}
 
 	if err := r.loans.UpsertLoan(ctx, rec); err != nil {
@@ -281,8 +281,8 @@ func (r *Reconciler) onLiquidationPlanned(ctx context.Context, lg types.Log) err
 func (r *Reconciler) onLoanClosedByLiquidation(ctx context.Context, lg types.Log) error {
 	abi := contracts.LoanManagerABI
 	type body struct {
-		RecoveredUsdc      *big.Int
-		SurplusToBorrower  *big.Int
+		RecoveredUsdc     *big.Int
+		SurplusToBorrower *big.Int
 	}
 	var b body
 	if err := abi.UnpackIntoInterface(&b, "LoanClosedByLiquidation", lg.Data); err != nil {
@@ -343,11 +343,11 @@ func (r *Reconciler) handleExecutorEvent(ctx context.Context, lg types.Log) erro
 	abi := contracts.LiquidationExecutorABI
 	if step, ok := abi.Events["StepExecuted"]; ok && lg.Topics[0] == step.ID {
 		var b struct {
-			StepType        uint8
-			ConditionId     [32]byte
-			Amount          *big.Int
-			ActualRecovery  *big.Int
-			State           uint8
+			StepType       uint8
+			ConditionId    [32]byte
+			Amount         *big.Int
+			ActualRecovery *big.Int
+			State          uint8
 		}
 		if err := abi.UnpackIntoInterface(&b, "StepExecuted", lg.Data); err != nil {
 			return err

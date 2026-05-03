@@ -39,36 +39,36 @@ const (
 
 // DriftState is the per-loan, per-condition snapshot used as input.
 type DriftState struct {
-	LoanID                string
-	ConditionID           string
-	BorrowerAddress       string
+	LoanID          string
+	ConditionID     string
+	BorrowerAddress string
 
 	BaselineProb          decimal.Decimal
 	BaselineResidualValue int64
 	BaselineVolume24h     int64
 	BaselineXPlatformBPS  int64
 
-	CurrentProb           decimal.Decimal
-	CurrentResidualValue  int64
-	CurrentVolume24h      int64
-	CurrentXPlatformBPS   int64
+	CurrentProb          decimal.Decimal
+	CurrentResidualValue int64
+	CurrentVolume24h     int64
+	CurrentXPlatformBPS  int64
 
-	PriorProb             decimal.Decimal
-	PriorCheckAt          time.Time
-	LastCheckedAt         time.Time
-	PriorAlertLevel       string
+	PriorProb       decimal.Decimal
+	PriorCheckAt    time.Time
+	LastCheckedAt   time.Time
+	PriorAlertLevel string
 }
 
 // DriftMetrics is the function's output, written to drift_states for telemetry.
 type DriftMetrics struct {
-	AbsoluteDriftBPS    int64
-	Direction           string
-	VelocityBPSPerHour  decimal.Decimal
-	ResidualValuePct    decimal.Decimal
-	VolumeDecayPct      decimal.Decimal
-	XPlatformDeltaBPS   int64
-	AlertLevel          string
-	Triggers            []string
+	AbsoluteDriftBPS   int64
+	Direction          string
+	VelocityBPSPerHour decimal.Decimal
+	ResidualValuePct   decimal.Decimal
+	VolumeDecayPct     decimal.Decimal
+	XPlatformDeltaBPS  int64
+	AlertLevel         string
+	Triggers           []string
 }
 
 // ComputeDriftMetrics returns the drift signals + alert level for one state.

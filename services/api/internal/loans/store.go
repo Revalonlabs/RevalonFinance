@@ -19,37 +19,37 @@ import (
 
 // LoanRecord is a fully-hydrated view returned by the API.
 type LoanRecord struct {
-	LoanID                 string             `json:"loanId"`
-	BorrowerAddress        string             `json:"borrowerAddress"`
-	State                  string             `json:"state"`
-	PrincipalAtomic        string             `json:"principalAtomic"`
-	FeeAtomic              string             `json:"feeAtomic"`
-	OutstandingDebtAtomic  string             `json:"outstandingDebtAtomic"`
-	DebtAtMaturityAtomic   string             `json:"debtAtMaturityAtomic"`
-	SettlementAsset        string             `json:"settlementAsset"`
-	OpenedAt               int64              `json:"openedAt"`
-	MaturityTs             int64              `json:"maturityTs"`
-	ClosedAt               *int64             `json:"closedAt,omitempty"`
-	CloseReason            *string            `json:"closeReason,omitempty"`
-	OpenedTxHash           *string            `json:"openedTxHash,omitempty"`
-	ClosedTxHash           *string            `json:"closedTxHash,omitempty"`
-	HealthFactor           string             `json:"healthFactor"`
-	Collateral             []CollateralLeg    `json:"collateral"`
-	CollateralHash         string             `json:"collateralHash"`
-	PolicyVersion          uint64             `json:"policyVersion"`
+	LoanID                string          `json:"loanId"`
+	BorrowerAddress       string          `json:"borrowerAddress"`
+	State                 string          `json:"state"`
+	PrincipalAtomic       string          `json:"principalAtomic"`
+	FeeAtomic             string          `json:"feeAtomic"`
+	OutstandingDebtAtomic string          `json:"outstandingDebtAtomic"`
+	DebtAtMaturityAtomic  string          `json:"debtAtMaturityAtomic"`
+	SettlementAsset       string          `json:"settlementAsset"`
+	OpenedAt              int64           `json:"openedAt"`
+	MaturityTs            int64           `json:"maturityTs"`
+	ClosedAt              *int64          `json:"closedAt,omitempty"`
+	CloseReason           *string         `json:"closeReason,omitempty"`
+	OpenedTxHash          *string         `json:"openedTxHash,omitempty"`
+	ClosedTxHash          *string         `json:"closedTxHash,omitempty"`
+	HealthFactor          string          `json:"healthFactor"`
+	Collateral            []CollateralLeg `json:"collateral"`
+	CollateralHash        string          `json:"collateralHash"`
+	PolicyVersion         uint64          `json:"policyVersion"`
 }
 
 type CollateralLeg struct {
-	ConditionID       string `json:"conditionId"`
-	MarketTitle       string `json:"marketTitle,omitempty"`
-	YesTokenID        string `json:"yesTokenId"`
-	NoTokenID         string `json:"noTokenId"`
-	YesQtyAtomic      string `json:"yesQtyAtomic"`
-	NoQtyAtomic       string `json:"noQtyAtomic"`
-	FloorPairsAtomic  string `json:"floorPairsAtomic"`
-	ResidualAtomic    string `json:"residualAtomic"`
-	ResidualSide      string `json:"residualSide,omitempty"`
-	Source            string `json:"source"`
+	ConditionID      string `json:"conditionId"`
+	MarketTitle      string `json:"marketTitle,omitempty"`
+	YesTokenID       string `json:"yesTokenId"`
+	NoTokenID        string `json:"noTokenId"`
+	YesQtyAtomic     string `json:"yesQtyAtomic"`
+	NoQtyAtomic      string `json:"noQtyAtomic"`
+	FloorPairsAtomic string `json:"floorPairsAtomic"`
+	ResidualAtomic   string `json:"residualAtomic"`
+	ResidualSide     string `json:"residualSide,omitempty"`
+	Source           string `json:"source"`
 }
 
 type Store struct{ db *db.Pool }

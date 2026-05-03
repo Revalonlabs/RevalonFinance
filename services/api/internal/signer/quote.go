@@ -2,8 +2,8 @@
 //
 // The on-chain RelayLoanManager uses the OZ EIP712 helper with:
 //
-//   domain   = ("RevalonLoanManager", "1", chainId, loanManagerAddress)
-//   typehash = keccak256("Quote(address borrower,uint256 principal,uint256 fee,uint256 debtAtMaturity,uint64 maturityTs,uint64 expiresAt,bytes32 collateralHash,uint64 policyVersion,bytes32 nonce,address settlementAsset)")
+//	domain   = ("RevalonLoanManager", "1", chainId, loanManagerAddress)
+//	typehash = keccak256("Quote(address borrower,uint256 principal,uint256 fee,uint256 debtAtMaturity,uint64 maturityTs,uint64 expiresAt,bytes32 collateralHash,uint64 policyVersion,bytes32 nonce,address settlementAsset)")
 //
 // This file recreates the same digest off-chain so the policy signer (or AWS
 // KMS in production) can produce a signature accepted by the contract.
@@ -36,16 +36,16 @@ var (
 
 // Quote mirrors the Solidity struct.
 type Quote struct {
-	Borrower         common.Address
-	Principal        *big.Int
-	Fee              *big.Int
-	DebtAtMaturity   *big.Int
-	MaturityTs       uint64
-	ExpiresAt        uint64
-	CollateralHash   [32]byte
-	PolicyVersion    uint64
-	Nonce            [32]byte
-	SettlementAsset  common.Address
+	Borrower        common.Address
+	Principal       *big.Int
+	Fee             *big.Int
+	DebtAtMaturity  *big.Int
+	MaturityTs      uint64
+	ExpiresAt       uint64
+	CollateralHash  [32]byte
+	PolicyVersion   uint64
+	Nonce           [32]byte
+	SettlementAsset common.Address
 }
 
 // DomainSeparator computes the EIP-712 domain separator for a deployment.

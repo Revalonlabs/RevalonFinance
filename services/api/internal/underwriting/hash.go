@@ -12,10 +12,10 @@ import (
 // and to bind the off-chain quote to a specific portfolio observation.
 //
 // Algorithm:
-//   1. Sort legs by conditionId.
-//   2. Concatenate: address|source|policyVersion|leg1|leg2|...
-//      where each leg is conditionId|yesQty|noQty|residualPrice|isAllowlisted.
-//   3. SHA-256 → 32 bytes → hex with 0x prefix.
+//  1. Sort legs by conditionId.
+//  2. Concatenate: address|source|policyVersion|leg1|leg2|...
+//     where each leg is conditionId|yesQty|noQty|residualPrice|isAllowlisted.
+//  3. SHA-256 → 32 bytes → hex with 0x prefix.
 //
 // SHA-256 (not keccak) is fine here because this digest is NEVER consumed
 // on-chain. The on-chain bundle hash uses keccak256 via the LoanManager.

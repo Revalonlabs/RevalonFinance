@@ -41,23 +41,23 @@ type Position struct {
 }
 
 type HealthStatus struct {
-	Address               string     `json:"address"`
-	ApiKeyOk              bool       `json:"apiKeyOk"`
-	LastPolledAt          int64      `json:"lastPolledAt"`
-	PositionsValueAtomic  string     `json:"positionsValueAtomic"`
-	BaselineValueAtomic   string     `json:"baselineValueAtomic"`
-	DrawdownBps           int        `json:"drawdownBps"`
-	MarginCallActive      bool       `json:"marginCallActive"`
-	MarginCallExpiresAt   int64      `json:"marginCallExpiresAt,omitempty"`
-	Positions             []Position `json:"positions"`
+	Address              string     `json:"address"`
+	ApiKeyOk             bool       `json:"apiKeyOk"`
+	LastPolledAt         int64      `json:"lastPolledAt"`
+	PositionsValueAtomic string     `json:"positionsValueAtomic"`
+	BaselineValueAtomic  string     `json:"baselineValueAtomic"`
+	DrawdownBps          int        `json:"drawdownBps"`
+	MarginCallActive     bool       `json:"marginCallActive"`
+	MarginCallExpiresAt  int64      `json:"marginCallExpiresAt,omitempty"`
+	Positions            []Position `json:"positions"`
 }
 
 // Service is the Kalshi API + storage layer.
 type Service struct {
-	db          *db.Pool
-	baseURL     string
-	httpClient  *http.Client
-	encKey      []byte // 32-byte symmetric key (dev fallback for KMS envelope encryption)
+	db         *db.Pool
+	baseURL    string
+	httpClient *http.Client
+	encKey     []byte // 32-byte symmetric key (dev fallback for KMS envelope encryption)
 }
 
 // NewService constructs a Service. `localKey` is the dev-only AES key used if
@@ -129,9 +129,9 @@ func (s *Service) FetchPositions(ctx context.Context, address string) ([]Positio
 		MarketPositions []struct {
 			Ticker       string `json:"ticker"`
 			Title        string `json:"title"`
-			Position     int64  `json:"position"`         // signed: yes - no
-			Quantity     int64  `json:"quantity"`         // total contracts
-			LastPrice    int    `json:"last_price"`       // cents 1..99
+			Position     int64  `json:"position"`   // signed: yes - no
+			Quantity     int64  `json:"quantity"`   // total contracts
+			LastPrice    int    `json:"last_price"` // cents 1..99
 			Status       string `json:"status"`
 			ExpirationTs int64  `json:"expiration_time"`
 		} `json:"market_positions"`

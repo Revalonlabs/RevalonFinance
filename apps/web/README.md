@@ -16,6 +16,14 @@ pnpm --filter @revalon/web build
 pnpm --filter @revalon/web start
 ```
 
+## Pre-push checks
+
+```bash
+pnpm --filter @revalon/web lint
+pnpm --filter @revalon/web typecheck
+pnpm --filter @revalon/web build
+```
+
 ## Auth and API behavior
 
 - The SDK client is initialized in `src/app/providers.tsx`.

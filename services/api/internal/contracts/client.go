@@ -106,21 +106,21 @@ func (c *Client) BatchBalanceOfCTF(ctx context.Context, owners []common.Address,
 
 // PolicyConfig is a snapshot read of every PolicyRegistry view we care about.
 type PolicyConfig struct {
-	Mode                  uint8
-	PolicySigner          common.Address
-	PolicyVersion         uint64
-	LtvFloorBps           uint16
-	LtvRiskBps            uint16
-	LtvKalshiFloorBps     uint16
-	LtvKalshiRiskBps      uint16
-	PerBorrowerCap        *big.Int
-	GlobalCap             *big.Int
-	MinLoanPrincipal      *big.Int
-	QuoteValiditySeconds  uint64
-	MinLoanTermSeconds    uint64
-	MaxLoanTermSeconds    uint64
-	KalshiDepositBps      *big.Int
-	KalshiFeePremiumBps   uint16
+	Mode                 uint8
+	PolicySigner         common.Address
+	PolicyVersion        uint64
+	LtvFloorBps          uint16
+	LtvRiskBps           uint16
+	LtvKalshiFloorBps    uint16
+	LtvKalshiRiskBps     uint16
+	PerBorrowerCap       *big.Int
+	GlobalCap            *big.Int
+	MinLoanPrincipal     *big.Int
+	QuoteValiditySeconds uint64
+	MinLoanTermSeconds   uint64
+	MaxLoanTermSeconds   uint64
+	KalshiDepositBps     *big.Int
+	KalshiFeePremiumBps  uint16
 }
 
 // FetchPolicy returns a fresh snapshot of the PolicyRegistry. Cheap enough to
@@ -172,13 +172,13 @@ func (c *Client) FetchPolicy(ctx context.Context) (*PolicyConfig, error) {
 
 // PoolStateOnChain mirrors the LendingPool views in one struct.
 type PoolStateOnChain struct {
-	TotalLenderAssets    *big.Int
-	DeployedCapital      *big.Int
-	ReserveFundBalance   *big.Int
-	TotalSupply          *big.Int
-	ExchangeRate         *big.Int
-	UtilisationBps       *big.Int
-	DepositsCumulative   *big.Int
+	TotalLenderAssets  *big.Int
+	DeployedCapital    *big.Int
+	ReserveFundBalance *big.Int
+	TotalSupply        *big.Int
+	ExchangeRate       *big.Int
+	UtilisationBps     *big.Int
+	DepositsCumulative *big.Int
 }
 
 // FetchPoolState reads pool views in parallel.

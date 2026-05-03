@@ -17,19 +17,19 @@ type Config struct {
 
 	HTTPAddr string
 
-	ChainID         int64
-	RPCPrimary      string
-	RPCFallback     string
+	ChainID            int64
+	RPCPrimary         string
+	RPCFallback        string
 	BlockConfirmations int
 
 	// Contract addresses (lowercased).
-	ConditionalTokens     string
-	SettlementAsset       string
-	Vault                 string
-	PolicyRegistry        string
-	LoanManager           string
-	LiquidationExecutor   string
-	LendingPool           string
+	ConditionalTokens   string
+	SettlementAsset     string
+	Vault               string
+	PolicyRegistry      string
+	LoanManager         string
+	LiquidationExecutor string
+	LendingPool         string
 
 	PolicySignerAddress    string
 	PolicySignerPrivateKey string // dev-only; production uses KMS
@@ -38,9 +38,9 @@ type Config struct {
 	KMSRegion   string
 	KalshiKeyID string
 
-	PrivyAppID    string
+	PrivyAppID     string
 	PrivyAppSecret string
-	PrivyJWKSURL  string
+	PrivyJWKSURL   string
 
 	DatabaseURL string
 	RedisURL    string
@@ -56,9 +56,9 @@ type Config struct {
 	AllowedOrigins []string
 
 	// Predexy market-features feed.
-	PredexyBaseURL              string
-	PredexyAPIKey               string
-	FeatureSyncIntervalMinutes  int
+	PredexyBaseURL             string
+	PredexyAPIKey              string
+	FeatureSyncIntervalMinutes int
 
 	// Drift monitor.
 	DriftBaseIntervalSeconds int

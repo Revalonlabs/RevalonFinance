@@ -23,10 +23,10 @@ import (
 
 // Service builds portfolio snapshots.
 type Service struct {
-	chain    *contracts.Client
-	markets  *markets.Store
-	db       *db.Pool
-	log      *zap.Logger
+	chain   *contracts.Client
+	markets *markets.Store
+	db      *db.Pool
+	log     *zap.Logger
 }
 
 func NewService(chain *contracts.Client, m *markets.Store, p *db.Pool, log *zap.Logger) *Service {
@@ -36,16 +36,16 @@ func NewService(chain *contracts.Client, m *markets.Store, p *db.Pool, log *zap.
 // PolymarketSnapshot reads CTF balances for every allowlisted Polymarket market
 // and classifies the result.
 type Snapshot struct {
-	SnapshotID    string                  `json:"snapshotId"`
-	Address       string                  `json:"address"`
-	Source        string                  `json:"source"`
-	ObservedBlock uint64                  `json:"observedBlock"`
-	ObservedAt    int64                   `json:"observedAtUnix"`
-	Legs          []SnapshotLeg           `json:"legs"`
-	Breakdown     SnapshotBreakdown       `json:"breakdown"`
-	SnapshotHash  string                  `json:"snapshotHash"`
-	BreakdownHash string                  `json:"breakdownHash"`
-	PolicyVersion uint64                  `json:"policyVersion"`
+	SnapshotID    string            `json:"snapshotId"`
+	Address       string            `json:"address"`
+	Source        string            `json:"source"`
+	ObservedBlock uint64            `json:"observedBlock"`
+	ObservedAt    int64             `json:"observedAtUnix"`
+	Legs          []SnapshotLeg     `json:"legs"`
+	Breakdown     SnapshotBreakdown `json:"breakdown"`
+	SnapshotHash  string            `json:"snapshotHash"`
+	BreakdownHash string            `json:"breakdownHash"`
+	PolicyVersion uint64            `json:"policyVersion"`
 }
 
 type SnapshotLeg struct {
@@ -65,9 +65,9 @@ type SnapshotLeg struct {
 }
 
 type SnapshotBreakdown struct {
-	FloorAtomic        string `json:"floorAtomic"`
-	RiskAtomic         string `json:"riskAtomic"`
-	UnsupportedAtomic  string `json:"unsupportedAtomic"`
+	FloorAtomic         string `json:"floorAtomic"`
+	RiskAtomic          string `json:"riskAtomic"`
+	UnsupportedAtomic   string `json:"unsupportedAtomic"`
 	BorrowableNowAtomic string `json:"borrowableNowAtomic"`
 }
 

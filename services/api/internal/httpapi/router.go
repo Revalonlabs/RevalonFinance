@@ -269,7 +269,9 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 		c.JSON(http.StatusOK, out)
 	})
 	gp.POST("/:loanId/repay-submission", auth, func(c *gin.Context) {
-		var body struct{ TxHash string `json:"txHash"` }
+		var body struct {
+			TxHash string `json:"txHash"`
+		}
 		if err := c.ShouldBindJSON(&body); err != nil {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
@@ -383,7 +385,9 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 		c.JSON(http.StatusOK, out)
 	})
 	g.POST("/kalshi/portfolio-snapshot", auth, func(c *gin.Context) {
-		var body struct{ Address string `json:"address"` }
+		var body struct {
+			Address string `json:"address"`
+		}
 		if err := c.ShouldBindJSON(&body); err != nil {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
@@ -431,16 +435,16 @@ func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			mode = modes[pol.Mode]
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"mode":                       mode,
-			"policyVersion":              pol.PolicyVersion,
-			"ltvFloorBps":                pol.LtvFloorBps,
-			"ltvRiskBps":                 pol.LtvRiskBps,
-			"ltvKalshiFloorBps":          pol.LtvKalshiFloorBps,
-			"ltvKalshiRiskBps":           pol.LtvKalshiRiskBps,
-			"perBorrowerCapAtomic":       pol.PerBorrowerCap.String(),
-			"globalCapAtomic":            pol.GlobalCap.String(),
-			"settlementAsset":            strings.ToLower(d.Chain.SettlementAsset.Hex()),
-			"policySigner":               strings.ToLower(pol.PolicySigner.Hex()),
+			"mode":                 mode,
+			"policyVersion":        pol.PolicyVersion,
+			"ltvFloorBps":          pol.LtvFloorBps,
+			"ltvRiskBps":           pol.LtvRiskBps,
+			"ltvKalshiFloorBps":    pol.LtvKalshiFloorBps,
+			"ltvKalshiRiskBps":     pol.LtvKalshiRiskBps,
+			"perBorrowerCapAtomic": pol.PerBorrowerCap.String(),
+			"globalCapAtomic":      pol.GlobalCap.String(),
+			"settlementAsset":      strings.ToLower(d.Chain.SettlementAsset.Hex()),
+			"policySigner":         strings.ToLower(pol.PolicySigner.Hex()),
 		})
 	})
 	gp.GET("/markets", func(c *gin.Context) {
@@ -473,12 +477,12 @@ func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 		}
 		defer rows.Close()
 		type ev struct {
-			ID        int64           `json:"id"`
-			Type      string          `json:"type"`
-			Actor     string          `json:"actor"`
-			Payload   any             `json:"payload"`
-			RequestID string          `json:"requestId,omitempty"`
-			CreatedAt int64           `json:"createdAt"`
+			ID        int64  `json:"id"`
+			Type      string `json:"type"`
+			Actor     string `json:"actor"`
+			Payload   any    `json:"payload"`
+			RequestID string `json:"requestId,omitempty"`
+			CreatedAt int64  `json:"createdAt"`
 		}
 		var out []ev
 		for rows.Next() {

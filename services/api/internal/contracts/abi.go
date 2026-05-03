@@ -15,13 +15,13 @@ import (
 
 // ABIs grouped by contract.
 var (
-	ConditionalTokensABI abi.ABI
-	LoanManagerABI       abi.ABI
-	LendingPoolABI       abi.ABI
-	VaultABI             abi.ABI
-	PolicyRegistryABI    abi.ABI
+	ConditionalTokensABI   abi.ABI
+	LoanManagerABI         abi.ABI
+	LendingPoolABI         abi.ABI
+	VaultABI               abi.ABI
+	PolicyRegistryABI      abi.ABI
 	LiquidationExecutorABI abi.ABI
-	ERC20ABI             abi.ABI
+	ERC20ABI               abi.ABI
 )
 
 func mustABI(s string) abi.ABI {

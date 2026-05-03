@@ -9,22 +9,22 @@ import (
 // MarketFeatures holds every input the LTVEngine needs for one condition.
 // Sourced exclusively from market_features_cache; never recomputed at quote time.
 type MarketFeatures struct {
-	ConditionID                string
-	Platform                   string
-	ImpliedProb                decimal.Decimal // 0.0 .. 1.0
-	BidAskSpreadBPS            int64
-	CrossPlatformDeviationBPS  int64
-	ArbConfidence              string // "high"|"medium"|"low"|"none"
-	Volume24hAtomic            int64
-	TotalLiquidityAtomic       int64
-	LiquidityTier              string // "high"|"medium"|"low"|"illiquid"
-	DaysToExpiry               int
-	ExpiryTS                   time.Time
-	Category                   string // "sports"|"politics"|"crypto"|"finance"|"geopolitics"|"other"
-	ResolutionObjectivity      string // "objective"|"subjective"|"unknown"
-	ProbDistanceFrom50         decimal.Decimal
-	FeaturesSnapshotID         int64 // FK → market_features_cache.id
-	SnapshotAge                time.Duration
+	ConditionID               string
+	Platform                  string
+	ImpliedProb               decimal.Decimal // 0.0 .. 1.0
+	BidAskSpreadBPS           int64
+	CrossPlatformDeviationBPS int64
+	ArbConfidence             string // "high"|"medium"|"low"|"none"
+	Volume24hAtomic           int64
+	TotalLiquidityAtomic      int64
+	LiquidityTier             string // "high"|"medium"|"low"|"illiquid"
+	DaysToExpiry              int
+	ExpiryTS                  time.Time
+	Category                  string // "sports"|"politics"|"crypto"|"finance"|"geopolitics"|"other"
+	ResolutionObjectivity     string // "objective"|"subjective"|"unknown"
+	ProbDistanceFrom50        decimal.Decimal
+	FeaturesSnapshotID        int64 // FK → market_features_cache.id
+	SnapshotAge               time.Duration
 }
 
 // IsStale tells the engine the cache row is too old to use for live quoting.

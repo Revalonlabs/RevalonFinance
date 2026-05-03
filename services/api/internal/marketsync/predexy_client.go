@@ -61,11 +61,11 @@ type PredexyArbitrageResponse struct {
 }
 
 type PredexyOpportunity struct {
-	ID                  string  `json:"id"`
-	CanonicalQuestionID string  `json:"canonical_question_id"`
-	QuestionTitle       string  `json:"question_title"`
-	Category            string  `json:"category"`
-	EndTime             string  `json:"end_time"` // RFC3339 in arb response
+	ID                  string `json:"id"`
+	CanonicalQuestionID string `json:"canonical_question_id"`
+	QuestionTitle       string `json:"question_title"`
+	Category            string `json:"category"`
+	EndTime             string `json:"end_time"` // RFC3339 in arb response
 	BuyPlatform         struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
@@ -114,17 +114,17 @@ type PredexyDiscoverResponse struct {
 // `id` is the canonical_question_id and a `platform_slugs` array enumerates
 // the platforms hosting markets for that question.
 type PredexyMarket struct {
-	ID             string   `json:"id"`    // canonical_question_id
-	Title          string   `json:"title"`
-	Slug           string   `json:"slug"`
-	Category       string   `json:"category"`
-	EndTime        string   `json:"end_time"` // "2006-01-02 15:04:05" or RFC3339
-	MarketCount    int      `json:"market_count"`
-	PlatformSlugs  []string `json:"platform_slugs"`
-	IndexPrice     float64  `json:"index_price"`
-	BestBuyPrice   float64  `json:"best_buy_price"`
-	BestBuyPlatform string  `json:"best_buy_platform"`
-	SpreadBPS      int64    `json:"spread_bps"`
+	ID              string   `json:"id"` // canonical_question_id
+	Title           string   `json:"title"`
+	Slug            string   `json:"slug"`
+	Category        string   `json:"category"`
+	EndTime         string   `json:"end_time"` // "2006-01-02 15:04:05" or RFC3339
+	MarketCount     int      `json:"market_count"`
+	PlatformSlugs   []string `json:"platform_slugs"`
+	IndexPrice      float64  `json:"index_price"`
+	BestBuyPrice    float64  `json:"best_buy_price"`
+	BestBuyPlatform string   `json:"best_buy_platform"`
+	SpreadBPS       int64    `json:"spread_bps"`
 }
 
 // FetchArbitrageOpportunities pulls every active arb opportunity (informational

@@ -151,9 +151,14 @@ Open **http://localhost:3000**. Exercise:
 ### 4. Automated checks (from repo root)
 
 ```bash
-pnpm install && pnpm typecheck && pnpm --filter @revalon/web build
-cd services/api && go test ./... -count=1
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm turbo typecheck --force
+pnpm --filter @revalon/web build
+cd services/api && gofmt -w . && go vet ./... && go test ./... -count=1
 ```
+
+This is the same quality bar enforced by CI and should pass locally before push.
 
 ### 5. API contract reference
 

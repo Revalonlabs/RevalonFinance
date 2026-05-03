@@ -19,16 +19,16 @@ import (
 )
 
 type PoolStats struct {
-	TotalDepositsAtomic       string `json:"totalDepositsAtomic"`
-	DeployedCapitalAtomic     string `json:"deployedCapitalAtomic"`
-	ReserveFundAtomic         string `json:"reserveFundAtomic"`
-	ExchangeRate              string `json:"exchangeRate"`
-	ApyBps                    int    `json:"apyBps"`
-	UtilisationBps            int    `json:"utilisationBps"`
-	Trailing30dApyBps         int    `json:"trailing30dApyBps"`
-	Zone                      string `json:"zone"`
+	TotalDepositsAtomic        string `json:"totalDepositsAtomic"`
+	DeployedCapitalAtomic      string `json:"deployedCapitalAtomic"`
+	ReserveFundAtomic          string `json:"reserveFundAtomic"`
+	ExchangeRate               string `json:"exchangeRate"`
+	ApyBps                     int    `json:"apyBps"`
+	UtilisationBps             int    `json:"utilisationBps"`
+	Trailing30dApyBps          int    `json:"trailing30dApyBps"`
+	Zone                       string `json:"zone"`
 	WithdrawalQueueDepthAtomic string `json:"withdrawalQueueDepthAtomic"`
-	ReserveTopupBudgetAtomic  string `json:"reserveTopupBudgetAtomic"`
+	ReserveTopupBudgetAtomic   string `json:"reserveTopupBudgetAtomic"`
 }
 
 type LenderPosition struct {

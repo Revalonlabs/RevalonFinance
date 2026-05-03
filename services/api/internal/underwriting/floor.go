@@ -24,7 +24,7 @@ func DecomposeLeg(leg PositionLeg) Decomposed {
 	yes := leg.YesAtomic
 	no := leg.NoAtomic
 
-	floor := money.Min(yes, no)              // 1 YES + 1 NO can be merged → 1 USDC
+	floor := money.Min(yes, no) // 1 YES + 1 NO can be merged → 1 USDC
 	residualSide := "NONE"
 	residualQty := money.Zero()
 	if yes.Cmp(no) > 0 {

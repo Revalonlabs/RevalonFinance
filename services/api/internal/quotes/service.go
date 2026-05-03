@@ -1,11 +1,11 @@
 // Package quotes is the off-chain credit decision engine.
 //
 // Flow:
-//   1. Borrower has a fresh snapshot (observed in `portfolio_snapshots`).
-//   2. POST /api/v1/quotes runs underwriting (Compute Borrow Base + Fee).
-//   3. We build a Quote struct, EIP-712 sign it, persist it (state=pending).
-//   4. Borrower submits to LoanManager.openLoan(quote, sig, bundle) on-chain.
-//   5. Reconciler observes LoanOpened and marks the quote consumed.
+//  1. Borrower has a fresh snapshot (observed in `portfolio_snapshots`).
+//  2. POST /api/v1/quotes runs underwriting (Compute Borrow Base + Fee).
+//  3. We build a Quote struct, EIP-712 sign it, persist it (state=pending).
+//  4. Borrower submits to LoanManager.openLoan(quote, sig, bundle) on-chain.
+//  5. Reconciler observes LoanOpened and marks the quote consumed.
 package quotes
 
 import (
@@ -70,11 +70,11 @@ func NewService(
 
 // QuoteRequest mirrors @revalon/types.QuoteRequest.
 type QuoteRequest struct {
-	BorrowerAddress  string `json:"borrowerAddress"`
-	SnapshotID       string `json:"snapshotId"`
-	PrincipalAtomic  string `json:"principalAtomic"`
-	MaturityTs       int64  `json:"maturityTs"`
-	SettlementAsset  string `json:"settlementAsset,omitempty"`
+	BorrowerAddress string `json:"borrowerAddress"`
+	SnapshotID      string `json:"snapshotId"`
+	PrincipalAtomic string `json:"principalAtomic"`
+	MaturityTs      int64  `json:"maturityTs"`
+	SettlementAsset string `json:"settlementAsset,omitempty"`
 }
 
 // QuoteResponse mirrors @revalon/types.QuoteResponse.
@@ -96,10 +96,10 @@ type QuoteResponse struct {
 	State           string             `json:"state"`
 
 	// Dynamic LTV — exposed for the borrow-page tooltip and audit dashboards.
-	BorrowBaseAtomic string         `json:"borrowBaseAtomic"`
-	EffectiveLTVBPS  int            `json:"effectiveLtvBps"`
+	BorrowBaseAtomic string          `json:"borrowBaseAtomic"`
+	EffectiveLTVBPS  int             `json:"effectiveLtvBps"`
 	LTVPerCondition  []LTVPerCondCtx `json:"ltvPerCondition"`
-	LTVExplanation   string         `json:"ltvExplanation,omitempty"`
+	LTVExplanation   string          `json:"ltvExplanation,omitempty"`
 }
 
 // LTVPerCondCtx is the per-leg dynamic LTV that contributed to borrowBase.

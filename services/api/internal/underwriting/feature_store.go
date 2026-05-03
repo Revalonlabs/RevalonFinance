@@ -74,24 +74,24 @@ func (s *FeatureStore) GetLatestFeatures(ctx context.Context, conditionIDs []str
 
 // FeatureUpsert is the row shape FeatureSyncService writes per market.
 type FeatureUpsert struct {
-	ConditionID                string
-	Platform                   string
-	YesPriceAtomic             int64
-	NoPriceAtomic              int64
-	BidAskSpreadBPS            int64
-	ImpliedProb                decimal.Decimal
-	CrossPlatformDeviationBPS  int64
-	BestArbProfitPer100Atomic  int64
-	ArbConfidence              string
-	Volume24hAtomic            int64
-	TotalLiquidityAtomic       int64
-	Category                   string
-	ExpiryTS                   *time.Time
-	DaysToExpiry               int
-	ResolutionObjectivity      string
-	ProbDistanceFrom50         decimal.Decimal
-	LiquidityTier              string
-	DataSource                 string
+	ConditionID               string
+	Platform                  string
+	YesPriceAtomic            int64
+	NoPriceAtomic             int64
+	BidAskSpreadBPS           int64
+	ImpliedProb               decimal.Decimal
+	CrossPlatformDeviationBPS int64
+	BestArbProfitPer100Atomic int64
+	ArbConfidence             string
+	Volume24hAtomic           int64
+	TotalLiquidityAtomic      int64
+	Category                  string
+	ExpiryTS                  *time.Time
+	DaysToExpiry              int
+	ResolutionObjectivity     string
+	ProbDistanceFrom50        decimal.Decimal
+	LiquidityTier             string
+	DataSource                string
 }
 
 // UpsertFeatures inserts a fresh snapshot per condition; PRIMARY KEY uniqueness
