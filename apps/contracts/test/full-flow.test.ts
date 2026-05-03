@@ -1,5 +1,21 @@
 import { expect } from 'chai';
 import { ethers } from 'hardhat';
+import {
+  MockCTF,
+  MockCTF__factory,
+  MockPUSD,
+  MockPUSD__factory,
+  RelayLendingPool,
+  RelayLendingPool__factory,
+  RelayLiquidationExecutor,
+  RelayLiquidationExecutor__factory,
+  RelayLoanManager,
+  RelayLoanManager__factory,
+  RelayPolicyRegistry,
+  RelayPolicyRegistry__factory,
+  RelayVault,
+  RelayVault__factory,
+} from '../typechain-types';
 
 const ONE_DAY = 24 * 60 * 60;
 
@@ -7,25 +23,27 @@ describe('Revalon end-to-end flow', () => {
   it('mints test positions, opens a loan, and repays', async () => {
     const [admin, lender, borrower] = await ethers.getSigners();
 
-    const PUSD = await ethers.getContractFactory('MockPUSD');
-    const pusd = await PUSD.deploy(admin.address);
+    const pusd: MockPUSD = await new MockPUSD__factory(admin).deploy(admin.address);
 
-    const CTF = await ethers.getContractFactory('MockCTF');
-    const ctf = await CTF.deploy(await pusd.getAddress(), admin.address);
+    const ctf: MockCTF = await new MockCTF__factory(admin).deploy(
+      await pusd.getAddress(),
+      admin.address,
+    );
 
-    const Registry = await ethers.getContractFactory('RelayPolicyRegistry');
-    const registry = await Registry.deploy(admin.address, admin.address, admin.address);
+    const registry: RelayPolicyRegistry = await new RelayPolicyRegistry__factory(admin).deploy(
+      admin.address,
+      admin.address,
+      admin.address,
+    );
 
-    const Vault = await ethers.getContractFactory('RelayVault');
-    const vault = await Vault.deploy(
+    const vault: RelayVault = await new RelayVault__factory(admin).deploy(
       admin.address,
       admin.address,
       await pusd.getAddress(),
       await ctf.getAddress(),
     );
 
-    const Pool = await ethers.getContractFactory('RelayLendingPool');
-    const pool = await Pool.deploy(
+    const pool: RelayLendingPool = await new RelayLendingPool__factory(admin).deploy(
       await vault.getAddress(),
       await pusd.getAddress(),
       admin.address,
@@ -33,8 +51,7 @@ describe('Revalon end-to-end flow', () => {
       admin.address,
     );
 
-    const LM = await ethers.getContractFactory('RelayLoanManager');
-    const lm = await LM.deploy(
+    const lm: RelayLoanManager = await new RelayLoanManager__factory(admin).deploy(
       admin.address,
       await vault.getAddress(),
       await registry.getAddress(),
@@ -42,8 +59,9 @@ describe('Revalon end-to-end flow', () => {
       await ctf.getAddress(),
     );
 
-    const Exec = await ethers.getContractFactory('RelayLiquidationExecutor');
-    const exec = await Exec.deploy(
+    const exec: RelayLiquidationExecutor = await new RelayLiquidationExecutor__factory(
+      admin,
+    ).deploy(
       admin.address,
       admin.address,
       await vault.getAddress(),
