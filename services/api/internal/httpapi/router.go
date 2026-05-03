@@ -1,0 +1,592 @@
+// Package httpapi wires up the Gin router with every endpoint from system
+// design §8.2.
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/gin-contrib/cors"
+	"github.com/gin-contrib/requestid"
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"go.uber.org/zap"
+
+	"github.com/revalon/api/internal/config"
+	"github.com/revalon/api/internal/contracts"
+	"github.com/revalon/api/internal/db"
+	"github.com/revalon/api/internal/drift"
+	"github.com/revalon/api/internal/kalshi"
+	"github.com/revalon/api/internal/lendingpool"
+	"github.com/revalon/api/internal/liquidation"
+	"github.com/revalon/api/internal/loans"
+	"github.com/revalon/api/internal/markets"
+	"github.com/revalon/api/internal/middleware"
+	"github.com/revalon/api/internal/portfolio"
+	"github.com/revalon/api/internal/quotes"
+	"github.com/revalon/api/internal/underwriting"
+	"github.com/revalon/api/pkg/httpx"
+)
+
+// Deps bundles every service for clean wiring.
+type Deps struct {
+	Cfg          *config.Config
+	Log          *zap.Logger
+	DB           *db.Pool
+	Redis        *redis.Client
+	Chain        *contracts.Client
+	Markets      *markets.Store
+	Portfolio    *portfolio.Service
+	Quotes       *quotes.Service
+	Loans        *loans.Store
+	LendingPool  *lendingpool.Service
+	Liquidation  *liquidation.Service
+	Kalshi       *kalshi.Service
+	PrivyAuth    *middleware.PrivyAuth
+	RateLimiter  *middleware.RateLimiter
+	Drift        *drift.Store
+	FeatureStore *underwriting.FeatureStore
+}
+
+// PolicyProvider abstracts the async-cached policy fetch the API uses inside
+// quote creation.
+type PolicyProvider interface {
+	GetPolicy(ctx context.Context) (*contracts.PolicyConfig, error)
+}
+
+type cachedPolicy struct {
+	chain *contracts.Client
+	val   *contracts.PolicyConfig
+	at    time.Time
+}
+
+// SimplePolicyProvider — naive 30s TTL cache. Plenty for v1.
+func NewPolicyProvider(c *contracts.Client) PolicyProvider {
+	return &cachedPolicy{chain: c}
+}
+
+func (p *cachedPolicy) GetPolicy(ctx context.Context) (*contracts.PolicyConfig, error) {
+	if p.val != nil && time.Since(p.at) < 30*time.Second {
+		return p.val, nil
+	}
+	v, err := p.chain.FetchPolicy(ctx)
+	if err != nil {
+		if p.val != nil {
+			return p.val, nil
+		}
+		return nil, err
+	}
+	p.val = v
+	p.at = time.Now()
+	return v, nil
+}
+
+// Build constructs the full Gin router.
+func Build(deps Deps) *gin.Engine {
+	if deps.Cfg.GoEnv != "development" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.Use(requestid.New())
+	r.Use(middleware.AccessLog(deps.Log))
+	r.Use(cors.New(cors.Config{
+		AllowOrigins:     deps.Cfg.AllowedOrigins,
+		AllowMethods:     []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-Id"},
+		AllowCredentials: true,
+		MaxAge:           24 * time.Hour,
+	}))
+	if deps.RateLimiter != nil {
+		r.Use(deps.RateLimiter.LimitGlobal())
+	}
+
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true, "ts": time.Now().Unix()})
+	})
+
+	policyProvider := NewPolicyProvider(deps.Chain)
+
+	v1 := r.Group("/api/v1")
+	registerPortfolio(v1, deps, policyProvider)
+	registerQuotes(v1, deps, policyProvider)
+	registerLoans(v1, deps)
+	registerPool(v1, deps)
+	registerKalshi(v1, deps, policyProvider)
+	registerAdmin(v1, deps, policyProvider)
+	registerLiquidation(v1, deps)
+
+	return r
+}
+
+// ─────────  portfolio  ─────────
+
+func registerPortfolio(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
+	getOrRefresh := func(c *gin.Context) {
+		addr := strings.ToLower(strings.TrimSpace(c.Param("address")))
+		if addr == "" || !isHexAddress(addr) {
+			httpx.AbortJSON(c, httpx.ErrBadRequest)
+			return
+		}
+		pol, err := pp.GetPolicy(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "policy fetch failed")
+			return
+		}
+		ltv := underwriting.LTVParams{
+			FloorBps: int64(pol.LtvFloorBps),
+			RiskBps:  int64(pol.LtvRiskBps),
+		}
+		snap, err := d.Portfolio.FetchPolymarket(c.Request.Context(), addr, ltv, pol.PolicyVersion)
+		if err != nil {
+			httpx.AbortFromError(c, err, "portfolio fetch failed")
+			return
+		}
+		if _, err := d.Portfolio.PersistSnapshot(c.Request.Context(), snap); err != nil {
+			d.Log.Warn("persist snapshot", zap.Error(err))
+		}
+		c.JSON(http.StatusOK, snap)
+	}
+	g.GET("/portfolio/:address", getOrRefresh)
+	g.POST("/portfolio/:address/refresh", getOrRefresh)
+}
+
+// ─────────  quotes  ─────────
+
+func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
+	auth := d.PrivyAuth.Required()
+	rl := d.RateLimiter.LimitQuotes()
+	grp := g.Group("/quotes")
+	grp.POST("", auth, rl, func(c *gin.Context) {
+		var req quotes.QuoteRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		// Caller must be the borrower.
+		if !strings.EqualFold(req.BorrowerAddress, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		pol, err := pp.GetPolicy(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "policy fetch failed")
+			return
+		}
+		out, err := d.Quotes.CreateQuote(c.Request.Context(), req, pol)
+		if err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "quote_failed", err.Error()))
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+
+	grp.GET("/:quoteId", auth, func(c *gin.Context) {
+		out, err := d.Quotes.Get(c.Request.Context(), c.Param("quoteId"))
+		if err != nil {
+			if db.IsNoRows(err) {
+				httpx.AbortJSON(c, httpx.ErrNotFound)
+				return
+			}
+			httpx.AbortFromError(c, err, "quote lookup failed")
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+}
+
+// ─────────  loans  ─────────
+
+func registerLoans(g *gin.RouterGroup, d Deps) {
+	auth := d.PrivyAuth.Required()
+	gp := g.Group("/loans")
+	gp.GET("", auth, func(c *gin.Context) {
+		borrower := strings.ToLower(c.Query("borrower"))
+		if borrower == "" {
+			borrower = middleware.AddressFrom(c)
+		}
+		if !strings.EqualFold(borrower, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		ll, err := d.Loans.ListByBorrower(c.Request.Context(), borrower)
+		if err != nil {
+			httpx.AbortFromError(c, err, "loans list failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"loans": ll})
+	})
+	gp.GET("/:loanId", auth, func(c *gin.Context) {
+		l, err := d.Loans.Get(c.Request.Context(), c.Param("loanId"))
+		if err != nil {
+			if db.IsNoRows(err) {
+				httpx.AbortJSON(c, httpx.ErrNotFound)
+				return
+			}
+			httpx.AbortFromError(c, err, "loan lookup failed")
+			return
+		}
+		c.JSON(http.StatusOK, l)
+	})
+	gp.GET("/:loanId/drift", auth, func(c *gin.Context) {
+		if d.Drift == nil {
+			c.JSON(http.StatusOK, gin.H{"states": []any{}})
+			return
+		}
+		st, err := d.Drift.GetByLoan(c.Request.Context(), c.Param("loanId"))
+		if err != nil {
+			httpx.AbortFromError(c, err, "drift lookup failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"states": st})
+	})
+	gp.POST("/open-submissions", auth, func(c *gin.Context) {
+		var body struct {
+			QuoteID string `json:"quoteId"`
+			TxHash  string `json:"txHash"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		if err := d.Loans.RecordOpenSubmission(c.Request.Context(), body.QuoteID, body.TxHash); err != nil {
+			httpx.AbortFromError(c, err, "record open failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"accepted": true})
+	})
+	gp.GET("/:loanId/repay-preview", auth, func(c *gin.Context) {
+		l, err := d.Loans.Get(c.Request.Context(), c.Param("loanId"))
+		if err != nil {
+			httpx.AbortJSON(c, httpx.ErrNotFound)
+			return
+		}
+		// Borrower's USDC balance read from chain (best effort)
+		out, _ := d.Loans.BuildRepayPreview(c.Request.Context(), l, "0")
+		c.JSON(http.StatusOK, out)
+	})
+	gp.POST("/:loanId/repay-submission", auth, func(c *gin.Context) {
+		var body struct{ TxHash string `json:"txHash"` }
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		if err := d.Loans.RecordRepaySubmission(c.Request.Context(), c.Param("loanId"), body.TxHash); err != nil {
+			httpx.AbortFromError(c, err, "record repay failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"accepted": true})
+	})
+}
+
+// ─────────  pool / earn  ─────────
+
+func registerPool(g *gin.RouterGroup, d Deps) {
+	auth := d.PrivyAuth.Required()
+	g.GET("/pool/stats", func(c *gin.Context) {
+		out, err := d.LendingPool.Stats(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "pool stats failed")
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	g.GET("/pool/apy-history", func(c *gin.Context) {
+		days := 30
+		if v := c.Query("days"); v != "" {
+			// permissive parse — invalid → default
+			_, _ = parseIntInto(v, &days)
+		}
+		pts, err := d.LendingPool.ApyHistory(c.Request.Context(), days)
+		if err != nil {
+			httpx.AbortFromError(c, err, "apy history failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"points": pts})
+	})
+	g.GET("/pool/position/:address", auth, func(c *gin.Context) {
+		addr := strings.ToLower(c.Param("address"))
+		if !strings.EqualFold(addr, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		pos, err := d.LendingPool.Position(c.Request.Context(), addr)
+		if err != nil {
+			httpx.AbortFromError(c, err, "position failed")
+			return
+		}
+		c.JSON(http.StatusOK, pos)
+	})
+	g.POST("/pool/deposit-submission", auth, func(c *gin.Context) {
+		var body struct {
+			TxHash     string `json:"txHash"`
+			UsdcAtomic string `json:"usdcAtomic"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		// Submission is observational — reconciler will materialise the actual mint.
+		c.JSON(http.StatusOK, gin.H{"accepted": true})
+	})
+	g.POST("/pool/withdraw-submission", auth, func(c *gin.Context) {
+		var body struct {
+			TxHash       string `json:"txHash"`
+			RlUsdcAtomic string `json:"rlUsdcAtomic"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"accepted": true})
+	})
+}
+
+// ─────────  kalshi  ─────────
+
+func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
+	auth := d.PrivyAuth.Required()
+	g.POST("/kalshi/api-key", auth, func(c *gin.Context) {
+		var body struct {
+			Address      string `json:"address"`
+			ApiKey       string `json:"apiKey"`
+			SubAccountID string `json:"subAccountId"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		if !strings.EqualFold(body.Address, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		id, err := d.Kalshi.StoreAPIKey(c.Request.Context(), body.Address, body.SubAccountID, body.ApiKey)
+		if err != nil {
+			httpx.AbortFromError(c, err, "api key store failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"apiKeyId": id})
+	})
+	g.GET("/kalshi/positions/:address", auth, func(c *gin.Context) {
+		addr := strings.ToLower(c.Param("address"))
+		if !strings.EqualFold(addr, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		out, err := d.Kalshi.CheckHealth(c.Request.Context(), addr)
+		if err != nil {
+			d.Log.Warn("kalshi check", zap.Error(err))
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	g.POST("/kalshi/portfolio-snapshot", auth, func(c *gin.Context) {
+		var body struct{ Address string `json:"address"` }
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		if !strings.EqualFold(body.Address, middleware.AddressFrom(c)) {
+			httpx.AbortJSON(c, httpx.ErrForbidden)
+			return
+		}
+		pol, err := pp.GetPolicy(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "policy fetch failed")
+			return
+		}
+		ltv := underwriting.LTVParams{
+			FloorBps: int64(pol.LtvKalshiFloorBps),
+			RiskBps:  int64(pol.LtvKalshiRiskBps),
+		}
+		snap, err := d.Kalshi.BuildSnapshot(c.Request.Context(), body.Address, pol.PolicyVersion, ltv)
+		if err != nil {
+			httpx.AbortFromError(c, err, "kalshi snapshot failed")
+			return
+		}
+		if _, err := d.Portfolio.PersistSnapshot(c.Request.Context(), snap); err != nil {
+			d.Log.Warn("kalshi persist snapshot", zap.Error(err))
+		}
+		c.JSON(http.StatusOK, snap)
+	})
+}
+
+// ─────────  admin  ─────────
+
+func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
+	auth := d.PrivyAuth.Required()
+	gp := g.Group("/admin", auth)
+
+	gp.GET("/system-status", func(c *gin.Context) {
+		pol, err := pp.GetPolicy(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "policy fetch failed")
+			return
+		}
+		modes := []string{"NORMAL", "QUOTE_PAUSE", "BORROW_PAUSE", "REPAY_ONLY"}
+		mode := "NORMAL"
+		if int(pol.Mode) < len(modes) {
+			mode = modes[pol.Mode]
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"mode":                       mode,
+			"policyVersion":              pol.PolicyVersion,
+			"ltvFloorBps":                pol.LtvFloorBps,
+			"ltvRiskBps":                 pol.LtvRiskBps,
+			"ltvKalshiFloorBps":          pol.LtvKalshiFloorBps,
+			"ltvKalshiRiskBps":           pol.LtvKalshiRiskBps,
+			"perBorrowerCapAtomic":       pol.PerBorrowerCap.String(),
+			"globalCapAtomic":            pol.GlobalCap.String(),
+			"settlementAsset":            strings.ToLower(d.Chain.SettlementAsset.Hex()),
+			"policySigner":               strings.ToLower(pol.PolicySigner.Hex()),
+		})
+	})
+	gp.GET("/markets", func(c *gin.Context) {
+		mm, err := d.Markets.ListActive(c.Request.Context(), "")
+		if err != nil {
+			httpx.AbortFromError(c, err, "markets list failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"markets": mm})
+	})
+	gp.POST("/markets", func(c *gin.Context) {
+		var body markets.Market
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		if err := d.Markets.Upsert(c.Request.Context(), &body); err != nil {
+			httpx.AbortFromError(c, err, "markets upsert failed")
+			return
+		}
+		c.JSON(http.StatusOK, body)
+	})
+	gp.GET("/audit-events", func(c *gin.Context) {
+		rows, err := d.DB.Query(c.Request.Context(), `
+            SELECT id, type, actor, payload_json, COALESCE(request_id,''), EXTRACT(EPOCH FROM created_at)::bigint
+              FROM audit_events ORDER BY id DESC LIMIT 200`)
+		if err != nil {
+			httpx.AbortFromError(c, err, "audit list failed")
+			return
+		}
+		defer rows.Close()
+		type ev struct {
+			ID        int64           `json:"id"`
+			Type      string          `json:"type"`
+			Actor     string          `json:"actor"`
+			Payload   any             `json:"payload"`
+			RequestID string          `json:"requestId,omitempty"`
+			CreatedAt int64           `json:"createdAt"`
+		}
+		var out []ev
+		for rows.Next() {
+			var e ev
+			var raw []byte
+			if err := rows.Scan(&e.ID, &e.Type, &e.Actor, &raw, &e.RequestID, &e.CreatedAt); err == nil {
+				e.Payload = string(raw)
+				out = append(out, e)
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"events": out})
+	})
+	gp.GET("/drift/active", func(c *gin.Context) {
+		if d.Drift == nil {
+			c.JSON(http.StatusOK, gin.H{"alerts": []any{}})
+			return
+		}
+		alerts, err := d.Drift.ListActiveAlerts(c.Request.Context(), 100)
+		if err != nil {
+			httpx.AbortFromError(c, err, "drift alerts failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"alerts": alerts})
+	})
+	gp.GET("/categories", func(c *gin.Context) {
+		if d.FeatureStore == nil {
+			c.JSON(http.StatusOK, gin.H{"categories": map[string]any{}})
+			return
+		}
+		usage, err := d.FeatureStore.CategoryUtilisation(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "category utilisation failed")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"categories": usage})
+	})
+	gp.POST("/shadow-analyse", func(c *gin.Context) {
+		var body struct {
+			Address string `json:"address"`
+			Source  string `json:"source"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
+			return
+		}
+		pol, err := pp.GetPolicy(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "policy fetch failed")
+			return
+		}
+		ltv := underwriting.LTVParams{
+			FloorBps: int64(pol.LtvFloorBps),
+			RiskBps:  int64(pol.LtvRiskBps),
+		}
+		snap, err := d.Portfolio.FetchPolymarket(c.Request.Context(), body.Address, ltv, pol.PolicyVersion)
+		if err != nil {
+			httpx.AbortFromError(c, err, "shadow failed")
+			return
+		}
+		c.JSON(http.StatusOK, snap)
+	})
+}
+
+// ─────────  liquidation  ─────────
+
+func registerLiquidation(g *gin.RouterGroup, d Deps) {
+	auth := d.PrivyAuth.Required()
+
+	g.POST("/loans/:loanId/liquidation-plan", auth, func(c *gin.Context) {
+		plan, err := d.Liquidation.GeneratePlan(c.Request.Context(), c.Param("loanId"))
+		if err != nil {
+			httpx.AbortFromError(c, err, "plan generation failed")
+			return
+		}
+		c.JSON(http.StatusOK, plan)
+	})
+	g.POST("/liquidations/:planId/approve", auth, func(c *gin.Context) {
+		out, err := d.Liquidation.Approve(c.Request.Context(), c.Param("planId"), middleware.AddressFrom(c))
+		if err != nil {
+			httpx.AbortFromError(c, err, "approve failed")
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	g.GET("/liquidations/:planId", auth, func(c *gin.Context) {
+		plan, err := d.Liquidation.Get(c.Request.Context(), c.Param("planId"))
+		if err != nil {
+			httpx.AbortJSON(c, httpx.ErrNotFound)
+			return
+		}
+		c.JSON(http.StatusOK, plan)
+	})
+}
+
+// ─────────  helpers  ─────────
+
+func parseIntInto(s string, dst *int) (int, error) {
+	v := 0
+	for _, ch := range s {
+		if ch < '0' || ch > '9' {
+			return 0, nil
+		}
+		v = v*10 + int(ch-'0')
+	}
+	if v > 0 {
+		*dst = v
+	}
+	return v, nil
+}
+
+func isHexAddress(s string) bool { return common.IsHexAddress(s) }

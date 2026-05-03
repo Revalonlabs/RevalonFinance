@@ -1,0 +1,323 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  useActiveDriftAlerts,
+  useAuditEvents,
+  useCategoryUtilisation,
+  useMarkets,
+  useShadowAnalyse,
+  useSystemStatus,
+  useUpsertMarket,
+} from '@/hooks/useAdmin';
+import { Money } from '@/components/Money';
+
+export default function AdminPage() {
+  const status = useSystemStatus();
+  const markets = useMarkets();
+  const audit = useAuditEvents();
+  const upsert = useUpsertMarket();
+  const shadow = useShadowAnalyse();
+  const driftAlerts = useActiveDriftAlerts();
+  const categories = useCategoryUtilisation();
+
+  const [conditionId, setConditionId] = useState('');
+  const [title, setTitle] = useState('');
+  const [yesId, setYesId] = useState('');
+  const [noId, setNoId] = useState('');
+  const [maturity, setMaturity] = useState('');
+
+  const [analysisAddr, setAnalysisAddr] = useState('');
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <h1 className="text-3xl font-semibold tracking-tight text-white">Admin</h1>
+        <p className="text-revalon-300/80 mt-1">
+          Operational console — system status, allowlist, audit, shadow analyses.
+        </p>
+      </header>
+
+      <section className="grid md:grid-cols-4 gap-4">
+        <Stat label="Mode" value={<span className="pill pill-active">{status.data?.mode || '—'}</span>} />
+        <Stat label="Policy version" value={<span className="mono">{status.data?.policyVersion}</span>} />
+        <Stat
+          label="LTV floor (Polymarket)"
+          value={<span className="mono">{((status.data?.ltvFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
+        <Stat
+          label="LTV risk (Polymarket)"
+          value={<span className="mono">{((status.data?.ltvRiskBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
+        <Stat
+          label="LTV floor (Kalshi)"
+          value={<span className="mono">{((status.data?.ltvKalshiFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
+        <Stat
+          label="Per-borrower cap"
+          value={<Money atomic={status.data?.perBorrowerCapAtomic} />}
+        />
+        <Stat
+          label="Global cap"
+          value={<Money atomic={status.data?.globalCapAtomic} />}
+        />
+        <Stat
+          label="Policy signer"
+          value={<span className="mono text-xs">{status.data?.policySigner?.slice(0, 12)}…</span>}
+        />
+      </section>
+
+      <section className="card">
+        <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Markets allowlist</h2>
+          <span className="text-xs text-revalon-300/60">{markets.data?.markets?.length ?? 0} active</span>
+        </div>
+        <div className="grid md:grid-cols-5 gap-2 p-5">
+          <input
+            value={conditionId}
+            onChange={(e) => setConditionId(e.target.value)}
+            placeholder="Condition ID (0x…)"
+            className="mono col-span-2"
+          />
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Market title"
+          />
+          <input
+            value={yesId}
+            onChange={(e) => setYesId(e.target.value)}
+            placeholder="YES tokenId (numeric)"
+            className="mono"
+          />
+          <input
+            value={noId}
+            onChange={(e) => setNoId(e.target.value)}
+            placeholder="NO tokenId (numeric)"
+            className="mono"
+          />
+          <input
+            value={maturity}
+            onChange={(e) => setMaturity(e.target.value)}
+            placeholder="Maturity (unix sec)"
+            className="mono col-span-2"
+          />
+          <button
+            className="btn-primary col-span-3"
+            disabled={upsert.isPending || !conditionId || !yesId || !noId}
+            onClick={() =>
+              upsert.mutate({
+                conditionId,
+                title,
+                yesTokenId: yesId,
+                noTokenId: noId,
+                source: 'polymarket',
+                status: 'active',
+                maturityTs: Number(maturity || 0),
+              })
+            }
+          >
+            {upsert.isPending ? 'Saving…' : 'Add / update market'}
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+              <tr>
+                <th className="text-left p-4">Title</th>
+                <th className="text-left p-4">Condition</th>
+                <th className="text-left p-4">Source</th>
+                <th className="text-left p-4">Status</th>
+                <th className="text-right p-4">Maturity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {markets.data?.markets?.map((m) => (
+                <tr key={m.conditionId} className="border-t border-revalon-line/40">
+                  <td className="p-4 text-white">{m.title}</td>
+                  <td className="p-4 mono text-xs">{m.conditionId.slice(0, 16)}…</td>
+                  <td className="p-4 mono">{m.source}</td>
+                  <td className="p-4"><span className="pill pill-active">{m.status}</span></td>
+                  <td className="p-4 text-right mono">
+                    {m.maturityTs ? new Date(m.maturityTs * 1000).toLocaleDateString() : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Active drift alerts</h2>
+          <span className="text-xs text-revalon-300/60">
+            {driftAlerts.data?.alerts?.length ?? 0} unresolved
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+              <tr>
+                <th className="text-left p-4">Loan</th>
+                <th className="text-left p-4">Borrower</th>
+                <th className="text-left p-4">Condition</th>
+                <th className="text-left p-4">Level</th>
+                <th className="text-left p-4">Triggers</th>
+                <th className="text-right p-4">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {driftAlerts.data?.alerts?.length ? (
+                driftAlerts.data.alerts.map((a, i) => (
+                  <tr key={`${a.loanId}-${i}`} className="border-t border-revalon-line/40">
+                    <td className="p-4 mono text-xs">{a.loanId.slice(0, 12)}…</td>
+                    <td className="p-4 mono text-xs">{a.borrowerAddress.slice(0, 10)}…</td>
+                    <td className="p-4 mono text-xs">{a.conditionId.slice(0, 14)}…</td>
+                    <td className="p-4">
+                      <span className={`pill ${alertPill(a.alertLevel)}`}>{a.alertLevel}</span>
+                    </td>
+                    <td className="p-4 mono text-xs">
+                      {Array.isArray(a.triggerReasons)
+                        ? (a.triggerReasons as string[]).join(', ')
+                        : JSON.stringify(a.triggerReasons).slice(0, 60)}
+                    </td>
+                    <td className="p-4 text-right mono text-xs">
+                      {new Date(a.createdAt).toLocaleString()}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="p-4 text-revalon-300/60 text-center">
+                    No active drift alerts.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card card-padded">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Category utilisation</h2>
+          <span className="text-xs text-revalon-300/60">
+            One unified pool · per-category caps from pool_category_state
+          </span>
+        </div>
+        <div className="grid md:grid-cols-3 gap-3 mt-4">
+          {categories.data?.categories
+            ? Object.values(categories.data.categories).map((c) => {
+                const max = (c.MaxPctBPS / 100).toFixed(0);
+                return (
+                  <div key={c.Category} className="rounded-lg border border-revalon-line/50 p-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-white capitalize">{c.Category}</span>
+                      <span className="mono text-xs text-revalon-300/70">cap {max}%</span>
+                    </div>
+                    <div className="mt-2 h-2 w-full rounded-full bg-revalon-line/30 overflow-hidden">
+                      <div
+                        className="h-full bg-revalon-500"
+                        style={{ width: `${Math.min(100, c.MaxPctBPS / 100)}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 text-xs text-revalon-300/70 mono">
+                      Outstanding: {c.OutstandingAtomic} (atomic)
+                    </div>
+                  </div>
+                );
+              })
+            : (
+              <div className="text-revalon-300/60 text-sm">Loading category state…</div>
+            )}
+        </div>
+      </section>
+
+      <section className="card card-padded">
+        <h2 className="text-lg font-semibold text-white">Shadow analyse</h2>
+        <p className="text-revalon-300/70 text-sm mt-1">
+          Run the underwriting decomposition without writing a quote. Useful for
+          verifying borrowers&apos; positions before whitelisting markets.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <input
+            value={analysisAddr}
+            onChange={(e) => setAnalysisAddr(e.target.value)}
+            placeholder="0x…"
+            className="mono flex-1"
+          />
+          <button
+            className="btn-ghost"
+            disabled={!analysisAddr || shadow.isPending}
+            onClick={() => shadow.mutate({ address: analysisAddr, source: 'polymarket' })}
+          >
+            {shadow.isPending ? 'Analysing…' : 'Analyse'}
+          </button>
+        </div>
+        {shadow.data && (
+          <div className="mt-4 grid md:grid-cols-4 gap-3 text-sm">
+            <Stat label="Floor" value={<Money atomic={shadow.data.breakdown.floorAtomic} />} />
+            <Stat label="Risk" value={<Money atomic={shadow.data.breakdown.riskAtomic} />} />
+            <Stat label="Unsupported" value={<Money atomic={shadow.data.breakdown.unsupportedAtomic} />} />
+            <Stat
+              label="Borrowable"
+              value={<Money atomic={shadow.data.breakdown.borrowableNowAtomic} />}
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Audit events</h2>
+          <span className="text-xs text-revalon-300/60">{audit.data?.events?.length ?? 0} recent</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+              <tr>
+                <th className="text-left p-4">Type</th>
+                <th className="text-left p-4">Actor</th>
+                <th className="text-left p-4">Payload</th>
+                <th className="text-right p-4">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.data?.events?.map((e) => (
+                <tr key={e.id} className="border-t border-revalon-line/40">
+                  <td className="p-4 mono">{e.type}</td>
+                  <td className="p-4 mono text-xs">{e.actor}</td>
+                  <td className="p-4 mono text-xs">
+                    {typeof e.payload === 'string'
+                      ? (e.payload as string).slice(0, 80)
+                      : JSON.stringify(e.payload).slice(0, 80)}
+                  </td>
+                  <td className="p-4 text-right mono text-xs">
+                    {new Date(e.createdAt * 1000).toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="card card-padded">
+      <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
+      <div className="mt-2 text-lg text-white">{value}</div>
+    </div>
+  );
+}
+
+function alertPill(level: string) {
+  if (level === 'red') return 'pill-danger';
+  if (level === 'orange') return 'pill-warn';
+  if (level === 'yellow') return 'pill-warn';
+  return 'pill-active';
+}

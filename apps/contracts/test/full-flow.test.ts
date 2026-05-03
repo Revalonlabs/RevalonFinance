@@ -1,0 +1,164 @@
+import { expect } from 'chai';
+import { ethers } from 'hardhat';
+
+const ONE_DAY = 24 * 60 * 60;
+
+describe('Revalon end-to-end flow', () => {
+  it('mints test positions, opens a loan, and repays', async () => {
+    const [admin, lender, borrower] = await ethers.getSigners();
+
+    const PUSD = await ethers.getContractFactory('MockPUSD');
+    const pusd = await PUSD.deploy(admin.address);
+
+    const CTF = await ethers.getContractFactory('MockCTF');
+    const ctf = await CTF.deploy(await pusd.getAddress(), admin.address);
+
+    const Registry = await ethers.getContractFactory('RelayPolicyRegistry');
+    const registry = await Registry.deploy(admin.address, admin.address, admin.address);
+
+    const Vault = await ethers.getContractFactory('RelayVault');
+    const vault = await Vault.deploy(
+      admin.address,
+      admin.address,
+      await pusd.getAddress(),
+      await ctf.getAddress(),
+    );
+
+    const Pool = await ethers.getContractFactory('RelayLendingPool');
+    const pool = await Pool.deploy(
+      await vault.getAddress(),
+      await pusd.getAddress(),
+      admin.address,
+      admin.address,
+      admin.address,
+    );
+
+    const LM = await ethers.getContractFactory('RelayLoanManager');
+    const lm = await LM.deploy(
+      admin.address,
+      await vault.getAddress(),
+      await registry.getAddress(),
+      await pool.getAddress(),
+      await ctf.getAddress(),
+    );
+
+    const Exec = await ethers.getContractFactory('RelayLiquidationExecutor');
+    const exec = await Exec.deploy(
+      admin.address,
+      admin.address,
+      await vault.getAddress(),
+      await lm.getAddress(),
+      await ctf.getAddress(),
+      await pusd.getAddress(),
+    );
+
+    // wire roles
+    await vault.grantRole(await vault.LOAN_MANAGER_ROLE(), await lm.getAddress());
+    await vault.grantRole(await vault.EXECUTOR_ROLE(), await exec.getAddress());
+    await vault.grantRole(await vault.LIQUIDITY_ROLE(), await pool.getAddress());
+    await pool.grantRole(await pool.LOAN_MANAGER_ROLE(), await lm.getAddress());
+    await lm.grantRole(await lm.ADMIN_ROLE(), await exec.getAddress());
+
+    // policy signer = admin
+    await registry.setPolicySigner(admin.address);
+
+    // ── Lender deposits 5,000 pUSD ───────────────────────────
+    const seed = 5_000n * 1_000_000n;
+    await pusd.mint(lender.address, seed);
+    await pusd.connect(lender).approve(await pool.getAddress(), seed);
+    await pool.connect(lender).deposit(seed);
+
+    // ── Borrower mints test positions: 100 YES + 100 NO ──────
+    const conditionId = ethers.keccak256(ethers.toUtf8Bytes('test-market-1'));
+    const yesQty = 100n * 1_000_000n;
+    const noQty = 100n * 1_000_000n;
+    await ctf.connect(borrower).mintTestPositions(conditionId, yesQty, noQty);
+
+    const yesId = await ctf.tid(conditionId, 1);
+    const noId = await ctf.tid(conditionId, 2);
+
+    // approve vault to pull the ERC-1155 (CTF approval is contract-wide)
+    await ctf.connect(borrower).setApprovalForAll(await vault.getAddress(), true);
+
+    // ── Build & sign quote ───────────────────────────────────
+    const principal = 100n * 1_000_000n; // 100 pUSD (= minLoanPrincipal)
+    const fee = 500_000n; // 0.5 pUSD (0.5%)
+    const debtAtMaturity = principal + fee;
+    const now = await ethers.provider.getBlock('latest').then((b) => b!.timestamp);
+    const maturityTs = BigInt(now + 7 * ONE_DAY);
+    const expiresAt = BigInt(now + 300);
+    const policyVersion = await registry.policyVersion();
+    const nonce = ethers.keccak256(ethers.toUtf8Bytes('nonce-1'));
+
+    const bundle = [
+      { tokenId: yesId, amount: yesQty },
+      { tokenId: noId, amount: noQty },
+    ];
+    const collateralHash = await lm.bundleHash(bundle);
+
+    const quote = {
+      borrower: borrower.address,
+      principal,
+      fee,
+      debtAtMaturity,
+      maturityTs,
+      expiresAt,
+      collateralHash,
+      policyVersion,
+      nonce,
+      settlementAsset: await pusd.getAddress(),
+    };
+
+    const domain = {
+      name: 'RevalonLoanManager',
+      version: '1',
+      chainId: (await ethers.provider.getNetwork()).chainId,
+      verifyingContract: await lm.getAddress(),
+    };
+    const types = {
+      Quote: [
+        { name: 'borrower', type: 'address' },
+        { name: 'principal', type: 'uint256' },
+        { name: 'fee', type: 'uint256' },
+        { name: 'debtAtMaturity', type: 'uint256' },
+        { name: 'maturityTs', type: 'uint64' },
+        { name: 'expiresAt', type: 'uint64' },
+        { name: 'collateralHash', type: 'bytes32' },
+        { name: 'policyVersion', type: 'uint64' },
+        { name: 'nonce', type: 'bytes32' },
+        { name: 'settlementAsset', type: 'address' },
+      ],
+    };
+    const sig = await admin.signTypedData(domain, types, quote);
+
+    // ── Open loan ────────────────────────────────────────────
+    const tx = await lm.connect(borrower).openLoan(quote, sig, bundle);
+    const rcpt = await tx.wait();
+    expect(rcpt!.status).to.equal(1);
+
+    // borrower received principal in pUSD
+    expect(await pusd.balanceOf(borrower.address)).to.equal(principal);
+
+    // ── Repay full ───────────────────────────────────────────
+    // top up borrower with the fee to repay
+    await pusd.mint(borrower.address, fee);
+    const opened = rcpt!.logs.find((l: any) => l.fragment?.name === 'LoanOpened') as any;
+    const loanId: string = opened.args.loanId;
+
+    await pusd.connect(borrower).approve(await lm.getAddress(), debtAtMaturity);
+    await lm.connect(borrower).repayFullAndClose(loanId);
+
+    const loan = await lm.getLoan(loanId);
+    // 2 = Repaid in LoanState enum
+    expect(loan.state).to.equal(2);
+    expect(loan.outstandingDebt).to.equal(0n);
+
+    // borrower got the ERC-1155 back
+    expect(await ctf.balanceOf(borrower.address, yesId)).to.equal(yesQty);
+    expect(await ctf.balanceOf(borrower.address, noId)).to.equal(noQty);
+
+    // exchange rate moved up
+    const rate = await pool.exchangeRate();
+    expect(rate).to.be.gte(10n ** 18n);
+  });
+});

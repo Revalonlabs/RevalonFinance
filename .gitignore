@@ -1,0 +1,50 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+
+# Hardhat / Foundry
+artifacts/
+cache/
+cache_forge/
+out/
+typechain/
+typechain-types/
+broadcast/
+forge-cache/
+
+# Go
+services/api/tmp/
+services/api/bin/
+services/api/api
+services/api/reconciler
+services/api/keeper
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# logs / OS
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# coverage
+coverage/
+*.lcov
+
+# misc
+*.tsbuildinfo
+.parcel-cache/

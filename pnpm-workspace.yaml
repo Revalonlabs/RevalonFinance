@@ -1,0 +1,4 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  # services/api is Go — intentionally excluded from pnpm workspaces

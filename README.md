@@ -1,0 +1,293 @@
+# Revalon Finance
+
+> Floor-aware lending for Polymarket and Kalshi prediction-market traders, on Polygon PoS.
+
+Revalon lets traders borrow USDC against their YES/NO positions without selling. We
+classify the portfolio into a **floor** (mergeable pairs — guaranteed redeemable for
+USDC) and a **risk** leg (residual side, marked to last price), then advance up to
+`floor × LTVfloor + risk × LTVrisk` against signed off-chain quotes.
+
+```
+revalon/
+├─ apps/
+│  ├─ web/            Next.js 16 App Router frontend (Privy + Wagmi + TanStack Query)
+│  └─ contracts/      Hardhat + Foundry smart contracts (Solidity 0.8.27)
+├─ packages/
+│  ├─ types/          @revalon/types — shared TypeScript types (AtomicAmount, Loan, Quote, …)
+│  ├─ sdk/            @revalon/sdk   — typed fetch client for /api/v1/*
+│  └─ ui/             @revalon/ui    — shared React components & theme
+├─ services/
+│  └─ api/            Go 1.23 backend (Gin, pgx, go-ethereum, asynq, KMS-ready signer)
+└─ docker-compose.yml
+```
+
+---
+
+## Stack at a glance
+
+| Layer       | Technology                                                                          |
+| ----------- | ----------------------------------------------------------------------------------- |
+| Chain       | Polygon Amoy (testnet, chainId `80002`) → Polygon mainnet                           |
+| Contracts   | Solidity `0.8.27` w/ Cancun + viaIR. OpenZeppelin 5.x, Hardhat + Foundry            |
+| Backend     | Go 1.23, Gin, pgx, go-ethereum, AWS KMS signer, asynq + go-redis, zap               |
+| Database    | PostgreSQL (Neon) — hand-written SQL migrations, `NUMERIC(78,0)` for atomic units    |
+| Frontend    | Next.js 16.x, React 19, Tailwind, Privy v3, Wagmi v2 + viem, TanStack Query v5       |
+| Settlement  | `pUSD` (testnet `MockPUSD`) → real Polymarket pUSD on mainnet                       |
+| Auth        | Privy.io (email + wallet + Google), JWT verified server-side via JWKS               |
+
+---
+
+## Getting started
+
+### 1. Install once
+
+```bash
+node --version       # ≥ 22
+pnpm --version       # ≥ 10
+go version           # ≥ 1.23
+docker --version     # any recent
+```
+
+### 2. Configure secrets
+
+```bash
+cp .env.example .env
+# Fill in: RPC_URL_PRIMARY, DEPLOYER_PRIVATE_KEY, PRIVY_*, DATABASE_URL.
+```
+
+### 3. Database schema (Neon, or any Postgres)
+
+The Go API applies every `services/api/migrations/*.sql` file in order on startup
+(schema table: `schema_migrations`). Expected files:
+
+- `001_init.sql` — core protocol tables  
+- `002_dynamic_ltv.sql` — dynamic LTV cache, drift monitor, category caps  
+
+Optional manual run (matches what the API does):
+
+```bash
+psql "$DATABASE_URL" -f services/api/migrations/001_init.sql
+psql "$DATABASE_URL" -f services/api/migrations/002_dynamic_ltv.sql
+```
+
+### 4. Install JS workspaces
+
+```bash
+pnpm install
+```
+
+### 5. Run everything
+
+```bash
+docker compose up
+```
+
+This brings up:
+
+| Service | Port | URL                                  |
+| ------- | ---- | ------------------------------------ |
+| Web     | 3000 | http://localhost:3000                |
+| API     | 8080 | http://localhost:8080/healthz        |
+| Redis   | 6379 | (internal)                           |
+
+PostgreSQL is **not** containerised because the project ships against a
+managed Neon DB. Replace `DATABASE_URL` to switch.
+
+If Redis fails to pull or start with **No such image** (stale cache or registry
+glitch), see **Troubleshooting Redis / Docker Compose** below — the stack builds
+a local **`revalon/redis:dev`** image first.
+
+---
+
+## Manual QA (local smoke test)
+
+Use this checklist before demos or releases. Assumes `.env` is filled (`DATABASE_URL`,
+`NEXT_PUBLIC_PRIVY_APP_ID`, contract addresses, `RPC_URL_PRIMARY`, Redis URL for
+bare-metal runs, optional `PREDEXY_BASE_URL`).
+
+### 1. Docker stack
+
+```bash
+docker compose build redis
+docker compose up --build
+```
+
+Wait until `revalon_api` logs `http listening` and `migrations ok`. In another
+terminal:
+
+```bash
+curl -sS http://localhost:8080/healthz
+curl -sS http://localhost:3000/api/v1/pool/stats | head -c 200
+```
+
+Expect `healthz` **200** and pool stats **JSON** (not `ECONNREFUSED`). The web
+app rewrites `/api/v1/*` to the API; inside Docker the server uses
+`API_INTERNAL_URL=http://api:8080`.
+
+### 2. Database
+
+After the API has started once, confirm migrations and Predexy cache (if sync ran):
+
+```bash
+psql "$DATABASE_URL" -c "SELECT filename FROM schema_migrations ORDER BY 1;"
+psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM market_features_cache;"
+```
+
+You should see `001_init.sql`, `002_dynamic_ltv.sql`, and a non‑negative row count
+in `market_features_cache` once Predexy sync has run.
+
+### 3. UI (browser)
+
+Open **http://localhost:3000**. Exercise:
+
+- **Overview** — protocol cards load (`/api/v1/pool/stats`, system widgets).
+- **Portfolio** — enter an address or connect wallet; data loads via
+  `/api/v1/portfolio/:address`.
+- **Borrow** — after auth, quote flow shows dynamic LTV (borrow base, per‑condition breakdown).
+- **Loans / Earn / Kalshi** — pages render; authenticated calls return 401 without Privy JWT (expected).
+- **Admin** — with Privy login, drift alerts + category caps load
+  (`/api/v1/admin/drift/active`, `/api/v1/admin/categories`).
+
+### 4. Automated checks (from repo root)
+
+```bash
+pnpm install && pnpm typecheck && pnpm --filter @revalon/web build
+cd services/api && go test ./... -count=1
+```
+
+### Troubleshooting Redis / Docker Compose
+
+**`No such image: redis:7.x-alpine`**  
+Compose used to pull the library image by tag alone. We now **`docker compose build redis`**
+first: a wrapper at `docker/redis/Dockerfile` extends `FROM redis:7-alpine` and tags
+**`revalon/redis:dev`**, which avoids flaky tag resolution on some engines.
+
+Also avoid hard-coded **`container_name`** on Redis/API/Web so project-scoped names
+don't collide across stacks.
+
+**Phantom errors** (`No such container` right after Creating, or `Image … Pulled` then `No such image`):  
+These come from corrupted Docker Desktop / Compose state, not from this repo. Try in order:
+
+1. `docker compose down -v`
+2. Quit Docker Desktop fully, start it again  
+3. **Reset / factory reset** Docker Desktop only if you're comfortable losing local images/containers  
+
+---
+
+## Deploying contracts (Polygon Amoy)
+
+The deploy script is **idempotent** — re-running it after a partial
+deployment resumes from the `apps/contracts/deployments/<network>.json`
+artifact and only deploys missing contracts.
+
+```bash
+pnpm --filter @revalon/contracts deploy:amoy
+```
+
+The script will:
+
+1. Deploy `MockPUSD` (testnet pUSD with public faucet).
+2. Deploy `MockCTF` (mock conditional tokens framework).
+3. Deploy `RelayPolicyRegistry`, `RelayVault`, `RelayLendingPool`,
+   `RelayLoanManager`, `RelayLiquidationExecutor`.
+4. Wire up access-control roles (`LOAN_MANAGER_ROLE`, `EXECUTOR_ROLE`,
+   `LIQUIDITY_ROLE`).
+5. Set the `policySigner` to `POLICY_SIGNER_ADDRESS`.
+6. Seed the lending pool with 5,000 tpUSD from the deployer (testnet only).
+7. Patch the root `.env` with all addresses so the API + frontend pick them up.
+
+> **Funding.** Each deploy needs ~0.05 POL. The full suite costs ~0.4 POL.
+> Top up `0x69B54db3F0E80Ece0a73ca253DA47A550054C497` from the
+> [Polygon Amoy faucet](https://faucet.polygon.technology/) before retrying.
+
+---
+
+## Running tests
+
+```bash
+# Hardhat (full lifecycle: deposit → quote → openLoan → repay)
+pnpm --filter @revalon/contracts test
+
+# Foundry (with fuzz)
+pnpm --filter @revalon/contracts forge:test
+
+# Go (race detector on)
+cd services/api && go test ./... -race -count=1
+
+# All workspaces typecheck
+pnpm -r typecheck
+
+# Web production build smoke
+pnpm --filter @revalon/web build
+```
+
+---
+
+## Theme
+
+The brand palette is **vivid lavender on near-black** — the values you can
+reach from any component:
+
+| Token                | Hex       | Usage                                      |
+| -------------------- | --------- | ------------------------------------------ |
+| `revalon-700` (deep) | `#6108d9` | Brand deep                                 |
+| `revalon-600` (cta)  | `#9021f5` | Primary CTA                                |
+| `revalon-500` (mid)  | `#b23df8` | Mid accent                                 |
+| `revalon-400`        | `#d252fd` | Bright accent                              |
+| `revalon-300`        | `#dd64fc` | Highlight                                  |
+| `revalon-ink`        | `#0a0712` | Page background                            |
+| `revalon-card`       | `#170d27` | Cards                                      |
+
+All money values are **atomic strings** (USDC has 6 decimals) end-to-end. The
+helpers in `@revalon/types/money.ts` (`formatUSDC`, `parseUSDC`) are the only
+sanctioned converters. Never use JS `number` for money.
+
+---
+
+## Money & precision (non-negotiable)
+
+* TypeScript: `AtomicAmount = string`. `BigInt(atomic)` for math.
+* Go: `pkg/money.Atomic` wraps `*big.Int`. `decimal.Decimal` for fixed-point.
+* Postgres: `NUMERIC(78,0)` — bigger than any uint256.
+* Wire format: JSON strings always quoted. Backend marshals `Atomic` as
+  `"85000000"`. The frontend renders via `formatUSDC` / `<Money>`.
+
+---
+
+## API surface (snapshot)
+
+`GET /api/v1/portfolio/:address`
+`POST /api/v1/portfolio/:address/refresh`
+`POST /api/v1/quotes` (auth)
+`GET  /api/v1/quotes/:quoteId` (auth)
+`GET  /api/v1/loans?borrower=…` (auth)
+`GET  /api/v1/loans/:loanId` (auth)
+`POST /api/v1/loans/open-submissions` (auth)
+`GET  /api/v1/loans/:loanId/repay-preview` (auth)
+`POST /api/v1/loans/:loanId/repay-submission` (auth)
+`GET  /api/v1/pool/stats`
+`GET  /api/v1/pool/apy-history?days=30`
+`GET  /api/v1/pool/position/:address` (auth)
+`POST /api/v1/kalshi/api-key` (auth)
+`GET  /api/v1/kalshi/positions/:address` (auth)
+`POST /api/v1/kalshi/portfolio-snapshot` (auth)
+`GET  /api/v1/admin/system-status` (auth)
+`GET|POST /api/v1/admin/markets` (auth)
+`GET  /api/v1/admin/audit-events` (auth)
+`GET  /api/v1/admin/drift/active` (auth)
+`GET  /api/v1/admin/categories` (auth)
+`POST /api/v1/admin/shadow-analyse` (auth)
+`GET  /api/v1/loans/:loanId/drift` (auth)
+`POST /api/v1/loans/:loanId/liquidation-plan` (auth)
+`POST /api/v1/liquidations/:planId/approve` (auth)
+`GET  /api/v1/liquidations/:planId` (auth)
+
+All authenticated routes require `Authorization: Bearer <privy_jwt>`. Tokens
+are verified against the JWKS at
+`https://auth.privy.io/api/v1/apps/cmnxblkbv024a0djjorqeybul/jwks.json`.
+
+---
+
+## License
+
+All rights reserved · Revalon Finance · 2026

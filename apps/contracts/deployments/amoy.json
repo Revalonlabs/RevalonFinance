@@ -1,0 +1,22 @@
+{
+  "chainId": 80002,
+  "network": "amoy",
+  "deployedAt": "2026-04-28T18:18:47.114Z",
+  "deployer": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
+  "policySigner": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
+  "treasury": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
+  "contracts": {
+    "MockPUSD": "0xFF255E06eFc490B4364becc964A3f70F14409F3d",
+    "SettlementAsset": "0xFF255E06eFc490B4364becc964A3f70F14409F3d",
+    "MockCTF": "0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D",
+    "ConditionalTokens": "0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D",
+    "RelayPolicyRegistry": "0x051db106501480dA32a743962EB969e9F85D896f",
+    "RelayVault": "0x59Add6DF9A2992601E2e6cDfD18E188b31BBD580",
+    "RelayLendingPool": "0xaE4b09239899B7C0212Fa2533719ab16f9C829c7",
+    "RelayLoanManager": "0x7D206bfA7ede448112058f0Ae34E96dc6f0c1F26",
+    "RelayLiquidationExecutor": "0x58DA5A05040AC2ca413398CFfc661945789fd1a8"
+  },
+  "rolesWired": true,
+  "seeded": true,
+  "policyVersion": 2
+}

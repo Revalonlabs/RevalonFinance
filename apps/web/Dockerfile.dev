@@ -1,0 +1,12 @@
+FROM node:22-alpine
+RUN corepack enable && corepack prepare pnpm@10 --activate
+WORKDIR /app
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml turbo.json ./
+COPY packages/types/package.json ./packages/types/
+COPY packages/sdk/package.json   ./packages/sdk/
+COPY packages/ui/package.json    ./packages/ui/
+COPY apps/web/package.json       ./apps/web/
+RUN pnpm install --frozen-lockfile
+COPY . .
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@revalon/web", "dev"]

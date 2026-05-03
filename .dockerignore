@@ -1,0 +1,42 @@
+# ─── Node / pnpm ────────────────────────────────────────────────
+**/node_modules
+**/.pnpm-store
+**/.pnpm-virtual-store
+pnpm-debug.log
+
+# ─── Next.js ────────────────────────────────────────────────────
+**/.next
+**/out
+**/dist
+**/build
+
+# ─── Contract artifacts (large, generated) ──────────────────────
+apps/contracts/artifacts
+apps/contracts/cache
+apps/contracts/typechain-types
+apps/contracts/deployments
+
+# ─── Go build outputs ────────────────────────────────────────────
+services/api/bin
+services/api/tmp
+
+# ─── Git + VCS ───────────────────────────────────────────────────
+.git
+.gitignore
+.gitattributes
+
+# ─── Secrets / local config ──────────────────────────────────────
+.env
+!.env.example
+
+# ─── OS / editor noise ───────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea
+.vscode
+
+# ─── Docs & PDFs ─────────────────────────────────────────────────
+*.md
+*.pdf

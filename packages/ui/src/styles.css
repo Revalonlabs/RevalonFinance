@@ -1,0 +1,30 @@
+/* Revalon UI — shared styles. Imported by @revalon/web. */
+
+:root {
+  --revalon-bg: #0a0a0a;
+  --revalon-surface: #101014;
+  --revalon-surface-muted: #16161c;
+  --revalon-border: #1f1f29;
+  --revalon-border-strong: #2a2a36;
+  --revalon-text: #f6f6fa;
+  --revalon-text-muted: #8a8aa0;
+  --revalon-text-subtle: #5a5a70;
+
+  --revalon-primary: #9021f5;
+  --revalon-primary-deep: #6108d9;
+  --revalon-accent: #d252fd;
+  --revalon-accent-mid: #b23df8;
+  --revalon-accent-soft: #dd64fc;
+
+  --revalon-success: #27d49a;
+  --revalon-warn: #f5b428;
+  --revalon-danger: #ff3b6b;
+
+  --revalon-gradient: linear-gradient(135deg, #6108d9 0%, #9021f5 35%, #b23df8 65%, #dd64fc 100%);
+}
+
+.revalon-mono {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'ss01' 1;
+  font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}

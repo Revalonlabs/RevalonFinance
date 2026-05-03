@@ -1,0 +1,280 @@
+// cmd/api is the main HTTP entry point for the Revalon Go backend.
+//
+// Boots:
+//   - Postgres (Neon) connection pool, runs migrations on startup
+//   - Redis client (rate limiting, asynq enqueue endpoints later)
+//   - Ethereum RPC client + ABI bindings
+//   - PolicySigner (KMS in prod, local dev key in development)
+//   - Privy JWKS auth middleware
+//   - Reconciler goroutine (chain → DB) and keeper periodic jobs
+//   - Gin router from internal/httpapi
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+	"go.uber.org/zap"
+
+	"github.com/revalon/api/internal/config"
+	"github.com/revalon/api/internal/contracts"
+	"github.com/revalon/api/internal/db"
+	"github.com/revalon/api/internal/drift"
+	"github.com/revalon/api/internal/httpapi"
+	"github.com/revalon/api/internal/kalshi"
+	"github.com/revalon/api/internal/lendingpool"
+	"github.com/revalon/api/internal/liquidation"
+	"github.com/revalon/api/internal/loans"
+	"github.com/revalon/api/internal/marketsync"
+	"github.com/revalon/api/internal/markets"
+	"github.com/revalon/api/internal/middleware"
+	"github.com/revalon/api/internal/portfolio"
+	"github.com/revalon/api/internal/quotes"
+	"github.com/revalon/api/internal/reconciler"
+	"github.com/revalon/api/internal/signer"
+	"github.com/revalon/api/internal/underwriting"
+)
+
+func main() {
+	log := buildLogger()
+	defer func() { _ = log.Sync() }()
+
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal("config", zap.Error(err))
+	}
+	log.Info("config loaded",
+		zap.String("env", cfg.GoEnv),
+		zap.Int64("chainId", cfg.ChainID),
+		zap.String("addr", cfg.HTTPAddr),
+	)
+
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Open(rootCtx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal("postgres", zap.Error(err))
+	}
+	defer pool.Close()
+
+	migDir := resolveMigrationsDir()
+	if err := db.Migrate(rootCtx, pool, migDir); err != nil {
+		log.Fatal("migrate", zap.Error(err), zap.String("dir", migDir))
+	}
+	log.Info("migrations ok", zap.String("dir", migDir))
+
+	rdb := buildRedis(cfg.RedisURL)
+	defer func() { _ = rdb.Close() }()
+
+	chainClient, err := contracts.Dial(rootCtx, cfg.RPCPrimary, cfg.ChainID, contracts.Addresses{
+		CTF:                 cfg.ConditionalTokens,
+		SettlementAsset:     cfg.SettlementAsset,
+		Vault:               cfg.Vault,
+		PolicyRegistry:      cfg.PolicyRegistry,
+		LoanManager:         cfg.LoanManager,
+		LiquidationExecutor: cfg.LiquidationExecutor,
+		LendingPool:         cfg.LendingPool,
+	})
+	if err != nil {
+		log.Fatal("rpc", zap.Error(err))
+	}
+
+	signerKey, err := buildSigner(rootCtx, cfg, log)
+	if err != nil {
+		log.Fatal("signer", zap.Error(err))
+	}
+	log.Info("policy signer ready", zap.String("address", signerKey.Address().Hex()))
+
+	privy, err := middleware.NewPrivyAuth(rootCtx, cfg.PrivyJWKSURL, cfg.PrivyAppID)
+	if err != nil {
+		log.Fatal("privy", zap.Error(err))
+	}
+	rateLimiter := middleware.NewRateLimiter(rdb)
+
+	marketsStore := markets.NewStore(pool)
+	loansStore := loans.NewStore(pool)
+	portfolioSvc := portfolio.NewService(chainClient, marketsStore, pool, log)
+	feeCfg := defaultFeeConfig()
+
+	// Dynamic LTV engine + feature store powered by Predexy.
+	featureStore := underwriting.NewFeatureStore(pool)
+	ltvEngine := &underwriting.LTVEngine{
+		BaseFloorLTVBPS: cfg.DynamicLTVBaseFloorBPS,
+		BaseRiskLTVBPS:  cfg.DynamicLTVBaseRiskBPS,
+	}
+	predexyClient := marketsync.NewPredexyClient(cfg.PredexyBaseURL, cfg.PredexyAPIKey, log)
+	featureSync := marketsync.NewFeatureSyncService(predexyClient, featureStore,
+		time.Duration(cfg.FeatureSyncIntervalMinutes)*time.Minute, log)
+
+	quotesSvc := quotes.NewService(pool, chainClient, signerKey, portfolioSvc, feeCfg, ltvEngine, featureStore, log)
+	lendingPoolSvc := lendingpool.NewService(pool, chainClient)
+	kalshiSvc := kalshi.NewService(pool, cfg.KalshiBaseURL, deriveKalshiKey(cfg), cfg.KalshiTimeoutMs)
+	liquidationSvc := liquidation.NewService(pool, loansStore)
+
+	rec := reconciler.New(chainClient, loansStore, quotesSvc, lendingPoolSvc, liquidationSvc, log, uint64(cfg.BlockConfirmations))
+	go func() {
+		if err := rec.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Error("reconciler exit", zap.Error(err))
+		}
+	}()
+
+	go runApyKeeper(rootCtx, lendingPoolSvc, log)
+
+	// Predexy feature sync — refreshes market_features_cache for the LTV engine.
+	go func() {
+		if err := featureSync.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Error("feature sync exit", zap.Error(err))
+		}
+	}()
+
+	// Drift monitor — re-prices residual + emits alerts on every active loan.
+	driftFeed := drift.NewPredexyArbFeed(predexyClient, time.Duration(cfg.DriftFeedTTLSeconds)*time.Second)
+	driftAlerter := drift.NewDBAlerter(pool, log)
+	driftMon := drift.New(pool, driftFeed, driftAlerter,
+		time.Duration(cfg.DriftBaseIntervalSeconds)*time.Second,
+		time.Duration(cfg.DriftFastIntervalSeconds)*time.Second,
+		log)
+	go func() {
+		if err := driftMon.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Error("drift monitor exit", zap.Error(err))
+		}
+	}()
+
+	router := httpapi.Build(httpapi.Deps{
+		Cfg:          cfg,
+		Log:          log,
+		DB:           pool,
+		Redis:        rdb,
+		Chain:        chainClient,
+		Markets:      marketsStore,
+		Portfolio:    portfolioSvc,
+		Quotes:       quotesSvc,
+		Loans:        loansStore,
+		LendingPool:  lendingPoolSvc,
+		Liquidation:  liquidationSvc,
+		Kalshi:       kalshiSvc,
+		PrivyAuth:    privy,
+		RateLimiter:  rateLimiter,
+		Drift:        drift.NewStore(pool),
+		FeatureStore: featureStore,
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	go func() {
+		log.Info("http listening", zap.String("addr", cfg.HTTPAddr))
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("http server", zap.Error(err))
+			stop()
+		}
+	}()
+
+	<-rootCtx.Done()
+	log.Info("shutting down")
+	shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		log.Warn("http shutdown", zap.Error(err))
+	}
+}
+
+func buildLogger() *zap.Logger {
+	if os.Getenv("GO_ENV") == "development" {
+		l, _ := zap.NewDevelopment()
+		return l
+	}
+	l, _ := zap.NewProduction()
+	return l
+}
+
+func buildRedis(url string) *redis.Client {
+	opt, err := redis.ParseURL(url)
+	if err != nil {
+		opt = &redis.Options{Addr: "localhost:6379"}
+	}
+	return redis.NewClient(opt)
+}
+
+func buildSigner(ctx context.Context, cfg *config.Config, log *zap.Logger) (signer.SignerKey, error) {
+	if cfg.KMSKeyID != "" {
+		log.Info("using KMS signer", zap.String("keyId", cfg.KMSKeyID))
+		return signer.NewKMSKey(ctx, cfg.KMSRegion, cfg.KMSKeyID)
+	}
+	if cfg.PolicySignerPrivateKey == "" {
+		return nil, errors.New("policy signer key missing — set KMS_KEY_ID or POLICY_SIGNER_PRIVATE_KEY")
+	}
+	log.Warn("using LOCAL dev policy signer — never deploy this to production")
+	return signer.NewLocalKey(cfg.PolicySignerPrivateKey)
+}
+
+// deriveKalshiKey returns a deterministic 32-byte AES key derived from the
+// Privy app secret as a dev-only KEK. Production should switch to KMS envelope
+// wrapping (kalshi.NewService(..., nil) and use real KMS in StoreAPIKey).
+func deriveKalshiKey(cfg *config.Config) []byte {
+	if len(cfg.PrivyAppSecret) >= 32 {
+		return []byte(cfg.PrivyAppSecret)[:32]
+	}
+	return nil
+}
+
+func defaultFeeConfig() underwriting.FeeTierConfig {
+	return underwriting.FeeTierConfig{
+		Tiers: []underwriting.FeeTier{
+			// floorShare ≥ 80 %, ≤ 30 days → 100 bps
+			{MinFloorShareBps: 8000, MaxTermSeconds: 30 * 86400, FeeBps: 100},
+			// floorShare ≥ 60 %, ≤ 30 days → 150 bps
+			{MinFloorShareBps: 6000, MaxTermSeconds: 30 * 86400, FeeBps: 150},
+			// any, ≤ 30 days → 200 bps
+			{MinFloorShareBps: 0, MaxTermSeconds: 30 * 86400, FeeBps: 200},
+			// any, ≤ 60 days → 250 bps
+			{MinFloorShareBps: 0, MaxTermSeconds: 60 * 86400, FeeBps: 250},
+		},
+		KalshiPremiumBps: 50,
+	}
+}
+
+func resolveMigrationsDir() string {
+	candidates := []string{
+		"/app/migrations",
+		"./migrations",
+		"./services/api/migrations",
+		"../migrations",
+		"../../migrations",
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			abs, _ := filepath.Abs(c)
+			return abs
+		}
+	}
+	return "./migrations"
+}
+
+func runApyKeeper(ctx context.Context, svc *lendingpool.Service, log *zap.Logger) {
+	ticker := time.NewTicker(60 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := svc.AppendApyPoint(ctx); err != nil {
+				log.Warn("apy point", zap.Error(err))
+			}
+		}
+	}
+}

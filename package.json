@@ -1,0 +1,30 @@
+{
+  "name": "revalon",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Revalon Finance — Floor-aware lending for Polymarket & Kalshi prediction markets.",
+  "scripts": {
+    "dev": "docker compose up",
+    "dev:web": "pnpm --filter @revalon/web dev",
+    "dev:contracts": "pnpm --filter @revalon/contracts node",
+    "build": "pnpm turbo build",
+    "lint": "pnpm turbo lint",
+    "typecheck": "pnpm turbo typecheck",
+    "test": "pnpm --filter @revalon/contracts test && cd services/api && go test ./...",
+    "contracts:compile": "pnpm --filter @revalon/contracts compile",
+    "contracts:deploy:amoy": "pnpm --filter @revalon/contracts deploy:amoy",
+    "contracts:deploy:main": "pnpm --filter @revalon/contracts deploy:mainnet",
+    "contracts:verify:amoy": "pnpm --filter @revalon/contracts verify:amoy",
+    "migrate": "cd services/api && make migrate",
+    "clean": "pnpm turbo clean && rm -rf node_modules"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.7.1"
+}

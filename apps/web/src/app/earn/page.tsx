@@ -1,0 +1,95 @@
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { useApyHistory, usePoolStats } from '@/hooks/usePool';
+import { Money } from '@/components/Money';
+import { track } from '@/lib/analytics';
+
+export default function EarnPage() {
+  const stats = usePoolStats();
+  const apy = useApyHistory(30);
+
+  useEffect(() => {
+    track.earnPageViewed();
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <header className="flex items-end justify-between flex-wrap gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-white">Earn yield</h1>
+          <p className="text-revalon-300/80 mt-1 max-w-xl">
+            Deposit USDC and receive <span className="mono">rlUSDC</span>. Yield comes
+            from origination fees on borrower loans, with a 60/30/10 split — lenders /
+            treasury / reserve fund.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/earn/positions" className="btn-ghost">My position</Link>
+          <Link href="/borrow" className="btn-primary">Borrow USDC</Link>
+        </div>
+      </header>
+
+      <section className="grid md:grid-cols-4 gap-4">
+        <Stat label="Total deposits" value={<Money atomic={stats.data?.totalDepositsAtomic} />} />
+        <Stat label="Deployed capital" value={<Money atomic={stats.data?.deployedCapitalAtomic} />} />
+        <Stat label="APY (current)" value={<span className="mono">{((stats.data?.apyBps ?? 0) / 100).toFixed(2)}%</span>} />
+        <Stat label="Trailing 30d APY" value={<span className="mono">{((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%</span>} />
+        <Stat label="Utilisation" value={<span className="mono">{((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%</span>} />
+        <Stat label="Reserve fund" value={<Money atomic={stats.data?.reserveFundAtomic} />} />
+        <Stat label="Exchange rate" value={<span className="mono">{stats.data?.exchangeRate ?? '1.000000'}</span>} />
+        <Stat label="Zone" value={<span className="pill pill-active uppercase">{stats.data?.zone || 'idle'}</span>} />
+      </section>
+
+      <section className="card card-padded">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-white">APY (30 days)</h2>
+          <span className="text-xs text-revalon-300/60">Hourly</span>
+        </div>
+        <ApyChart points={apy.data?.points || []} />
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="card card-padded">
+      <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
+      <div className="mt-2 text-xl font-semibold text-white">{value}</div>
+    </div>
+  );
+}
+
+function ApyChart({ points }: { points: { ts: number; apyBps: number }[] }) {
+  if (!points.length) {
+    return (
+      <div className="h-48 flex items-center justify-center text-revalon-300/70">
+        Awaiting first hourly snapshot.
+      </div>
+    );
+  }
+  const w = 720;
+  const h = 180;
+  const xs = points.map((p, i) => (i / Math.max(1, points.length - 1)) * (w - 24) + 12);
+  const max = Math.max(...points.map((p) => p.apyBps));
+  const min = Math.min(...points.map((p) => p.apyBps));
+  const range = Math.max(1, max - min);
+  const ys = points.map((p) => h - 16 - ((p.apyBps - min) / range) * (h - 32));
+  const path =
+    `M ${xs[0]} ${ys[0]} ` +
+    xs.slice(1).map((x, i) => `L ${x} ${ys[i + 1]}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-44">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d252fd" stopOpacity="0.7" />
+          <stop offset="100%" stopColor="#9021f5" stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d={`${path} L ${xs[xs.length - 1]} ${h - 8} L ${xs[0]} ${h - 8} Z`} fill="url(#g)" />
+      <path d={path} stroke="#dd64fc" strokeWidth="2" fill="none" />
+    </svg>
+  );
+}
