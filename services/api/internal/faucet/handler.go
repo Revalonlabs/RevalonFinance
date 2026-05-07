@@ -20,9 +20,10 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 // Register wires routes onto an /api/v1 router group.
 //
 // Routes:
-//   GET  /faucet/markets             — public, lists allowlisted Polymarket markets
-//   GET  /faucet/status/:address     — public, balances + cooldown for an address
-//   POST /faucet/claim               — Privy auth; address in body must equal subject
+//
+//	GET  /faucet/markets             — public, lists allowlisted Polymarket markets
+//	GET  /faucet/status/:address     — public, balances + cooldown for an address
+//	POST /faucet/claim               — Privy auth; address in body must equal subject
 //
 // Privy auth + per-address rate-limit are layered onto /claim only; status +
 // markets are intentionally public so the page can load before the user signs in.

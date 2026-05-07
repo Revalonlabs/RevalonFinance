@@ -3,12 +3,12 @@
 // the full Revalon flow without ever leaving the app.
 //
 // Flow:
-//   1. Frontend calls POST /api/v1/faucet/claim
-//   2. Privy auth required; address in body must equal JWT subject
-//   3. Redis SETNX keyed by wallet+IP enforces a 24h cooldown
-//   4. Service mints owner-only via MockPUSD / MockUSDC / MockCTF using the
-//      deployer wallet, then sends a small POL drip if recipient is low.
-//   5. Audit event + faucet_claims row inserted.
+//  1. Frontend calls POST /api/v1/faucet/claim
+//  2. Privy auth required; address in body must equal JWT subject
+//  3. Redis SETNX keyed by wallet+IP enforces a 24h cooldown
+//  4. Service mints owner-only via MockPUSD / MockUSDC / MockCTF using the
+//     deployer wallet, then sends a small POL drip if recipient is low.
+//  5. Audit event + faucet_claims row inserted.
 //
 // On mainnet (chainId=137) the faucet is disabled — main.go skips wiring
 // the package entirely if DEPLOYER_PRIVATE_KEY is empty.
@@ -36,9 +36,9 @@ type MarketStatus struct {
 // StatusResponse is what GET /api/v1/faucet/status/:address returns.
 type StatusResponse struct {
 	Address           string         `json:"address"`
-	CooldownUntil     int64          `json:"cooldownUntil"`     // unix seconds, 0 if none
-	CooldownSeconds   int64          `json:"cooldownSeconds"`   // remaining seconds
-	LastClaimTs       int64          `json:"lastClaimTs"`       // unix seconds, 0 if never
+	CooldownUntil     int64          `json:"cooldownUntil"`   // unix seconds, 0 if none
+	CooldownSeconds   int64          `json:"cooldownSeconds"` // remaining seconds
+	LastClaimTs       int64          `json:"lastClaimTs"`     // unix seconds, 0 if never
 	BalancePolWei     string         `json:"balancePolWei"`
 	BalancePusdAtomic string         `json:"balancePusdAtomic"`
 	BalanceUsdcAtomic string         `json:"balanceUsdcAtomic"`
@@ -61,11 +61,11 @@ type ClaimReceipt struct {
 
 // claimAmounts is the resolved set of testnet drip amounts for one claim.
 type claimAmounts struct {
-	pUSD       *big.Int
-	usdc       *big.Int
-	ctfYes     *big.Int
-	ctfNo      *big.Int
-	polDrip    *big.Int
+	pUSD        *big.Int
+	usdc        *big.Int
+	ctfYes      *big.Int
+	ctfNo       *big.Int
+	polDrip     *big.Int
 	polMinTopup *big.Int
 }
 

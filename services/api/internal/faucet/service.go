@@ -52,8 +52,8 @@ type Service struct {
 	pusdAddr common.Address
 	usdcAddr common.Address
 
-	amounts        claimAmounts
-	cooldownSecs   int64
+	amounts         claimAmounts
+	cooldownSecs    int64
 	polDripDisabled bool
 
 	now nowFn
@@ -61,16 +61,16 @@ type Service struct {
 
 // Config bundles the runtime knobs the service needs at construction time.
 type Config struct {
-	PusdAddress       string
-	UsdcAddress       string
-	PusdAtomic        string
-	UsdcAtomic        string
-	CtfYesAtomic      string
-	CtfNoAtomic       string
-	PolDripWei        string
-	PolMinTopupWei    string
-	CooldownSeconds   int64
-	PolDripDisabled   bool
+	PusdAddress     string
+	UsdcAddress     string
+	PusdAtomic      string
+	UsdcAtomic      string
+	CtfYesAtomic    string
+	CtfNoAtomic     string
+	PolDripWei      string
+	PolMinTopupWei  string
+	CooldownSeconds int64
+	PolDripDisabled bool
 }
 
 // NewService constructs a fully wired faucet service. Returns an error if the
@@ -90,13 +90,13 @@ func NewService(log *zap.Logger, rdb *redis.Client, repo Repository, mk MarketLi
 		cooldown = 24 * 60 * 60
 	}
 	return &Service{
-		log:             log,
-		redis:           rdb,
-		repo:            repo,
-		markets:         mk,
-		wallet:          w,
-		pusdAddr:        common.HexToAddress(cfg.PusdAddress),
-		usdcAddr:        common.HexToAddress(cfg.UsdcAddress),
+		log:      log,
+		redis:    rdb,
+		repo:     repo,
+		markets:  mk,
+		wallet:   w,
+		pusdAddr: common.HexToAddress(cfg.PusdAddress),
+		usdcAddr: common.HexToAddress(cfg.UsdcAddress),
 		amounts: claimAmounts{
 			pUSD:        safeBig(cfg.PusdAtomic),
 			usdc:        safeBig(cfg.UsdcAtomic),
@@ -136,9 +136,9 @@ func (s *Service) Status(ctx context.Context, addr string, requestIP string) (*S
 	user := common.HexToAddress(addr)
 
 	resp := &StatusResponse{
-		Address:     addr,
-		Enabled:     true,
-		GasCovered:  !s.polDripDisabled,
+		Address:    addr,
+		Enabled:    true,
+		GasCovered: !s.polDripDisabled,
 	}
 
 	// Balances — best-effort, faucet status should never 500 the page.
@@ -206,10 +206,10 @@ type ClaimError struct {
 func (e *ClaimError) Error() string { return e.Code + ": " + e.Message }
 
 var (
-	ErrCooldown      = &ClaimError{Code: "cooldown", Message: "faucet on cooldown for this wallet", Status: 429}
-	ErrCooldownIP    = &ClaimError{Code: "cooldown_ip", Message: "faucet on cooldown for this IP", Status: 429}
-	ErrInvalidAddr   = &ClaimError{Code: "invalid_address", Message: "invalid wallet address", Status: 400}
-	ErrFaucetEmpty   = &ClaimError{Code: "faucet_empty", Message: "deployer wallet has no POL — try again later", Status: 503}
+	ErrCooldown    = &ClaimError{Code: "cooldown", Message: "faucet on cooldown for this wallet", Status: 429}
+	ErrCooldownIP  = &ClaimError{Code: "cooldown_ip", Message: "faucet on cooldown for this IP", Status: 429}
+	ErrInvalidAddr = &ClaimError{Code: "invalid_address", Message: "invalid wallet address", Status: 400}
+	ErrFaucetEmpty = &ClaimError{Code: "faucet_empty", Message: "deployer wallet has no POL — try again later", Status: 503}
 )
 
 // Claim drips pUSD, USDC and (optionally) POL to `addr`. The CTF mint is

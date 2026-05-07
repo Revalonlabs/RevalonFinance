@@ -96,20 +96,20 @@ func (w *Wallet) ensureChainID(ctx context.Context) (*big.Int, error) {
 
 // callOpts encodes the gas / nonce decisions we make for a single transaction.
 type callOpts struct {
-	to        common.Address
-	data      []byte
-	value     *big.Int
-	gasLimit  uint64
-	gasPrice  *big.Int
+	to       common.Address
+	data     []byte
+	value    *big.Int
+	gasLimit uint64
+	gasPrice *big.Int
 }
 
 // sendRaw does the nonce + gas dance and returns the on-chain tx hash.
 //
 // Hot path (mutex held for the whole call):
-//   1. Fetch pending nonce (so back-to-back claims don't collide)
-//   2. Pick gas price (caller-provided overrides RPC suggestion)
-//   3. Estimate gas if `gasLimit == 0`, with a 25% safety margin
-//   4. Sign and broadcast
+//  1. Fetch pending nonce (so back-to-back claims don't collide)
+//  2. Pick gas price (caller-provided overrides RPC suggestion)
+//  3. Estimate gas if `gasLimit == 0`, with a 25% safety margin
+//  4. Sign and broadcast
 func (w *Wallet) sendRaw(ctx context.Context, opts callOpts) (common.Hash, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

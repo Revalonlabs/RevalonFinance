@@ -12,10 +12,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
-	"github.com/alicebob/miniredis/v2"
 	"go.uber.org/zap"
 
 	"github.com/revalon/api/internal/markets"
@@ -61,8 +61,8 @@ func setupRouter(t *testing.T) (*gin.Engine, *Service, *fakeRepo, *miniredis.Min
 		PusdAtomic:   "1000000000",
 		UsdcAtomic:   "1000000000",
 		CtfYesAtomic: "100000000", CtfNoAtomic: "100000000",
-		PolDripWei:     "500000000000000000",
-		PolMinTopupWei: "100000000000000000",
+		PolDripWei:      "500000000000000000",
+		PolMinTopupWei:  "100000000000000000",
 		CooldownSeconds: 60,
 	})
 	if err != nil {

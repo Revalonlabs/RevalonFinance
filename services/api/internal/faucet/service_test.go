@@ -20,8 +20,8 @@ import (
 // ─── Test fakes ────────────────────────────────────────────────────────
 
 type fakeRepo struct {
-	mu    sync.Mutex
-	rows  []*ClaimRow
+	mu        sync.Mutex
+	rows      []*ClaimRow
 	insertErr error
 }
 
@@ -121,7 +121,9 @@ func newFakeWallet() *fakeWallet {
 	}
 }
 
-func (f *fakeWallet) Address() common.Address { return common.HexToAddress("0xDEADBEEF00000000000000000000000000000001") }
+func (f *fakeWallet) Address() common.Address {
+	return common.HexToAddress("0xDEADBEEF00000000000000000000000000000001")
+}
 
 func (f *fakeWallet) BalanceOf(_ context.Context, addr common.Address) (*big.Int, error) {
 	f.mu.Lock()
@@ -210,12 +212,12 @@ func newTestService(t *testing.T) (*Service, *fakeRepo, *fakeWallet, *miniredis.
 	svc, err := NewService(zap.NewNop(), rdb, repo, mk, w, Config{
 		PusdAddress:     pusd.Hex(),
 		UsdcAddress:     usdc.Hex(),
-		PusdAtomic:      "1000000000",   // 1,000 pUSD
-		UsdcAtomic:      "1000000000",   // 1,000 USDC
-		CtfYesAtomic:    "100000000",    // 100 YES
-		CtfNoAtomic:     "100000000",    // 100 NO
-		PolDripWei:      "500000000000000000",  // 0.5 POL
-		PolMinTopupWei:  "100000000000000000",  // 0.1 POL
+		PusdAtomic:      "1000000000",         // 1,000 pUSD
+		UsdcAtomic:      "1000000000",         // 1,000 USDC
+		CtfYesAtomic:    "100000000",          // 100 YES
+		CtfNoAtomic:     "100000000",          // 100 NO
+		PolDripWei:      "500000000000000000", // 0.5 POL
+		PolMinTopupWei:  "100000000000000000", // 0.1 POL
 		CooldownSeconds: 60,
 	})
 	if err != nil {
