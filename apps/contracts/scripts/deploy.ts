@@ -91,6 +91,27 @@ async function main() {
   }
   d.contracts.SettlementAsset = settlementAddress;
 
+  // ── 1b. MockUSDC (testnet only) — Kalshi security deposit token + faucet drip ─
+  // Deployed in addition to MockPUSD so the two stablecoins have distinct
+  // addresses/symbols on Polygonscan. The lending pool / loan settlement still
+  // uses MockPUSD; MockUSDC is purely the Kalshi security-deposit asset and
+  // the secondary token the faucet hands out.
+  let usdcAddress: string | null = null;
+  if (isTestnet) {
+    if (await isDeployed(d.contracts.MockUSDC)) {
+      usdcAddress = d.contracts.MockUSDC!;
+      console.log(`MockUSDC (cached):       ${usdcAddress}`);
+    } else {
+      const USDC = await ethers.getContractFactory('MockUSDC');
+      const usdc = await USDC.deploy(deployer.address);
+      await usdc.waitForDeployment();
+      usdcAddress = await usdc.getAddress();
+      d.contracts.MockUSDC = usdcAddress;
+      console.log(`MockUSDC:                ${usdcAddress}`);
+      saveDeployment(file, d);
+    }
+  }
+
   // ── 2. MockCTF (testnet) / external CTF (mainnet) ───────────────────
   let ctfAddress: string;
   if (isTestnet) {
@@ -301,6 +322,11 @@ async function main() {
         LIQUIDATION_EXECUTOR_ADDRESS: executorAddress,
         LENDING_POOL_ADDRESS: poolAddress,
       };
+      if (usdcAddress) {
+        // Used by the backend faucet + Kalshi security-deposit flow on testnet.
+        replacements.KALSHI_DEPOSIT_TOKEN_ADDRESS = usdcAddress;
+        replacements.MOCK_USDC_ADDRESS = usdcAddress;
+      }
       for (const [k, v] of Object.entries(replacements)) {
         const re = new RegExp(`^${k}=.*$`, 'm');
         env = re.test(env) ? env.replace(re, `${k}=${v}`) : env + `\n${k}=${v}`;

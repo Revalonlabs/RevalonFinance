@@ -1,7 +1,7 @@
 {
   "chainId": 80002,
   "network": "amoy",
-  "deployedAt": "2026-04-28T18:18:47.114Z",
+  "deployedAt": "2026-05-07T05:32:07.669Z",
   "deployer": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
   "policySigner": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
   "treasury": "0x69B54db3F0E80Ece0a73ca253DA47A550054C497",
@@ -14,7 +14,8 @@
     "RelayVault": "0x59Add6DF9A2992601E2e6cDfD18E188b31BBD580",
     "RelayLendingPool": "0xaE4b09239899B7C0212Fa2533719ab16f9C829c7",
     "RelayLoanManager": "0x7D206bfA7ede448112058f0Ae34E96dc6f0c1F26",
-    "RelayLiquidationExecutor": "0x58DA5A05040AC2ca413398CFfc661945789fd1a8"
+    "RelayLiquidationExecutor": "0x58DA5A05040AC2ca413398CFfc661945789fd1a8",
+    "MockUSDC": "0x30Cfd434fC5965027F145682D41A303dE9bf98d7"
   },
   "rolesWired": true,
   "seeded": true,

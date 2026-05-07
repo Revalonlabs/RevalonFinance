@@ -31,7 +31,39 @@ export default function KalshiPage() {
       </header>
 
       <section className="card card-padded space-y-4">
+        <h2 className="text-lg font-semibold text-white">Before you start — three steps</h2>
+        <ol className="space-y-3 text-sm text-revalon-300/90 list-decimal list-inside">
+          <li>
+            Create a Kalshi <strong>demo</strong> account at{' '}
+            <a
+              href="https://demo.kalshi.co"
+              target="_blank"
+              rel="noreferrer"
+              className="underline text-revalon-200 hover:text-white"
+            >
+              demo.kalshi.co
+            </a>
+            . Demo runs against the same API as production but with paper money.
+          </li>
+          <li>
+            In your Kalshi profile, generate a <strong>read-only</strong> API key.
+            Revalon never needs trade permissions.
+          </li>
+          <li>
+            Get test USDC from the{' '}
+            <a href="/faucet" className="underline text-revalon-200 hover:text-white">
+              Revalon faucet
+            </a>{' '}
+            (you&apos;ll need 20% of your Kalshi position size as on-chain security deposit).
+          </li>
+        </ol>
+      </section>
+
+      <section className="card card-padded space-y-4">
         <h2 className="text-lg font-semibold text-white">API key</h2>
+        <p className="text-xs text-revalon-300/70">
+          Keys are envelope-encrypted with AES-256 + AWS KMS. We only ever read positions, never trade.
+        </p>
         <div className="grid md:grid-cols-2 gap-3">
           <input
             value={apiKey}

@@ -62,6 +62,7 @@ The Go API applies every `services/api/migrations/*.sql` file in order on startu
 
 - `001_init.sql` — core protocol tables  
 - `002_dynamic_ltv.sql` — dynamic LTV cache, drift monitor, category caps  
+- `003_faucet.sql` — testnet faucet claim ledger (in-house POL/pUSD/USDC drip)
 
 Optional manual run (matches what the API does):
 
@@ -141,6 +142,7 @@ in `market_features_cache` once Predexy sync has run.
 Open **http://localhost:3000**. Exercise:
 
 - **Overview** — protocol cards load (`/api/v1/pool/stats`, system widgets).
+- **Faucet** *(testnet only)* — sign in, claim 1,000 pUSD + 1,000 USDC + 0.5 POL gas, then mint mock Polymarket positions per market. Drives the testnet user-onboarding funnel.
 - **Portfolio** — enter an address or connect wallet; data loads via
   `/api/v1/portfolio/:address`.
 - **Borrow** — after auth, quote flow shows dynamic LTV (borrow base, per‑condition breakdown).
@@ -292,14 +294,21 @@ The script will:
 ## Running tests
 
 ```bash
-# Hardhat (full lifecycle: deposit → quote → openLoan → repay)
+# Hardhat — full lifecycle (deposit → quote → openLoan → repay) + faucet specs
 pnpm --filter @revalon/contracts test
 
 # Foundry (with fuzz)
 pnpm --filter @revalon/contracts forge:test
 
-# Go (race detector on)
+# Go — race detector on; covers underwriting, drift, marketsync, faucet
 cd services/api && go test ./... -race -count=1
+
+# Frontend unit (Vitest + React Testing Library)
+pnpm --filter @revalon/web test
+
+# Frontend E2E (Playwright — chromium-desktop project)
+pnpm --filter @revalon/web exec playwright install chromium
+pnpm --filter @revalon/web exec playwright test --project=chromium-desktop
 
 # All workspaces typecheck
 pnpm -r typecheck
@@ -307,6 +316,10 @@ pnpm -r typecheck
 # Web production build smoke
 pnpm --filter @revalon/web build
 ```
+
+The Playwright E2E suite mocks the Go API at the network layer via `page.route()`
+fixtures in `apps/web/tests/e2e/fixtures/`, so tests run without a live backend.
+Privy is initialised with the real testnet app id but tests never trigger sign-in.
 
 ---
 
@@ -343,6 +356,9 @@ sanctioned converters. Never use JS `number` for money.
 
 ## API surface (snapshot)
 
+`GET  /api/v1/faucet/markets` *(testnet only)*
+`GET  /api/v1/faucet/status/:address` *(testnet only)*
+`POST /api/v1/faucet/claim` *(testnet only, auth)*
 `GET /api/v1/portfolio/:address`
 `POST /api/v1/portfolio/:address/refresh`
 `POST /api/v1/quotes` (auth)
@@ -374,6 +390,40 @@ are verified against the JWKS at
 `https://auth.privy.io/api/v1/apps/cmnxblkbv024a0djjorqeybul/jwks.json`.
 
 ---
+
+## Testnet faucet (in-house)
+
+The `/faucet` route is the testnet onboarding flow: a single page that drips 0.5 POL gas, 1,000 pUSD (Polymarket collateral / lending settlement) and 1,000 USDC (Kalshi 20% security deposit) to the connected wallet, plus mints mock CTF positions for the allowlisted Polymarket markets. The whole experience is gas-abstracted from the user's perspective via the dripped POL — UI labels it **"Gas covered by Revalon"**.
+
+- Frontend: `apps/web/src/app/faucet/page.tsx` + `apps/web/src/hooks/useFaucet.ts`
+- Backend: `services/api/internal/faucet/{service,handler,repo,wallet}.go`
+- Contracts: `apps/contracts/contracts/mocks/{MockPUSD,MockUSDC,MockCTF}.sol`
+- Migration: `services/api/migrations/003_faucet.sql`
+
+The faucet is auto-disabled in production: if `DEPLOYER_PRIVATE_KEY` is empty or `CHAIN_ID == 137`, the API does not register the routes.
+
+## Analytics & metrics
+
+Three trackers wired conditionally via env vars (the layout never injects a tag when its ID is empty or a placeholder):
+
+| Env var                            | Loads                                                |
+| ---------------------------------- | ---------------------------------------------------- |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID`    | Google Analytics 4                                   |
+| `NEXT_PUBLIC_GTM_ID`               | Google Tag Manager                                   |
+| `NEXT_PUBLIC_HOTJAR_ID`            | Hotjar Tracking Code (paste from `revalonlabs/predex` install snippet) |
+
+Funnel events forwarded to `dataLayer` + `gtag`:
+
+- `wallet_connected`, `wallet_disconnected`
+- `faucet_viewed`, `faucet_claim_requested`, `faucet_claim_succeeded`, `faucet_claim_failed`, `faucet_ctf_minted`
+- `quote_requested`, `loan_opened`, `loan_repaid`, `pool_deposit`, `pool_withdraw`
+- `kalshi_connected`, `market_allowlisted`
+
+The full investor-facing list of metrics + dashboards is in `docs/TESTNET_LAUNCH_CHECKLIST.md`.
+
+## SEO
+
+Per-page metadata, canonicals, OG tags, JSON-LD `Organization` + `WebApplication`, plus `apps/web/src/app/sitemap.ts` and `apps/web/src/app/robots.ts`. Run `pnpm --filter @revalon/web exec playwright test seo.spec.ts` to validate.
 
 ## License
 

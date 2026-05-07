@@ -43,7 +43,12 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile.dev
-    restart: unless-stopped
+    # Dev: don't loop forever if next exits — surface the failure to the user.
+    restart: on-failure:5
+    # Keep stdin/TTY attached so pnpm + `next dev` don't exit with 0 when the
+    # container is started detached (`docker compose up -d`).
+    stdin_open: true
+    tty: true
     ports:
       - "3000:3000"
     env_file:
@@ -53,17 +58,43 @@ services:
       - NEXT_PUBLIC_API_URL=http://localhost:8080
       # Next.js server-side rewrites run inside the container; use docker DNS
       - API_INTERNAL_URL=http://api:8080
+      # Next 16 defaults `next dev` to Turbopack; inside Docker (+ bind mounts)
+      # that often stalls forever on "○ Compiling / …". webpack is slower but completes.
+      - NODE_OPTIONS=--max-old-space-size=3072
+      # VirtioFS / osxfs: native file watchers frequently break or deadlock on mounted src.
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+    # Uses apps/web `dev:docker` → `next dev --webpack` (Compose cannot rely on bare `next dev`).
+    command: ["pnpm", "--filter", "@revalon/web", "run", "dev:docker"]
+    # Bind mounts expose host source for hot-reload, but every nested
+    # node_modules path is shadowed by a named volume so the host's macOS pnpm
+    # symlinks (which point at host-specific .pnpm/<hash> paths) cannot leak
+    # into the Linux container. docker/scripts/web-entrypoint-dev.sh runs
+    # `pnpm install --frozen-lockfile` when `apps/web/node_modules/next` is
+    # missing — otherwise Next fails with MODULE_NOT_FOUND on first boot.
     volumes:
       - ./apps/web:/app/apps/web
       - ./packages:/app/packages
       - web_node_modules:/app/node_modules
+      - web_apps_web_node_modules:/app/apps/web/node_modules
+      - web_packages_types_node_modules:/app/packages/types/node_modules
+      - web_packages_sdk_node_modules:/app/packages/sdk/node_modules
+      - web_packages_ui_node_modules:/app/packages/ui/node_modules
       - web_next_cache:/app/apps/web/.next
     depends_on:
       - api
 
 volumes:
+  # Redis: if Compose warns "volume ... already exists but was not created by Docker
+  # Compose", it was leftover from another project or manual `docker volume create`.
+  # Dev-only safe fix: `docker compose down && docker volume rm revalonfinance_redis_data`
+  # then `docker compose up` again. Or mark it external: true and reference by name.
   redis_data:
   go_cache:
   go_mod:
   web_node_modules:
+  web_apps_web_node_modules:
+  web_packages_types_node_modules:
+  web_packages_sdk_node_modules:
+  web_packages_ui_node_modules:
   web_next_cache:

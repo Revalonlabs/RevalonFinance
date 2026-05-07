@@ -27,6 +27,7 @@ import (
 	"github.com/revalon/api/internal/contracts"
 	"github.com/revalon/api/internal/db"
 	"github.com/revalon/api/internal/drift"
+	"github.com/revalon/api/internal/faucet"
 	"github.com/revalon/api/internal/httpapi"
 	"github.com/revalon/api/internal/kalshi"
 	"github.com/revalon/api/internal/lendingpool"
@@ -148,6 +149,38 @@ func main() {
 		}
 	}()
 
+	// In-house testnet faucet — only wired when DEPLOYER_PRIVATE_KEY is set
+	// AND we're not on mainnet. On mainnet the route registers a friendly 404.
+	var faucetSvc *faucet.Service
+	if cfg.DeployerPrivateKey != "" && cfg.ChainID != 137 {
+		fw, err := faucet.NewWallet(chainClient.Client, chainClient, cfg.DeployerPrivateKey)
+		if err != nil {
+			log.Warn("faucet wallet build", zap.Error(err))
+		} else {
+			fSvc, err := faucet.NewService(log, rdb, faucet.NewRepo(pool), marketsStore, fw, faucet.Config{
+				PusdAddress:     cfg.MockPUSDAddress,
+				UsdcAddress:     cfg.MockUSDCAddress,
+				PusdAtomic:      cfg.FaucetPusdAtomic,
+				UsdcAtomic:      cfg.FaucetUsdcAtomic,
+				CtfYesAtomic:    cfg.FaucetCtfYesAtomic,
+				CtfNoAtomic:     cfg.FaucetCtfNoAtomic,
+				PolDripWei:      cfg.FaucetPolDripWei,
+				PolMinTopupWei:  cfg.FaucetPolMinTopupWei,
+				CooldownSeconds: cfg.FaucetCooldownSecs,
+				PolDripDisabled: cfg.FaucetPolDripDisabled,
+			})
+			if err != nil {
+				log.Warn("faucet service build", zap.Error(err))
+			} else {
+				faucetSvc = fSvc
+				log.Info("faucet ready",
+					zap.String("deployer", fw.Address().Hex()),
+					zap.String("pusd", cfg.MockPUSDAddress),
+					zap.String("usdc", cfg.MockUSDCAddress))
+			}
+		}
+	}
+
 	router := httpapi.Build(httpapi.Deps{
 		Cfg:          cfg,
 		Log:          log,
@@ -165,6 +198,7 @@ func main() {
 		RateLimiter:  rateLimiter,
 		Drift:        drift.NewStore(pool),
 		FeatureStore: featureStore,
+		Faucet:       faucetSvc,
 	})
 
 	srv := &http.Server{

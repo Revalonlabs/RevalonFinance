@@ -38,7 +38,12 @@ export default function BorrowPage() {
     }
   }, [principalInput]);
 
-  const overCap = BigInt(principalAtomic) > BigInt(borrowable || '0');
+  // Distinguish "no positions yet" (need faucet) from "over the cap" (legit
+  // protocol limit hit). The original code conflated these and confused users.
+  const borrowableBig = BigInt(borrowable || '0');
+  const principalBig = BigInt(principalAtomic);
+  const noPositions = borrowableBig === 0n;
+  const overCap = !noPositions && principalBig > borrowableBig;
 
   return (
     <div className="space-y-8">
@@ -64,12 +69,16 @@ export default function BorrowPage() {
           </div>
 
           <div>
-            <label className="text-xs text-revalon-300/80 uppercase">Principal (USDC)</label>
+            <label htmlFor="borrow-principal" className="text-xs text-revalon-300/80 uppercase">
+              Principal (USDC)
+            </label>
             <div className="mt-1 flex gap-2">
               <input
+                id="borrow-principal"
                 value={principalInput}
                 onChange={(e) => setPrincipalInput(e.target.value)}
                 inputMode="decimal"
+                aria-label="Loan principal in USDC"
                 className="flex-1 mono"
               />
               <button
@@ -81,8 +90,21 @@ export default function BorrowPage() {
             </div>
             <div className="mt-1 text-xs text-revalon-300/70">
               Max borrowable: <span className="mono">{borrowableHuman} USDC</span>
-              {overCap && <span className="ml-2 text-pink-400">Over cap</span>}
+              {overCap && (
+                <span className="ml-2 text-pink-400">
+                  Over cap — your principal exceeds borrowable.
+                </span>
+              )}
             </div>
+            {noPositions && (
+              <div className="mt-3 rounded-lg border border-yellow-500/30 bg-yellow-900/10 px-3 py-2 text-sm text-yellow-200/90">
+                No eligible positions found.{' '}
+                <Link href="/faucet" className="underline font-medium hover:text-yellow-100">
+                  Get test positions from the Faucet →
+                </Link>{' '}
+                then refresh your portfolio.
+              </div>
+            )}
           </div>
 
           <div>
@@ -113,6 +135,7 @@ export default function BorrowPage() {
                 !wallet ||
                 !portfolio.data?.snapshotId ||
                 overCap ||
+                noPositions ||
                 createQuote.isPending ||
                 BigInt(principalAtomic) <= 0n
               }

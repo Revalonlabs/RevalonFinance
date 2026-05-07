@@ -26,3 +26,17 @@ export function shouldLoadGtm(containerId: string | undefined): boolean {
   if (id.toUpperCase() === 'GTM-XXXXXXX') return false;
   return GTM_CONTAINER_ID.test(id);
 }
+
+/**
+ * Hotjar Site IDs are positive integers (no prefix). The official snippet pulls
+ * `https://static.hotjar.com/c/hotjar-${HJID}.js?sv=${HJSV}`. We refuse to load
+ * anything that doesn't parse as a clean positive integer so .env placeholders
+ * (e.g. "YOUR_HOTJAR_ID") cannot leak into the page.
+ */
+export function shouldLoadHotjar(hjid: string | undefined): boolean {
+  const trimmed = (hjid ?? '').trim();
+  if (!trimmed) return false;
+  if (!/^[0-9]+$/.test(trimmed)) return false;
+  const n = Number(trimmed);
+  return Number.isInteger(n) && n > 0 && n < 1e12; // sanity-bound
+}

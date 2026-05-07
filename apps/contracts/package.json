@@ -12,7 +12,7 @@
     "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
     "verify:amoy": "hardhat run scripts/verify.ts --network amoy",
     "abi:export": "ts-node scripts/export-abis.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "hardhat compile && tsc --noEmit",
     "clean": "hardhat clean && forge clean && rm -rf typechain-types deployments/local"
   },
   "dependencies": {

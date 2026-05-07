@@ -19,6 +19,7 @@ import (
 	"github.com/revalon/api/internal/contracts"
 	"github.com/revalon/api/internal/db"
 	"github.com/revalon/api/internal/drift"
+	"github.com/revalon/api/internal/faucet"
 	"github.com/revalon/api/internal/kalshi"
 	"github.com/revalon/api/internal/lendingpool"
 	"github.com/revalon/api/internal/liquidation"
@@ -49,6 +50,7 @@ type Deps struct {
 	RateLimiter  *middleware.RateLimiter
 	Drift        *drift.Store
 	FeatureStore *underwriting.FeatureStore
+	Faucet       *faucet.Service
 }
 
 // PolicyProvider abstracts the async-cached policy fetch the API uses inside
@@ -118,6 +120,10 @@ func Build(deps Deps) *gin.Engine {
 	registerKalshi(v1, deps, policyProvider)
 	registerAdmin(v1, deps, policyProvider)
 	registerLiquidation(v1, deps)
+
+	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
+	// (e.g. on mainnet where faucet is intentionally disabled).
+	faucet.NewHandler(deps.Faucet).Register(v1, deps.PrivyAuth.Required())
 
 	return r
 }

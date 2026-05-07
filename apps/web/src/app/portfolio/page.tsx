@@ -97,8 +97,21 @@ export default function PortfolioPage() {
               ))}
               {portfolio.data && portfolio.data.legs.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-10 text-center text-revalon-300/70">
-                    No allowlisted positions detected. Click <em>Refresh</em> after positions are seeded.
+                  <td colSpan={6} className="p-10 text-center">
+                    <div className="text-revalon-300/80">
+                      No Polymarket positions found in this wallet yet.
+                    </div>
+                    <div className="mt-3 inline-flex items-center gap-3">
+                      <Link href="/faucet" className="btn-primary">
+                        Get test positions →
+                      </Link>
+                      <button
+                        className="btn-ghost text-sm"
+                        onClick={() => address && refresh.mutate(address)}
+                      >
+                        Refresh
+                      </button>
+                    </div>
                   </td>
                 </tr>
               )}

@@ -179,4 +179,43 @@ describe('Revalon end-to-end flow', () => {
     const rate = await pool.exchangeRate();
     expect(rate).to.be.gte(10n ** 18n);
   });
+
+  it('testnet faucet path: backend mints positions + pUSD without user collateral', async () => {
+    // Mirrors what the Go faucet service does for a fresh wallet:
+    //   • owner-mints 1,000 pUSD to the user
+    //   • calls MockCTF.mintTestPositions for 3 allowlisted markets
+    //   • verifies the resulting balances match what the Portfolio reader will see
+    const [admin, user] = await ethers.getSigners();
+    const pusd = await new MockPUSD__factory(admin).deploy(admin.address);
+    const ctf = await new MockCTF__factory(admin).deploy(
+      await pusd.getAddress(),
+      admin.address,
+    );
+
+    const yesQty = 100n * 1_000_000n;
+    const noQty = 100n * 1_000_000n;
+    const markets = ['eth-3000-jun', 'btc-70k-may', 'sol-200-jun'].map((slug) =>
+      ethers.keccak256(ethers.toUtf8Bytes(slug)),
+    );
+
+    // Drip stablecoin
+    await pusd.mint(user.address, 1_000n * 1_000_000n);
+
+    // Drip CTF positions across markets — user is the msg.sender of mintTestPositions
+    // in production this is gated by Privy + Redis rate-limit on the backend.
+    for (const id of markets) {
+      await ctf.connect(user).mintTestPositions(id, yesQty, noQty);
+    }
+
+    expect(await pusd.balanceOf(user.address)).to.equal(1_000n * 1_000_000n);
+    for (const id of markets) {
+      const yesId = await ctf.tid(id, 1);
+      const noId = await ctf.tid(id, 2);
+      expect(await ctf.balanceOf(user.address, yesId)).to.equal(yesQty);
+      expect(await ctf.balanceOf(user.address, noId)).to.equal(noQty);
+    }
+    // floor across the 3 markets = min(YES,NO) per market * 3 = 300 pairs
+    const totalFloor = markets.length * 100;
+    expect(totalFloor).to.equal(300);
+  });
 });

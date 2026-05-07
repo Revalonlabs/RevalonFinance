@@ -5,3 +5,4 @@ export * from './pool';
 export * from './kalshi';
 export * from './liquidation';
 export * from './admin';
+export * from './faucet';

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useLoans } from '@/hooks/useLoans';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { healthColor } from '@/lib/health-color';
 import type { LoanState } from '@revalon/types';
 
 export default function LoansPage() {
@@ -49,7 +50,9 @@ export default function LoansPage() {
                 <td className="p-4 text-right mono">
                   {new Date(loan.maturityTs * 1000).toLocaleDateString()}
                 </td>
-                <td className="p-4 text-right mono">{loan.healthFactor}</td>
+                <td className={`p-4 text-right mono ${healthColor(loan.healthFactor)}`}>
+                  {loan.healthFactor}
+                </td>
                 <td className="p-4 text-right"><StatePill state={loan.state} /></td>
                 <td className="p-4 text-right">
                   <Link className="btn-ghost text-sm" href={`/loans/${loan.loanId}`}>
@@ -60,8 +63,18 @@ export default function LoansPage() {
             ))}
             {loans.data && loans.data.loans?.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-10 text-center text-revalon-300/70">
-                  No loans yet. <Link className="text-revalon-400" href="/borrow">Borrow now →</Link>
+                <td colSpan={8} className="p-10 text-center">
+                  <div className="text-revalon-300/80">
+                    No active loans yet — your borrow journey starts here.
+                  </div>
+                  <div className="mt-3 inline-flex items-center gap-3">
+                    <Link href="/borrow" className="btn-primary">
+                      Open your first loan →
+                    </Link>
+                    <Link href="/faucet" className="btn-ghost text-sm">
+                      Need test positions? Use the faucet
+                    </Link>
+                  </div>
                 </td>
               </tr>
             )}

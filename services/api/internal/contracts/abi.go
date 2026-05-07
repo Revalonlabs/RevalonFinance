@@ -22,6 +22,14 @@ var (
 	PolicyRegistryABI      abi.ABI
 	LiquidationExecutorABI abi.ABI
 	ERC20ABI               abi.ABI
+
+	// MintableERC20ABI exposes the owner-only `mint(address,uint256)` used by
+	// the in-house faucet for MockPUSD and MockUSDC.
+	MintableERC20ABI abi.ABI
+
+	// MintableCTFABI exposes `mintTestPositions(bytes32,uint256,uint256)` from
+	// MockCTF — only callable on the testnet faucet path.
+	MintableCTFABI abi.ABI
 )
 
 func mustABI(s string) abi.ABI {
@@ -40,7 +48,28 @@ func init() {
 	PolicyRegistryABI = mustABI(policyRegistryABIJSON)
 	LiquidationExecutorABI = mustABI(liquidationExecutorABIJSON)
 	ERC20ABI = mustABI(erc20ABIJSON)
+	MintableERC20ABI = mustABI(mintableERC20ABIJSON)
+	MintableCTFABI = mustABI(mintableCTFABIJSON)
 }
+
+// Faucet ABIs — testnet-only owner-mint primitives for MockPUSD / MockUSDC / MockCTF.
+const mintableERC20ABIJSON = `[
+  {"type":"function","name":"mint","stateMutability":"nonpayable",
+    "inputs":[{"name":"to","type":"address"},{"name":"amount","type":"uint256"}],
+    "outputs":[]},
+  {"type":"function","name":"balanceOf","stateMutability":"view",
+    "inputs":[{"name":"a","type":"address"}],
+    "outputs":[{"type":"uint256"}]}
+]`
+
+const mintableCTFABIJSON = `[
+  {"type":"function","name":"mintTestPositions","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"conditionId","type":"bytes32"},
+      {"name":"yesQty","type":"uint256"},
+      {"name":"noQty","type":"uint256"}
+    ],"outputs":[]}
+]`
 
 const erc20ABIJSON = `[
   {"type":"function","name":"balanceOf","stateMutability":"view","inputs":[{"name":"a","type":"address"}],"outputs":[{"type":"uint256"}]},

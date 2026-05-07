@@ -34,9 +34,21 @@ export default function EarnPage() {
       <section className="grid md:grid-cols-4 gap-4">
         <Stat label="Total deposits" value={<Money atomic={stats.data?.totalDepositsAtomic} />} />
         <Stat label="Deployed capital" value={<Money atomic={stats.data?.deployedCapitalAtomic} />} />
-        <Stat label="APY (current)" value={<span className="mono">{((stats.data?.apyBps ?? 0) / 100).toFixed(2)}%</span>} />
-        <Stat label="Trailing 30d APY" value={<span className="mono">{((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%</span>} />
-        <Stat label="Utilisation" value={<span className="mono">{((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%</span>} />
+        <Stat
+          label="APY (current)"
+          tooltip="Current annualised yield to lenders. Floor mechanism: when utilisation < 30% the protocol guarantees a 6% floor APY by topping up from the reserve fund. Above 30%, APY tracks origination fees less treasury (30%) and reserve (10%) splits."
+          value={<span className="mono">{((stats.data?.apyBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
+        <Stat
+          label="Trailing 30d APY"
+          tooltip="Time-weighted average APY over the last 30 days, computed from hourly exchangeRate snapshots."
+          value={<span className="mono">{((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
+        <Stat
+          label="Utilisation"
+          tooltip="deployedCapital / totalLenderAssets. Below 30% the 6% APY floor kicks in; above 80% triggers reserve-fund top-ups."
+          value={<span className="mono">{((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%</span>}
+        />
         <Stat label="Reserve fund" value={<Money atomic={stats.data?.reserveFundAtomic} />} />
         <Stat label="Exchange rate" value={<span className="mono">{stats.data?.exchangeRate ?? '1.000000'}</span>} />
         <Stat label="Zone" value={<span className="pill pill-active uppercase">{stats.data?.zone || 'idle'}</span>} />
@@ -53,10 +65,25 @@ export default function EarnPage() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+function Stat({
+  label,
+  value,
+  tooltip,
+}: {
+  label: string;
+  value: React.ReactNode;
+  tooltip?: string;
+}) {
   return (
     <div className="card card-padded">
-      <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
+      <div className="text-xs text-revalon-300/70 uppercase tracking-wider inline-flex items-center gap-1">
+        {label}
+        {tooltip && (
+          <span className="cursor-help text-revalon-300/50" title={tooltip} aria-label={tooltip}>
+            ⓘ
+          </span>
+        )}
+      </div>
       <div className="mt-2 text-xl font-semibold text-white">{value}</div>
     </div>
   );

@@ -68,6 +68,25 @@ type Config struct {
 	// Dynamic LTV base rates (default to policy values when unset).
 	DynamicLTVBaseFloorBPS int
 	DynamicLTVBaseRiskBPS  int
+
+	// Testnet faucet wallet — owner of MockPUSD / MockUSDC / MockCTF on Amoy.
+	// On mainnet the faucet is disabled; these stay empty.
+	DeployerPrivateKey string
+	DeployerAddress    string
+	MockPUSDAddress    string
+	MockUSDCAddress    string
+
+	// Faucet drip amounts (overridable for tests).
+	FaucetPusdAtomic    string // 1,000 pUSD = "1000000000"
+	FaucetUsdcAtomic    string
+	FaucetCtfYesAtomic  string // 100 YES = "100000000"
+	FaucetCtfNoAtomic   string
+	FaucetPolDripWei    string // 0.5 POL = "500000000000000000"
+	FaucetPolMinTopupWei string // top-up only when balance < this
+	FaucetCooldownSecs  int64  // 24h
+
+	// Disable POL drip (e.g. when the deployer is low on funds).
+	FaucetPolDripDisabled bool
 }
 
 // Load reads .env if present and constructs a Config. Returns an error if any
@@ -129,6 +148,20 @@ func Load() (*Config, error) {
 
 		DynamicLTVBaseFloorBPS: int(mustInt64("DYNAMIC_LTV_BASE_FLOOR_BPS", 8500)),
 		DynamicLTVBaseRiskBPS:  int(mustInt64("DYNAMIC_LTV_BASE_RISK_BPS", 2500)),
+
+		DeployerPrivateKey: os.Getenv("DEPLOYER_PRIVATE_KEY"),
+		DeployerAddress:    strings.ToLower(os.Getenv("DEPLOYER_ADDRESS")),
+		MockPUSDAddress:    strings.ToLower(getenv("MOCK_PUSD_ADDRESS", os.Getenv("SETTLEMENT_ASSET_ADDRESS"))),
+		MockUSDCAddress:    strings.ToLower(getenv("MOCK_USDC_ADDRESS", os.Getenv("KALSHI_DEPOSIT_TOKEN_ADDRESS"))),
+
+		FaucetPusdAtomic:     getenv("FAUCET_PUSD_ATOMIC", "1000000000"),     // 1,000 pUSD (6dp)
+		FaucetUsdcAtomic:     getenv("FAUCET_USDC_ATOMIC", "1000000000"),     // 1,000 USDC (6dp)
+		FaucetCtfYesAtomic:   getenv("FAUCET_CTF_YES_ATOMIC", "100000000"),   // 100 YES (6dp)
+		FaucetCtfNoAtomic:    getenv("FAUCET_CTF_NO_ATOMIC", "100000000"),    // 100 NO  (6dp)
+		FaucetPolDripWei:     getenv("FAUCET_POL_DRIP_WEI", "500000000000000000"),    // 0.5 POL
+		FaucetPolMinTopupWei: getenv("FAUCET_POL_MIN_TOPUP_WEI", "100000000000000000"), // top-up only if < 0.1 POL
+		FaucetCooldownSecs:   mustInt64("FAUCET_COOLDOWN_SECONDS", 24*60*60),
+		FaucetPolDripDisabled: os.Getenv("FAUCET_POL_DISABLED") == "1",
 	}
 
 	if cfg.PrivyAppID != "" && cfg.PrivyJWKSURL == "" {

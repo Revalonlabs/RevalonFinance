@@ -125,6 +125,42 @@ export const track = {
   errorShown(params: { page: string; code: string; message: string }) {
     push('error_shown', params);
   },
+
+  /**
+   * Faucet funnel — investor KPI: drop-off between landing and first claim.
+   * Section 8.1 of the testnet execution plan calls this out explicitly.
+   */
+  faucetViewed(params: { wallet_prefix: string }) {
+    push('faucet_viewed', params);
+  },
+  faucetClaimRequested(params: { wallet_prefix: string }) {
+    push('faucet_claim_requested', params);
+  },
+  faucetClaimSucceeded(params: {
+    wallet_prefix: string;
+    markets_count: number;
+    tx_count: number;
+  }) {
+    push('faucet_claim_succeeded', {
+      wallet_prefix: params.wallet_prefix,
+      markets_count: params.markets_count,
+      tx_count: params.tx_count,
+    });
+  },
+  faucetClaimFailed(params: { wallet_prefix: string; message: string }) {
+    push('faucet_claim_failed', params);
+  },
+  faucetCtfMinted(params: { condition_id_prefix: string; tx_hash: string }) {
+    push('faucet_ctf_minted', params);
+  },
+
+  /**
+   * Admin / market-allowlist events — surface when admins seed markets so we
+   * can report market-onboarding velocity to investors.
+   */
+  marketAllowlisted(params: { source: string; condition_id_prefix: string }) {
+    push('market_allowlisted', params);
+  },
 };
 
 // ─── Legacy Hotjar `hj` API (optional — only if classic Hotjar snippet is also loaded) ───
