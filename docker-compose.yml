@@ -39,7 +39,19 @@ services:
       redis:
         condition: service_healthy
 
+  # Next.js dev runs on the host on macOS. Docker Desktop's VM (typically
+  # ~3.8 GiB on default settings) cannot fit Next 16 + React 19 + wagmi/privy
+  # dev compile, so the web container OOMs after a few minutes and the browser
+  # falls back to ERR_CONNECTION_REFUSED. Run the web app outside Docker:
+  #
+  #     pnpm --filter @revalon/web dev   # http://localhost:3000
+  #
+  # Compose still builds + runs the web container when you opt in via the
+  # "web" profile (CI, Linux hosts with more RAM, smoke tests):
+  #
+  #     docker compose --profile web up
   web:
+    profiles: ["web"]
     build:
       context: .
       dockerfile: apps/web/Dockerfile.dev
@@ -49,6 +61,13 @@ services:
     # container is started detached (`docker compose up -d`).
     stdin_open: true
     tty: true
+    # Next.js 16 + React 19 + wagmi/privy dev compile spikes well over 3 GiB on
+    # first warm-up. With Docker Desktop's default ~4 GiB cap, the web container
+    # silently OOMs after a few minutes (browser shows ERR_CONNECTION_REFUSED).
+    # Lift the cap here so dev compile and HMR have room to breathe.
+    mem_limit: 6g
+    mem_reservation: 3g
+    cpus: "4.0"
     ports:
       - "3000:3000"
     env_file:
@@ -60,7 +79,7 @@ services:
       - API_INTERNAL_URL=http://api:8080
       # Next 16 defaults `next dev` to Turbopack; inside Docker (+ bind mounts)
       # that often stalls forever on "○ Compiling / …". webpack is slower but completes.
-      - NODE_OPTIONS=--max-old-space-size=3072
+      - NODE_OPTIONS=--max-old-space-size=5120
       # VirtioFS / osxfs: native file watchers frequently break or deadlock on mounted src.
       - WATCHPACK_POLLING=true
       - CHOKIDAR_USEPOLLING=true

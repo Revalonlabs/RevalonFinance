@@ -79,17 +79,79 @@ pnpm install
 
 ### 5. Run everything
 
+Two single-command workflows are wired up at the repo root, optimised for two
+different environments:
+
+#### Option A (recommended on macOS) — `pnpm dev`
+
 ```bash
-docker compose up
+pnpm dev
 ```
 
-This brings up:
+Runs the API + Redis in Docker **and** Next.js on the host in a single terminal,
+multiplexed via `concurrently`. Logs are prefixed with `[docker]` and `[web]`.
+Ctrl-C tears both down.
 
-| Service | Port | URL                                  |
-| ------- | ---- | ------------------------------------ |
-| Web     | 3000 | http://localhost:3000                |
-| API     | 8080 | http://localhost:8080/healthz        |
-| Redis   | 6379 | (internal)                           |
+Why this is the default on macOS: Docker Desktop's VM is typically capped at
+~4 GiB, but Next 16 + React 19 + wagmi/privy dev-compile spikes past 3 GiB on
+first warm-up. Running the web app in Docker on a 4 GiB VM silently OOMs the
+container after a few minutes (symptom: browser shows `ERR_CONNECTION_REFUSED`).
+Running Next on the host avoids the cap entirely and gives you Turbopack +
+native HMR with no mount overhead.
+
+Mapping behind `pnpm dev`:
+
+| Script           | What it runs                                                     |
+| ---------------- | ---------------------------------------------------------------- |
+| `pnpm dev`       | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` |
+| `pnpm dev:web`   | host Next dev only (Turbopack)                                   |
+| `pnpm dev:api`   | api + redis containers only                                      |
+| `pnpm dev:stop`  | tear down all compose containers (incl. `web` profile)           |
+
+#### Option B (Linux / beefy Mac) — `pnpm dev:docker`
+
+```bash
+pnpm dev:docker         # = docker compose --profile web up
+```
+
+Brings up Redis + API + Web all in containers via the gated `web` profile.
+**Only safe with ≥ 6 GiB allocated to Docker Desktop** (Settings → Resources →
+Memory). On a 4 GiB VM this will OOM-loop.
+
+#### What gets exposed
+
+| Service | Port | URL                                  | Lives where in option A |
+| ------- | ---- | ------------------------------------ | ----------------------- |
+| Web     | 3000 | http://localhost:3000                | host (Next dev)         |
+| API     | 8080 | http://localhost:8080/healthz        | docker container        |
+| Redis   | 6379 | (internal)                           | docker container        |
+
+The Next config rewrites `/api/v1/*` to `API_INTERNAL_URL` (when set, used in
+Docker) or `NEXT_PUBLIC_API_URL` (used on host). Browsers always hit
+`http://localhost:3000` and proxy to the Go API transparently.
+
+#### Caveats — running everything in Docker on an 8 GiB Mac
+
+Docker Desktop's VM size is configured globally and competes with macOS itself
++ everything else you have open. On an **8 GiB machine**:
+
+- Docker default (~4 GiB VM): not enough for `pnpm dev:docker`. Web container
+  OOMs after a few minutes (the symptom you might've already hit).
+- Docker at 6 GiB: web container fits, but macOS is left with ~2 GiB for the OS,
+  Cursor, browser tabs, Slack, etc. You'll see swap thrash, fan spin-up, and
+  occasional UI lag. Acceptable for a focused 30-min demo; painful for an
+  8-hour coding day.
+- Docker at 7 GiB: do not. macOS itself needs at least ~1.5 GiB free for the
+  window manager + WindowServer + the Spotlight indexer. Going higher than 6
+  GiB on an 8 GiB box trades dev container stability for laptop usability.
+- The compose file already lifts the per-container `mem_limit` to 6 GiB and
+  bumps `--max-old-space-size=5120` for the web service, so once the VM has
+  the headroom, the container itself won't artificially throttle.
+
+Net recommendation on this box: **stay on `pnpm dev`** for daily development.
+Reach for `pnpm dev:docker` only when you need to reproduce a containerised
+build (CI smoke, Linux parity check). You can temporarily raise Docker memory
+to 6 GiB before each run and drop it back to 4 GiB afterwards.
 
 PostgreSQL is **not** containerised because the project ships against a
 managed Neon DB. Replace `DATABASE_URL` to switch.

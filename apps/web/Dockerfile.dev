@@ -1,4 +1,7 @@
-FROM node:22-alpine
+# Use Debian/glibc for Next.js dev. Alpine/musl can wedge the Next compiler
+# with SWC + large webpack dependency graphs (Privy/Wagmi), leaving requests
+# stuck forever at "Compiling / ..." even though the container is still "Up".
+FROM node:22-bookworm-slim
 RUN corepack enable && corepack prepare pnpm@10 --activate
 COPY docker/scripts/web-entrypoint-dev.sh /usr/local/bin/revalon-web-entrypoint.sh
 RUN chmod +x /usr/local/bin/revalon-web-entrypoint.sh
