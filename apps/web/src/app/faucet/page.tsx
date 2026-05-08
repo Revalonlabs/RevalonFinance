@@ -57,6 +57,15 @@ export default function FaucetPage() {
   const cooldown = useCountdown(status.data?.cooldownUntil || undefined);
   const onCooldown = (status.data?.cooldownSeconds ?? 0) > 0;
   const enabled = status.data?.enabled !== false;
+  const hasPusd = BigInt(status.data?.balancePusdAtomic ?? '0') > 0n;
+  const hasUsdc = BigInt(status.data?.balanceUsdcAtomic ?? '0') > 0n;
+  const claimLabel = claim.isPending
+    ? 'Sending pUSD + USDC…'
+    : onCooldown
+      ? 'On cooldown'
+      : hasPusd && hasUsdc
+        ? 'Claim both again later'
+        : 'Claim both pUSD + USDC';
 
   const allowlistedMarkets = markets.data?.markets ?? status.data?.markets ?? [];
 
@@ -92,7 +101,8 @@ export default function FaucetPage() {
           <div>
             <h2 className="text-xl font-semibold text-white">Step 1 — Get your test stablecoins</h2>
             <p className="mt-1 text-sm text-revalon-300/80">
-              One claim per wallet per 24h. Includes 1,000 pUSD + 1,000 USDC + a small POL drip for gas.
+              We check your pUSD and USDC balances, then claim both test stablecoins once per 24h.
+              A small POL gas top-up is included when needed.
             </p>
           </div>
           {wallet && (
@@ -139,7 +149,7 @@ export default function FaucetPage() {
               disabled={!wallet || claim.isPending || onCooldown || !enabled}
               onClick={() => wallet && claim.mutate(wallet)}
             >
-              {claim.isPending ? 'Sending tokens…' : onCooldown ? 'On cooldown' : 'Claim everything'}
+              {claimLabel}
             </button>
           )}
           {onCooldown && (
@@ -163,7 +173,8 @@ export default function FaucetPage() {
         {claim.data && (
           <div className="rounded-lg border border-revalon-line/70 bg-revalon-card/50 p-4 space-y-2">
             <div className="text-sm text-emerald-300">
-              Tokens sent — {claim.data.txHashes.length} transactions confirmed.
+              pUSD + USDC sent — {claim.data.txHashes.length} transactions confirmed
+              {claim.data.polWei !== '0' ? ' including POL gas top-up.' : '.'}
             </div>
             <div className="flex flex-wrap gap-2">
               {claim.data.txHashes.map((tx) => (

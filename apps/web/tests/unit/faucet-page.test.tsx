@@ -97,10 +97,10 @@ describe('Faucet page', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows a Claim everything button when no cooldown is active', async () => {
+  it('shows a Claim both pUSD + USDC button when no cooldown is active', async () => {
     renderWithQuery(<FaucetPage />);
     expect(
-      await screen.findByRole('button', { name: /Claim everything/i }),
+      await screen.findByRole('button', { name: /Claim both pUSD \+ USDC/i }),
     ).toBeInTheDocument();
   });
 

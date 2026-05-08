@@ -1,9 +1,11 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWriteContract, usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
-import type { QuoteRequest } from '@revalon/types';
+import type { QuoteRequest, QuoteResponse } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { track } from '@/lib/analytics';
 
 export function useLoans(address: string | undefined) {
   const { authenticated } = usePrivy();
@@ -55,6 +57,164 @@ export function useRecordOpenSubmission() {
       Loans.recordOpenSubmission(getClient(), body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['loans'] }),
   });
+}
+
+const LOAN_MANAGER_ADDRESS = (process.env.NEXT_PUBLIC_LOAN_MANAGER_ADDRESS ??
+  '0x7D206bfA7ede448112058f0Ae34E96dc6f0c1F26') as `0x${string}`;
+const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS ??
+  '0x59Add6DF9A2992601E2e6cDfD18E188b31BBD580') as `0x${string}`;
+const CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
+  '0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D') as `0x${string}`;
+
+const erc1155ApprovalAbi = [
+  {
+    type: 'function',
+    name: 'isApprovedForAll',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'account', type: 'address' },
+      { name: 'operator', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'setApprovalForAll',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'operator', type: 'address' },
+      { name: 'approved', type: 'bool' },
+    ],
+    outputs: [],
+  },
+] as const;
+
+const loanManagerOpenAbi = [
+  {
+    type: 'function',
+    name: 'openLoan',
+    stateMutability: 'nonpayable',
+    inputs: [
+      {
+        name: 'q',
+        type: 'tuple',
+        components: [
+          { name: 'borrower', type: 'address' },
+          { name: 'principal', type: 'uint256' },
+          { name: 'fee', type: 'uint256' },
+          { name: 'debtAtMaturity', type: 'uint256' },
+          { name: 'maturityTs', type: 'uint64' },
+          { name: 'expiresAt', type: 'uint64' },
+          { name: 'collateralHash', type: 'bytes32' },
+          { name: 'policyVersion', type: 'uint64' },
+          { name: 'nonce', type: 'bytes32' },
+          { name: 'settlementAsset', type: 'address' },
+        ],
+      },
+      { name: 'signature', type: 'bytes' },
+      {
+        name: 'bundle',
+        type: 'tuple[]',
+        components: [
+          { name: 'tokenId', type: 'uint256' },
+          { name: 'amount', type: 'uint256' },
+        ],
+      },
+    ],
+    outputs: [{ name: 'loanId', type: 'bytes32' }],
+  },
+] as const;
+
+/**
+ * Submits a signed quote on-chain. Two transactions are required:
+ *
+ *   1. CTF.setApprovalForAll(VAULT, true) — only if not already approved.
+ *      RelayVault.pullCollateral calls IERC1155.safeBatchTransferFrom under the
+ *      hood, so the borrower must authorise the vault as an ERC-1155 operator.
+ *   2. RelayLoanManager.openLoan(quote, signature, bundle) — runs the 7
+ *      on-chain guards, pulls collateral, mints the loan, disburses pUSD.
+ *
+ * Returns the openLoan tx hash (the second one). Records the submission with
+ * the API so the reconciler can match the LoanOpened event to the quoteId.
+ */
+export function useOpenLoan() {
+  const qc = useQueryClient();
+  const publicClient = usePublicClient();
+  const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
+
+  const mutation = useMutation({
+    mutationFn: async (vars: { quote: QuoteResponse; borrower: string }) => {
+      const { quote, borrower } = vars;
+      if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
+
+      const borrowerAddr = borrower as `0x${string}`;
+
+      const isApproved = (await publicClient.readContract({
+        address: CTF_ADDRESS,
+        abi: erc1155ApprovalAbi,
+        functionName: 'isApprovedForAll',
+        args: [borrowerAddr, VAULT_ADDRESS],
+      })) as boolean;
+
+      if (!isApproved) {
+        const approvalHash = await writeContractAsync({
+          address: CTF_ADDRESS,
+          abi: erc1155ApprovalAbi,
+          functionName: 'setApprovalForAll',
+          args: [VAULT_ADDRESS, true],
+        });
+        await publicClient.waitForTransactionReceipt({ hash: approvalHash });
+      }
+
+      const bundle = quote.bundle.map((leg) => ({
+        tokenId: BigInt(leg.tokenId),
+        amount: BigInt(leg.amount),
+      }));
+
+      const onChainQuote = {
+        borrower: quote.borrower as `0x${string}`,
+        principal: BigInt(quote.principalAtomic),
+        fee: BigInt(quote.feeAtomic),
+        debtAtMaturity: BigInt(quote.debtAtMaturityAtomic),
+        maturityTs: BigInt(quote.maturityTs),
+        expiresAt: BigInt(quote.expiresAt),
+        collateralHash: quote.collateralHash as `0x${string}`,
+        policyVersion: BigInt(quote.policyVersion),
+        nonce: quote.nonce as `0x${string}`,
+        settlementAsset: quote.settlementAsset as `0x${string}`,
+      };
+
+      const txHash = await writeContractAsync({
+        address: LOAN_MANAGER_ADDRESS,
+        abi: loanManagerOpenAbi,
+        functionName: 'openLoan',
+        args: [onChainQuote, quote.signatureHex as `0x${string}`, bundle],
+      });
+
+      await Loans.recordOpenSubmission(getClient(), {
+        quoteId: quote.quoteId,
+        txHash,
+      });
+
+      track.loanSubmitted({
+        quoteId: quote.quoteId,
+        principalUsdc: quote.principalAtomic,
+        txHash,
+      });
+
+      return txHash;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['loans'] });
+      qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+  });
+
+  return {
+    ...mutation,
+    isPending: mutation.isPending || walletBusy,
+    error: mutation.error ?? walletErr,
+  };
 }
 
 export function useRecordRepaySubmission() {

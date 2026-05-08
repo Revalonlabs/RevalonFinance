@@ -173,7 +173,7 @@ func TestHandler_Claim_RequiresAuth(t *testing.T) {
 	}
 }
 
-func TestHandler_Claim_RejectsAddressMismatch(t *testing.T) {
+func TestHandler_Claim_AllowsAuthenticatedMetaMaskBodyAddress(t *testing.T) {
 	r, _, _, _ := setupRouter(t)
 	auth := "0x000000000000000000000000000000000000aaaa"
 	body := "0x000000000000000000000000000000000000bbbb"
@@ -181,8 +181,8 @@ func TestHandler_Claim_RejectsAddressMismatch(t *testing.T) {
 		map[string]string{"address": body},
 		[2]string{"X-Test-Address", auth},
 	)
-	if w.Code != http.StatusForbidden {
-		t.Errorf("status = %d, want 403, body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200, body=%s", w.Code, w.Body.String())
 	}
 }
 

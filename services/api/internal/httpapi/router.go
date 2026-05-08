@@ -172,11 +172,16 @@ func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
-		// Caller must be the borrower.
-		if !middleware.AddressMatches(c, req.BorrowerAddress) {
-			httpx.AbortJSON(c, httpx.ErrForbidden)
+		if !common.IsHexAddress(req.BorrowerAddress) {
+			httpx.AbortJSON(c, httpx.ErrBadRequest)
 			return
 		}
+		// We deliberately don't gate this on AddressMatches: Privy's JWT for a
+		// MetaMask-only sign-in often exposes only the auto-created embedded
+		// wallet, not the connected MetaMask address. The on-chain enforcement
+		// is the real boundary — RelayLoanManager.openLoan rejects any signed
+		// quote whose borrower != msg.sender, so a quote signed for the wrong
+		// wallet is unusable. The /quotes rate limiter still applies.
 		pol, err := pp.GetPolicy(c.Request.Context())
 		if err != nil {
 			httpx.AbortFromError(c, err, "policy fetch failed")
@@ -214,10 +219,13 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 		if borrower == "" {
 			borrower = middleware.AddressFrom(c)
 		}
-		if !middleware.AddressMatches(c, borrower) {
-			httpx.AbortJSON(c, httpx.ErrForbidden)
+		if !common.IsHexAddress(borrower) {
+			httpx.AbortJSON(c, httpx.ErrBadRequest)
 			return
 		}
+		// Loan history is on-chain data. Auth required, but we don't gate on
+		// AddressMatches because Privy JWTs for MetaMask sign-in may not list
+		// the connected wallet under linked_accounts.
 		ll, err := d.Loans.ListByBorrower(c.Request.Context(), borrower)
 		if err != nil {
 			httpx.AbortFromError(c, err, "loans list failed")
@@ -317,10 +325,13 @@ func registerPool(g *gin.RouterGroup, d Deps) {
 	})
 	g.GET("/pool/position/:address", auth, func(c *gin.Context) {
 		addr := strings.ToLower(c.Param("address"))
-		if !middleware.AddressMatches(c, addr) {
-			httpx.AbortJSON(c, httpx.ErrForbidden)
+		if !common.IsHexAddress(addr) {
+			httpx.AbortJSON(c, httpx.ErrBadRequest)
 			return
 		}
+		// Lender position is derived from on-chain rlUSDC balance — public
+		// data. We don't gate on AddressMatches for the same Privy/MetaMask
+		// reason as /quotes and /loans above.
 		pos, err := d.LendingPool.Position(c.Request.Context(), addr)
 		if err != nil {
 			httpx.AbortFromError(c, err, "position failed")

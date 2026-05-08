@@ -65,7 +65,13 @@ export interface QuoteResponse {
   nonce: string;
   maturityTs: number;
   expiresAt: number;
-  settlementAsset: 'USDC' | 'pUSD';
+  /**
+   * Hex address of the ERC-20 settlement token (e.g. pUSD on Amoy testnet).
+   * The Go signer encodes this directly into the EIP-712 typed-data tuple, so
+   * the frontend must pass it through unchanged when calling
+   * RelayLoanManager.openLoan(quote, sig, bundle).
+   */
+  settlementAsset: string;
   /** EIP-712-typed data digest signed by policy signer. */
   digestHex: string;
   /** ECDSA r,s,v packed signature, hex. */

@@ -4,15 +4,17 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { parseUSDC } from '@revalon/types';
-import { useApyHistory, useDepositToPool, usePoolStats } from '@/hooks/usePool';
+import { useApyHistory, useDepositToPool, useLenderPosition, usePoolStats } from '@/hooks/usePool';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { TxLink } from '@/components/TxLink';
 import { track } from '@/lib/analytics';
 
 export default function EarnPage() {
   const wallet = useWalletAddress();
   const stats = usePoolStats();
   const apy = useApyHistory(30);
+  const position = useLenderPosition(wallet);
   const deposit = useDepositToPool(wallet);
   const [amountInput, setAmountInput] = useState('100');
 
@@ -113,8 +115,20 @@ export default function EarnPage() {
           </div>
         ) : null}
         {deposit.data ? (
-          <div className="mt-3 text-sm text-emerald-300">
-            Deposit submitted: <span className="mono">{deposit.data.slice(0, 10)}…</span>
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-200">
+            <span>Deposit confirmed.</span>
+            <TxLink hash={deposit.data} variant="pill" label="View on Polygonscan" />
+            <span className="text-revalon-300/70">
+              Three transfers: pUSD in → rlUSDC minted to you → pUSD forwarded to RelayVault.
+            </span>
+          </div>
+        ) : null}
+
+        {position.data && BigInt(position.data.rlUsdcBalanceAtomic ?? '0') > 0n ? (
+          <div className="mt-5 grid sm:grid-cols-3 gap-3 border-t border-revalon-line/40 pt-5">
+            <MiniStat label="Total deposited" value={<Money atomic={position.data.usdcDepositedAtomic} />} />
+            <MiniStat label="Current value" value={<Money atomic={position.data.currentUsdcValueAtomic} />} highlight />
+            <MiniStat label="Yield earned" value={<Money atomic={position.data.yieldEarnedAtomic} />} />
           </div>
         ) : null}
       </section>
@@ -126,6 +140,27 @@ export default function EarnPage() {
         </div>
         <ApyChart points={apy.data?.points || []} />
       </section>
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  highlight,
+}: {
+  label: string;
+  value: React.ReactNode;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-lg border p-3 ${highlight ? 'border-revalon-500/40 bg-revalon-500/5' : 'border-revalon-line/60 bg-black/20'}`}
+    >
+      <div className="text-[11px] text-revalon-300/70 uppercase tracking-wider">{label}</div>
+      <div className={`mt-1 text-lg font-semibold ${highlight ? 'gradient-text' : 'text-white'}`}>
+        {value}
+      </div>
     </div>
   );
 }

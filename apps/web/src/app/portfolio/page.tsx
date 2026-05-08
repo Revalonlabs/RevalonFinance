@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { usePortfolio, useRefreshPortfolio } from '@/hooks/usePortfolio';
+import { useLenderPosition } from '@/hooks/usePool';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import Link from 'next/link';
@@ -12,6 +13,9 @@ export default function PortfolioPage() {
   const address = override || wallet;
   const portfolio = usePortfolio(address);
   const refresh = useRefreshPortfolio();
+  const lender = useLenderPosition(address);
+  const hasLenderPosition =
+    !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
 
   return (
     <div className="space-y-8">
@@ -45,6 +49,51 @@ export default function PortfolioPage() {
         <Stat label="Risk (residual at mark)" value={portfolio.data?.breakdown.riskAtomic} />
         <Stat label="Unsupported" value={portfolio.data?.breakdown.unsupportedAtomic} />
         <Stat label="Borrowable now" value={portfolio.data?.breakdown.borrowableNowAtomic} highlight />
+      </section>
+
+      <section className="card">
+        <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-white">Lending position</h2>
+            <p className="text-xs text-revalon-300/70 mt-1">
+              Your share of <span className="mono">RelayLendingPool</span> — deposits earn yield from
+              borrower origination fees (60% lender / 30% treasury / 10% reserve).
+            </p>
+          </div>
+          <Link href="/earn" className="btn-ghost text-sm">
+            {hasLenderPosition ? 'Manage' : 'Deposit'}
+          </Link>
+        </div>
+        {hasLenderPosition ? (
+          <div className="grid md:grid-cols-4 gap-4 p-5">
+            <Stat
+              label="Total deposited"
+              value={lender.data!.usdcDepositedAtomic}
+            />
+            <Stat
+              label="Current value"
+              value={lender.data!.currentUsdcValueAtomic}
+              highlight
+            />
+            <Stat label="Yield earned" value={lender.data!.yieldEarnedAtomic} />
+            <div className="card card-padded">
+              <div className="text-xs text-revalon-300/70 uppercase tracking-wider">rlUSDC balance</div>
+              <div className="mt-2 text-2xl font-semibold text-white">
+                <Money atomic={lender.data!.rlUsdcBalanceAtomic} symbol="rlUSDC" />
+              </div>
+              <div className="mt-1 text-[11px] text-revalon-300/60">
+                Exchange rate: <span className="mono">{lender.data!.exchangeRate}</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="px-5 py-8 text-center text-sm text-revalon-300/70">
+            No lender deposits yet.{' '}
+            <Link href="/earn" className="underline hover:text-revalon-200">
+              Open a lending position →
+            </Link>
+          </div>
+        )}
       </section>
 
       <section className="card">

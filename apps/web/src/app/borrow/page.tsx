@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { usePortfolio, useRefreshPortfolio } from '@/hooks/usePortfolio';
-import { useCreateQuote } from '@/hooks/useLoans';
+import { useCreateQuote, useOpenLoan } from '@/hooks/useLoans';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { TxLink } from '@/components/TxLink';
 import type { QuoteResponse } from '@revalon/types';
 import { parseUSDC, formatUSDC } from '@revalon/types';
 import { track } from '@/lib/analytics';
@@ -22,10 +24,13 @@ export default function BorrowPage() {
   const portfolio = usePortfolio(wallet);
   const refresh = useRefreshPortfolio();
   const createQuote = useCreateQuote();
+  const openLoan = useOpenLoan();
+  const router = useRouter();
 
   const [principalInput, setPrincipalInput] = useState('100');
   const [termSecs, setTermSecs] = useState(30 * 86400);
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
+  const [submittedTx, setSubmittedTx] = useState<string | null>(null);
 
   const borrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
   const borrowableHuman = formatUSDC(borrowable, { decimals: 6 });
@@ -253,17 +258,73 @@ export default function BorrowPage() {
                   </ul>
                 </details>
               )}
-              <div className="pt-3">
-                <Link
-                  href="/loans"
-                  className="btn-primary block text-center"
-                >
-                  Submit on-chain (loans)
-                </Link>
-                <p className="text-xs text-revalon-300/70 mt-2">
-                  Submission flow uses Wagmi to call <span className="mono">RelayLoanManager.openLoan(quote, sig, bundle)</span>.
-                  Tx hash is then registered with the API for reconciliation.
-                </p>
+              <div className="pt-3 space-y-3">
+                {submittedTx ? (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-200 space-y-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>Loan submitted on-chain.</span>
+                      <TxLink hash={submittedTx} variant="pill" label="View on Polygonscan" />
+                    </div>
+                    <div className="text-xs text-revalon-300/70">
+                      Reconciler picks up the <span className="mono">LoanOpened</span> event within
+                      ~10 blocks, after which it appears in /loans.
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        className="btn-primary"
+                        onClick={() => router.push('/loans')}
+                      >
+                        Go to my loans →
+                      </button>
+                      <button
+                        className="btn-ghost"
+                        onClick={() => {
+                          setQuote(null);
+                          setSubmittedTx(null);
+                        }}
+                      >
+                        Open another loan
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    className="btn-primary block w-full text-center"
+                    disabled={!wallet || openLoan.isPending}
+                    onClick={async () => {
+                      if (!wallet || !quote) return;
+                      try {
+                        const tx = await openLoan.mutateAsync({ quote, borrower: wallet });
+                        setSubmittedTx(tx);
+                      } catch {
+                        // surface via openLoan.error below
+                      }
+                    }}
+                  >
+                    {openLoan.isPending
+                      ? 'Awaiting wallet…'
+                      : 'Submit on-chain (RelayLoanManager.openLoan)'}
+                  </button>
+                )}
+
+                {openLoan.error && !submittedTx && (
+                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
+                    Submission failed:{' '}
+                    {openLoan.error instanceof Error
+                      ? openLoan.error.message
+                      : 'unknown error'}
+                  </div>
+                )}
+
+                {!submittedTx && (
+                  <p className="text-xs text-revalon-300/70">
+                    Step 1 — approve <span className="mono">RelayVault</span> as your CTF
+                    operator (one-time, skipped if already approved). Step 2 — call{' '}
+                    <span className="mono">RelayLoanManager.openLoan(quote, sig, bundle)</span>{' '}
+                    so it can verify the EIP-712 signature, pull collateral into the vault,
+                    and disburse pUSD to your wallet.
+                  </p>
+                )}
               </div>
             </>
           ) : (

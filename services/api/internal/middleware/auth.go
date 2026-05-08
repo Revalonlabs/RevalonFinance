@@ -154,7 +154,11 @@ func extractWalletAddresses(tok jwt.Token) []string {
 	}
 
 	// Some deployments expose the active wallet here as a string or object.
-	if v, ok := tok.Get("wallet"); ok {
+	for _, key := range []string{"wallet", "wallet_address", "walletAddress", "address"} {
+		v, ok := tok.Get(key)
+		if !ok {
+			continue
+		}
 		switch w := v.(type) {
 		case string:
 			add(w)
@@ -163,12 +167,15 @@ func extractWalletAddresses(tok jwt.Token) []string {
 			add(a)
 		}
 	}
-	// Privy often serialises linked_accounts as a JSON string in the JWT, not
-	// as a native []any — our old parser never ran, leaving AddressFrom empty
-	// and /loans, /faucet/claim, etc. returning 403 "not authorised".
-	if v, ok := tok.Get("linked_accounts"); ok {
-		for _, addr := range parseLinkedAccountsClaim(v) {
-			add(addr)
+	// Privy serialises linked accounts under several keys depending on SDK
+	// version: linked_accounts (snake), linkedAccounts (camel), or
+	// verified_credentials. Sign-in via MetaMask normally appears here as a
+	// {type: "wallet", address: 0x...} entry — we accept any of these shapes.
+	for _, key := range []string{"linked_accounts", "linkedAccounts", "verified_credentials", "verifiedCredentials"} {
+		if v, ok := tok.Get(key); ok {
+			for _, addr := range parseLinkedAccountsClaim(v) {
+				add(addr)
+			}
 		}
 	}
 	return out

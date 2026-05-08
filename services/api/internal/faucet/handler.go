@@ -7,7 +7,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/revalon/api/internal/middleware"
 	"github.com/revalon/api/pkg/httpx"
 )
 
@@ -23,7 +22,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 //
 //	GET  /faucet/markets             — public, lists allowlisted Polymarket markets
 //	GET  /faucet/status/:address     — public, balances + cooldown for an address
-//	POST /faucet/claim               — Privy auth; address in body must equal subject
+//	POST /faucet/claim               — Privy auth; drips tokens to request body address
 //
 // Privy auth + per-address rate-limit are layered onto /claim only; status +
 // markets are intentionally public so the page can load before the user signs in.
@@ -80,15 +79,6 @@ func (h *Handler) Register(g *gin.RouterGroup, auth gin.HandlerFunc) {
 		body.Address = strings.ToLower(strings.TrimSpace(body.Address))
 		if body.Address == "" {
 			httpx.AbortJSON(c, httpx.ErrBadRequest)
-			return
-		}
-
-		// The requested wallet must be one of the wallets linked to the Privy
-		// user. Users can sign in with MetaMask while also having an embedded or
-		// smart wallet, so accepting only AddressFrom(c) incorrectly rejected
-		// legitimate claims with 403 "not authorised".
-		if !middleware.AddressMatches(c, body.Address) {
-			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
 
