@@ -2,13 +2,27 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { useApyHistory, usePoolStats } from '@/hooks/usePool';
+import { useMemo, useState } from 'react';
+import { parseUSDC } from '@revalon/types';
+import { useApyHistory, useDepositToPool, usePoolStats } from '@/hooks/usePool';
+import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
 
 export default function EarnPage() {
+  const wallet = useWalletAddress();
   const stats = usePoolStats();
   const apy = useApyHistory(30);
+  const deposit = useDepositToPool(wallet);
+  const [amountInput, setAmountInput] = useState('100');
+
+  const amountAtomic = useMemo(() => {
+    try {
+      return parseUSDC(amountInput || '0');
+    } catch {
+      return '0';
+    }
+  }, [amountInput]);
 
   useEffect(() => {
     track.earnPageViewed();
@@ -27,7 +41,7 @@ export default function EarnPage() {
         </div>
         <div className="flex gap-2">
           <Link href="/earn/positions" className="btn-ghost">My position</Link>
-          <Link href="/borrow" className="btn-primary">Borrow USDC</Link>
+          <Link href="/faucet" className="btn-primary">Get test pUSD</Link>
         </div>
       </header>
 
@@ -52,6 +66,57 @@ export default function EarnPage() {
         <Stat label="Reserve fund" value={<Money atomic={stats.data?.reserveFundAtomic} />} />
         <Stat label="Exchange rate" value={<span className="mono">{stats.data?.exchangeRate ?? '1.000000'}</span>} />
         <Stat label="Zone" value={<span className="pill pill-active uppercase">{stats.data?.zone || 'idle'}</span>} />
+      </section>
+
+      <section className="card card-padded">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-white">Lender deposit</h2>
+            <p className="mt-1 text-sm text-revalon-300/80 max-w-2xl">
+              Step 4b lender path: approve pUSD, deposit into RelayLendingPool, and
+              receive rlUSDC lender shares. Repayments and origination fees increase
+              the pool exchange rate over time.
+            </p>
+          </div>
+          <div className="text-xs mono text-revalon-300/70">
+            {wallet ? `${wallet.slice(0, 8)}…${wallet.slice(-6)}` : 'Connect wallet'}
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <div className="min-w-[220px] flex-1">
+            <label htmlFor="earn-deposit" className="text-xs text-revalon-300/80 uppercase">
+              Amount (pUSD)
+            </label>
+            <input
+              id="earn-deposit"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+              inputMode="decimal"
+              className="mt-1 w-full mono"
+              aria-label="Deposit amount in pUSD"
+            />
+          </div>
+          <button
+            className="btn-primary self-end"
+            disabled={!wallet || BigInt(amountAtomic) <= 0n || deposit.isPending}
+            onClick={() => deposit.mutate(amountAtomic)}
+          >
+            {deposit.isPending ? 'Depositing…' : 'Approve + deposit'}
+          </button>
+          <Link href="/borrow" className="btn-ghost self-end">
+            Borrower path
+          </Link>
+        </div>
+        {deposit.error ? (
+          <div className="mt-3 text-sm text-rose-300/90">
+            Deposit failed: {deposit.error instanceof Error ? deposit.error.message : 'unknown error'}
+          </div>
+        ) : null}
+        {deposit.data ? (
+          <div className="mt-3 text-sm text-emerald-300">
+            Deposit submitted: <span className="mono">{deposit.data.slice(0, 10)}…</span>
+          </div>
+        ) : null}
       </section>
 
       <section className="card card-padded">

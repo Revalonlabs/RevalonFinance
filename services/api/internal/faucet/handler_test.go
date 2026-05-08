@@ -35,6 +35,16 @@ func stubAuth(_ *zap.Logger) gin.HandlerFunc {
 		}
 		// the real middleware lowercases addresses for context storage
 		c.Set("revalon_address", strings.ToLower(addr))
+		if wallets := c.GetHeader("X-Test-Wallets"); wallets != "" {
+			var all []string
+			for _, part := range strings.Split(wallets, ",") {
+				part = strings.ToLower(strings.TrimSpace(part))
+				if part != "" {
+					all = append(all, part)
+				}
+			}
+			c.Set("revalon_wallet_addresses", all)
+		}
 		c.Next()
 	}
 }
@@ -195,6 +205,20 @@ func TestHandler_Claim_HappyPath(t *testing.T) {
 	}
 	if len(repo.rows) != 1 {
 		t.Errorf("rows = %d, want 1", len(repo.rows))
+	}
+}
+
+func TestHandler_Claim_AllowsAnyPrivyLinkedWallet(t *testing.T) {
+	r, _, _, _ := setupRouter(t)
+	primary := "0x000000000000000000000000000000000000aaaa"
+	metamask := "0x000000000000000000000000000000000000bbbb"
+	w := do(t, r, "POST", "/api/v1/faucet/claim",
+		map[string]string{"address": metamask},
+		[2]string{"X-Test-Address", primary},
+		[2]string{"X-Test-Wallets", primary + "," + metamask},
+	)
+	if w.Code != 200 {
+		t.Fatalf("status = %d, want 200, body=%s", w.Code, w.Body.String())
 	}
 }
 

@@ -1,8 +1,38 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWriteContract } from 'wagmi';
 import { Pool } from '@revalon/sdk';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { track } from '@/lib/analytics';
+
+const SETTLEMENT_ASSET_ADDRESS = (process.env.NEXT_PUBLIC_SETTLEMENT_ASSET_ADDRESS ??
+  '0xFF255E06eFc490B4364becc964A3f70F14409F3d') as `0x${string}`;
+const LENDING_POOL_ADDRESS = (process.env.NEXT_PUBLIC_LENDING_POOL_ADDRESS ??
+  '0xaE4b09239899B7C0212Fa2533719ab16f9C829c7') as `0x${string}`;
+
+const erc20ApproveAbi = [
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const;
+
+const lendingPoolAbi = [
+  {
+    type: 'function',
+    name: 'deposit',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'usdcAmount', type: 'uint256' }],
+    outputs: [{ name: 'rlUsdcMinted', type: 'uint256' }],
+  },
+] as const;
 
 export function usePoolStats() {
   return useQuery({
@@ -26,4 +56,50 @@ export function useLenderPosition(address: string | undefined) {
     enabled: !!address && authenticated,
     queryFn: () => Pool.getLenderPosition(getClient(), address!),
   });
+}
+
+export function useDepositToPool(address: string | undefined) {
+  const qc = useQueryClient();
+  const { writeContractAsync, isPending: isWalletPending, error: walletError } = useWriteContract();
+
+  const mutation = useMutation({
+    mutationFn: async (usdcAtomic: string) => {
+      if (!address) throw new Error('Connect a wallet before depositing');
+      const amount = BigInt(usdcAtomic);
+      if (amount <= 0n) throw new Error('Deposit amount must be greater than zero');
+
+      track.depositInitiated({ amountUsdc: usdcAtomic });
+
+      await writeContractAsync({
+        abi: erc20ApproveAbi,
+        address: SETTLEMENT_ASSET_ADDRESS,
+        functionName: 'approve',
+        args: [LENDING_POOL_ADDRESS, amount],
+      });
+
+      const txHash = await writeContractAsync({
+        abi: lendingPoolAbi,
+        address: LENDING_POOL_ADDRESS,
+        functionName: 'deposit',
+        args: [amount],
+      });
+
+      await Pool.recordDepositSubmission(getClient(), {
+        txHash,
+        usdcAtomic,
+      });
+      return txHash;
+    },
+    onSuccess: (txHash, usdcAtomic) => {
+      track.depositSubmitted({ amountUsdc: usdcAtomic, txHash });
+      qc.invalidateQueries({ queryKey: ['pool-stats'] });
+      qc.invalidateQueries({ queryKey: ['lender-position', address] });
+    },
+  });
+
+  return {
+    ...mutation,
+    isPending: mutation.isPending || isWalletPending,
+    error: mutation.error ?? walletError,
+  };
 }

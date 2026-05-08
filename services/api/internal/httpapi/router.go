@@ -173,7 +173,7 @@ func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			return
 		}
 		// Caller must be the borrower.
-		if !strings.EqualFold(req.BorrowerAddress, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, req.BorrowerAddress) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
@@ -214,7 +214,7 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 		if borrower == "" {
 			borrower = middleware.AddressFrom(c)
 		}
-		if !strings.EqualFold(borrower, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, borrower) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
@@ -317,7 +317,7 @@ func registerPool(g *gin.RouterGroup, d Deps) {
 	})
 	g.GET("/pool/position/:address", auth, func(c *gin.Context) {
 		addr := strings.ToLower(c.Param("address"))
-		if !strings.EqualFold(addr, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, addr) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
@@ -367,7 +367,7 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
-		if !strings.EqualFold(body.Address, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, body.Address) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
@@ -380,7 +380,7 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	})
 	g.GET("/kalshi/positions/:address", auth, func(c *gin.Context) {
 		addr := strings.ToLower(c.Param("address"))
-		if !strings.EqualFold(addr, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, addr) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
@@ -398,7 +398,7 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
-		if !strings.EqualFold(body.Address, middleware.AddressFrom(c)) {
+		if !middleware.AddressMatches(c, body.Address) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}

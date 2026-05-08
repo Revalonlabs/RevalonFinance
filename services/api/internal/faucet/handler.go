@@ -83,9 +83,11 @@ func (h *Handler) Register(g *gin.RouterGroup, auth gin.HandlerFunc) {
 			return
 		}
 
-		// JWT subject must match the body — same pattern other handlers use.
-		auth := middleware.AddressFrom(c)
-		if !strings.EqualFold(auth, body.Address) {
+		// The requested wallet must be one of the wallets linked to the Privy
+		// user. Users can sign in with MetaMask while also having an embedded or
+		// smart wallet, so accepting only AddressFrom(c) incorrectly rejected
+		// legitimate claims with 403 "not authorised".
+		if !middleware.AddressMatches(c, body.Address) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}

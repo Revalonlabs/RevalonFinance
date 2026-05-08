@@ -69,8 +69,37 @@ export default function AdminPage() {
 
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Markets allowlist</h2>
+          <h2 className="text-lg font-semibold text-white">Polymarket markets allowlist</h2>
           <span className="text-xs text-revalon-300/60">{markets.data?.markets?.length ?? 0} active</span>
+        </div>
+        <div className="px-5 pt-4 text-sm text-revalon-300/80 space-y-2">
+          <p>
+            Portfolio and borrow flows only price CTF positions for <strong className="text-revalon-200">active</strong>{' '}
+            markets in this table. After the sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
+            <strong className="text-revalon-200">add markets manually</strong> (e.g. for MockCTF test markets on Amoy).
+          </p>
+          <ul className="list-disc pl-5 space-y-1 text-xs text-revalon-300/70">
+            <li>
+              <strong>Condition ID</strong> — Gnosis Conditional Tokens <span className="mono">prepareCondition</span>{' '}
+              hash (bytes32). On Polymarket Gamma, each market exposes <span className="mono">conditionId</span>; see{' '}
+              <a
+                className="text-revalon-400 underline"
+                href="https://docs.polymarket.com/developers/gamma-markets-api/get-markets"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Polymarket Gamma API → markets
+              </a>
+              .
+            </li>
+            <li>
+              <strong>Token IDs</strong> — ERC-1155 position identifiers for YES/NO outcomes (large integers). Compute
+              from condition + index set per CTF docs, or read from chain / subgraph for the parent collection.
+            </li>
+            <li>
+              <strong>Maturity</strong> — unix seconds; used for UI and drift policy. Optional for testnet mocks.
+            </li>
+          </ul>
         </div>
         <div className="grid md:grid-cols-5 gap-2 p-5">
           <input
@@ -126,6 +155,8 @@ export default function AdminPage() {
               <tr>
                 <th className="text-left p-4">Title</th>
                 <th className="text-left p-4">Condition</th>
+                <th className="text-left p-4">YES token</th>
+                <th className="text-left p-4">NO token</th>
                 <th className="text-left p-4">Source</th>
                 <th className="text-left p-4">Status</th>
                 <th className="text-right p-4">Maturity</th>
@@ -135,7 +166,9 @@ export default function AdminPage() {
               {markets.data?.markets?.map((m) => (
                 <tr key={m.conditionId} className="border-t border-revalon-line/40">
                   <td className="p-4 text-white">{m.title}</td>
-                  <td className="p-4 mono text-xs">{m.conditionId.slice(0, 16)}…</td>
+                  <td className="p-4 mono text-xs break-all max-w-[140px]">{m.conditionId}</td>
+                  <td className="p-4 mono text-xs break-all max-w-[120px]">{m.yesTokenId}</td>
+                  <td className="p-4 mono text-xs break-all max-w-[120px]">{m.noTokenId}</td>
                   <td className="p-4 mono">{m.source}</td>
                   <td className="p-4"><span className="pill pill-active">{m.status}</span></td>
                   <td className="p-4 text-right mono">

@@ -7,6 +7,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { LogIn, LogOut, Wallet } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/button';
+import { useWalletAddress } from '@/hooks/useWallet';
 
 const NAV = [
   { href: '/', label: 'Overview' },
@@ -21,11 +22,8 @@ const NAV = [
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { ready, authenticated, login, logout, user } = usePrivy();
-
-  const wallet =
-    user?.wallet?.address ??
-    user?.linkedAccounts?.find((a) => a.type === 'wallet')?.address;
+  const { ready, authenticated, login, logout } = usePrivy();
+  const wallet = useWalletAddress();
 
   return (
     <div className="min-h-screen flex flex-col">

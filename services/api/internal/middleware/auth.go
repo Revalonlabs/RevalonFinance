@@ -4,6 +4,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -18,9 +19,10 @@ import (
 )
 
 const (
-	ctxClaimsKey = "revalon_claims"
-	ctxAddrKey   = "revalon_address"
-	ctxUserIDKey = "revalon_user_id"
+	ctxClaimsKey  = "revalon_claims"
+	ctxAddrKey    = "revalon_address"
+	ctxWalletsKey = "revalon_wallet_addresses"
+	ctxUserIDKey  = "revalon_user_id"
 )
 
 // PrivyAuth verifies a Privy JWT against the JWKS endpoint and stuffs claims
@@ -120,33 +122,123 @@ func (p *PrivyAuth) handler(required bool) gin.HandlerFunc {
 		}
 		c.Set(ctxClaimsKey, tok)
 		c.Set(ctxUserIDKey, tok.Subject())
-		if addr, ok := extractWalletAddress(tok); ok {
-			c.Set(ctxAddrKey, addr)
+		if addrs := extractWalletAddresses(tok); len(addrs) > 0 {
+			c.Set(ctxAddrKey, addrs[0])
+			c.Set(ctxWalletsKey, addrs)
 		}
 		c.Next()
 	}
 }
 
 func extractWalletAddress(tok jwt.Token) (string, bool) {
-	if v, ok := tok.Get("wallet"); ok {
-		if s, ok := v.(string); ok && s != "" {
-			return strings.ToLower(s), true
-		}
+	addrs := extractWalletAddresses(tok)
+	if len(addrs) == 0 {
+		return "", false
 	}
-	if v, ok := tok.Get("linked_accounts"); ok {
-		if arr, ok := v.([]any); ok {
-			for _, item := range arr {
-				if obj, ok := item.(map[string]any); ok {
-					if t, _ := obj["type"].(string); t == "wallet" {
-						if a, _ := obj["address"].(string); a != "" {
-							return strings.ToLower(a), true
-						}
-					}
-				}
+	return addrs[0], true
+}
+
+func extractWalletAddresses(tok jwt.Token) []string {
+	var out []string
+	add := func(addr string) {
+		addr = strings.ToLower(strings.TrimSpace(addr))
+		if addr == "" {
+			return
+		}
+		for _, existing := range out {
+			if existing == addr {
+				return
 			}
 		}
+		out = append(out, addr)
 	}
-	return "", false
+
+	// Some deployments expose the active wallet here as a string or object.
+	if v, ok := tok.Get("wallet"); ok {
+		switch w := v.(type) {
+		case string:
+			add(w)
+		case map[string]any:
+			a, _ := w["address"].(string)
+			add(a)
+		}
+	}
+	// Privy often serialises linked_accounts as a JSON string in the JWT, not
+	// as a native []any — our old parser never ran, leaving AddressFrom empty
+	// and /loans, /faucet/claim, etc. returning 403 "not authorised".
+	if v, ok := tok.Get("linked_accounts"); ok {
+		for _, addr := range parseLinkedAccountsClaim(v) {
+			add(addr)
+		}
+	}
+	return out
+}
+
+// parseLinkedAccountsClaim accepts linked_accounts as a JSON string, []any,
+// or []map — and prefers wallet / smart_wallet entries with an address field.
+func parseLinkedAccountsClaim(v any) []string {
+	switch t := v.(type) {
+	case string:
+		if t == "" {
+			return nil
+		}
+		var arr []map[string]any
+		if err := json.Unmarshal([]byte(t), &arr); err != nil {
+			return nil
+		}
+		return walletAddressesFromLinked(arr)
+	case []any:
+		var out []map[string]any
+		for _, item := range t {
+			if m, ok := item.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return walletAddressesFromLinked(out)
+	case []map[string]any:
+		return walletAddressesFromLinked(t)
+	default:
+		return nil
+	}
+}
+
+func walletAddressesFromLinked(items []map[string]any) []string {
+	var out []string
+	add := func(addr string) {
+		addr = strings.ToLower(strings.TrimSpace(addr))
+		if addr == "" {
+			return
+		}
+		for _, existing := range out {
+			if existing == addr {
+				return
+			}
+		}
+		out = append(out, addr)
+	}
+
+	// Prefer an explicit EOA / embedded wallet, then smart wallet, but keep all
+	// wallet-like addresses so MetaMask, embedded wallets, and smart wallets
+	// linked to the same Privy user can all pass self-address checks.
+	priority := []string{"wallet", "smart_wallet", "solana_wallet"}
+	for _, typ := range priority {
+		for _, obj := range items {
+			tt, _ := obj["type"].(string)
+			if tt != typ {
+				continue
+			}
+			a, _ := obj["address"].(string)
+			add(a)
+		}
+	}
+	for _, obj := range items {
+		tt, _ := obj["type"].(string)
+		if tt == "wallet" || tt == "smart_wallet" {
+			a, _ := obj["address"].(string)
+			add(a)
+		}
+	}
+	return out
 }
 
 // AddressFrom returns the authenticated wallet address from the context.
@@ -157,6 +249,35 @@ func AddressFrom(c *gin.Context) string {
 		}
 	}
 	return ""
+}
+
+// WalletAddressesFrom returns every wallet address Privy says belongs to the
+// authenticated user. AddressFrom is kept as the default/primary address for
+// logging and legacy callers, but protected self-address routes should use
+// AddressMatches so MetaMask + embedded/smart-wallet users are not rejected.
+func WalletAddressesFrom(c *gin.Context) []string {
+	if v, ok := c.Get(ctxWalletsKey); ok {
+		if ss, ok := v.([]string); ok {
+			return ss
+		}
+	}
+	if addr := AddressFrom(c); addr != "" {
+		return []string{addr}
+	}
+	return nil
+}
+
+func AddressMatches(c *gin.Context, address string) bool {
+	want := strings.ToLower(strings.TrimSpace(address))
+	if want == "" {
+		return false
+	}
+	for _, addr := range WalletAddressesFrom(c) {
+		if strings.EqualFold(addr, want) {
+			return true
+		}
+	}
+	return false
 }
 
 // UserIDFrom returns the Privy user id (subject claim).
@@ -174,8 +295,7 @@ func UserIDFrom(c *gin.Context) string {
 func RequireAddressMatches(param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		got := strings.ToLower(strings.TrimSpace(c.Param(param)))
-		auth := AddressFrom(c)
-		if auth == "" || auth != got {
+		if !AddressMatches(c, got) {
 			httpx.AbortJSON(c, httpx.ErrForbidden)
 			return
 		}
