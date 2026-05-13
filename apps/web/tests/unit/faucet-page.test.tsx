@@ -111,11 +111,10 @@ describe('Faucet page', () => {
       name: /portfolio|borrow base/i,
     });
     expect(portfolioLinks.length).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getByRole('link', { name: /Open a loan/i }),
-    ).toHaveAttribute('href', '/borrow');
-    expect(
-      screen.getByRole('link', { name: /Earn yield as a lender/i }),
-    ).toHaveAttribute('href', '/earn');
+    expect(screen.getByRole('link', { name: /Open a loan/i })).toHaveAttribute('href', '/borrow');
+    expect(screen.getByRole('link', { name: /Earn yield as a lender/i })).toHaveAttribute(
+      'href',
+      '/earn',
+    );
   });
 });

@@ -21,8 +21,7 @@ export default function LoansPage() {
           Your loans
         </h1>
         <p className="text-revalon-300/80 mt-1">
-          Active and historical loans for{' '}
-          <span className="mono">{wallet || '— sign in —'}</span>.
+          Active and historical loans for <span className="mono">{wallet || '— sign in —'}</span>.
         </p>
       </header>
 
@@ -44,21 +43,31 @@ export default function LoansPage() {
             {loans.data?.loans?.map((loan) => (
               <tr key={loan.loanId} className="border-t border-revalon-line/40">
                 <td className="p-4">
-                  <div className="font-medium text-[var(--text)] mono">{loan.loanId.slice(0, 12)}…</div>
+                  <div className="font-medium text-[var(--text)] mono">
+                    {loan.loanId.slice(0, 12)}…
+                  </div>
                   <div className="text-xs text-revalon-300/60">
                     Opened {new Date(loan.openedAt * 1000).toLocaleDateString()}
                   </div>
                 </td>
-                <td className="p-4 text-right"><Money atomic={loan.principalAtomic} /></td>
-                <td className="p-4 text-right"><Money atomic={loan.outstandingDebtAtomic} /></td>
-                <td className="p-4 text-right"><Money atomic={loan.feeAtomic} /></td>
+                <td className="p-4 text-right">
+                  <Money atomic={loan.principalAtomic} />
+                </td>
+                <td className="p-4 text-right">
+                  <Money atomic={loan.outstandingDebtAtomic} />
+                </td>
+                <td className="p-4 text-right">
+                  <Money atomic={loan.feeAtomic} />
+                </td>
                 <td className="p-4 text-right mono">
                   {new Date(loan.maturityTs * 1000).toLocaleDateString()}
                 </td>
                 <td className={`p-4 text-right mono ${healthColor(loan.healthFactor)}`}>
                   {loan.healthFactor}
                 </td>
-                <td className="p-4 text-right"><StatePill state={loan.state} /></td>
+                <td className="p-4 text-right">
+                  <StatePill state={loan.state} />
+                </td>
                 <td className="p-4 text-right">
                   <Button variant="ghost" size="sm" asChild>
                     <Link href={`/loans/${loan.loanId}`}>Open</Link>

@@ -187,10 +187,7 @@ describe('Revalon end-to-end flow', () => {
     //   • verifies the resulting balances match what the Portfolio reader will see
     const [admin, user] = await ethers.getSigners();
     const pusd = await new MockPUSD__factory(admin).deploy(admin.address);
-    const ctf = await new MockCTF__factory(admin).deploy(
-      await pusd.getAddress(),
-      admin.address,
-    );
+    const ctf = await new MockCTF__factory(admin).deploy(await pusd.getAddress(), admin.address);
 
     const yesQty = 100n * 1_000_000n;
     const noQty = 100n * 1_000_000n;

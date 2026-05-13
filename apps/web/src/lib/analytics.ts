@@ -55,11 +55,7 @@ export const track = {
   portfolioRefreshed() {
     push('portfolio_refreshed');
   },
-  quoteRequested(params: {
-    principalUsdc: string;
-    termDays: number;
-    settlementAsset: string;
-  }) {
+  quoteRequested(params: { principalUsdc: string; termDays: number; settlementAsset: string }) {
     push('quote_requested', {
       principal_usdc: params.principalUsdc,
       term_days: params.termDays,
@@ -136,11 +132,7 @@ export const track = {
   faucetClaimRequested(params: { wallet_prefix: string }) {
     push('faucet_claim_requested', params);
   },
-  faucetClaimSucceeded(params: {
-    wallet_prefix: string;
-    markets_count: number;
-    tx_count: number;
-  }) {
+  faucetClaimSucceeded(params: { wallet_prefix: string; markets_count: number; tx_count: number }) {
     push('faucet_claim_succeeded', {
       wallet_prefix: params.wallet_prefix,
       markets_count: params.markets_count,

@@ -10,11 +10,11 @@ services:
     image: revalon/redis:dev
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 5
@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile.dev
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - '8080:8080'
     env_file:
       - .env
     environment:
@@ -51,7 +51,7 @@ services:
   #
   #     docker compose --profile web up
   web:
-    profiles: ["web"]
+    profiles: ['web']
     build:
       context: .
       dockerfile: apps/web/Dockerfile.dev
@@ -67,9 +67,9 @@ services:
     # Lift the cap here so dev compile and HMR have room to breathe.
     mem_limit: 6g
     mem_reservation: 3g
-    cpus: "4.0"
+    cpus: '4.0'
     ports:
-      - "3000:3000"
+      - '3000:3000'
     env_file:
       - .env
     environment:
@@ -84,7 +84,7 @@ services:
       - WATCHPACK_POLLING=true
       - CHOKIDAR_USEPOLLING=true
     # Uses apps/web `dev:docker` → `next dev --webpack` (Compose cannot rely on bare `next dev`).
-    command: ["pnpm", "--filter", "@revalon/web", "run", "dev:docker"]
+    command: ['pnpm', '--filter', '@revalon/web', 'run', 'dev:docker']
     # Bind mounts expose host source for hot-reload, but every nested
     # node_modules path is shadowed by a named volume so the host's macOS pnpm
     # symlinks (which point at host-specific .pnpm/<hash> paths) cannot leak

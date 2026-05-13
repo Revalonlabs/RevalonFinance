@@ -77,8 +77,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Revalon Finance — Floor-aware lending for prediction markets',
-    description:
-      'Borrow USDC against your Polymarket and Kalshi positions without selling.',
+    description: 'Borrow USDC against your Polymarket and Kalshi positions without selling.',
     url: 'https://app.revalonlabs.xyz',
     siteName: 'Revalon Finance',
     images: [{ url: '/RevalonLogo.jpg', width: 800, height: 800, alt: 'Revalon Finance' }],
@@ -88,8 +87,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Revalon Finance — Floor-aware lending for prediction markets',
-    description:
-      'Borrow USDC against your Polymarket and Kalshi positions without selling.',
+    description: 'Borrow USDC against your Polymarket and Kalshi positions without selling.',
     images: ['/RevalonLogo.jpg'],
     creator: '@revalonfinance',
   },

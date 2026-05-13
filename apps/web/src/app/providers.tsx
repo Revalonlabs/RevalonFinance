@@ -16,7 +16,7 @@ function ApiBootstrap({ children }: { children: React.ReactNode }) {
   // Must run during render, not in useEffect: React runs child effects (e.g. TanStack
   // Query fetching /me/profile) before parent effects, so a deferred registration
   // leaves the first requests without Authorization → 401.
-  getClient(async () => (authenticated ? (await getAccessToken()) ?? undefined : undefined));
+  getClient(async () => (authenticated ? ((await getAccessToken()) ?? undefined) : undefined));
   return <>{children}</>;
 }
 

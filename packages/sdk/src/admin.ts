@@ -12,61 +12,39 @@ export function getSystemStatus(client: RevalonClient) {
 }
 
 export function listMarkets(client: RevalonClient) {
-  return client.get<{ markets: MarketAllowlistEntry[] }>(
-    '/api/v1/admin/markets',
-  );
+  return client.get<{ markets: MarketAllowlistEntry[] }>('/api/v1/admin/markets');
 }
 
-export function upsertMarket(
-  client: RevalonClient,
-  body: MarketAllowlistEntry,
-) {
+export function upsertMarket(client: RevalonClient, body: MarketAllowlistEntry) {
   return client.post<MarketAllowlistEntry>('/api/v1/admin/markets', body);
 }
 
 export function listAuditEvents(client: RevalonClient, limit = 200) {
-  return client.get<{ events: AuditEvent[] }>(
-    `/api/v1/admin/audit-events?limit=${limit}`,
-  );
+  return client.get<{ events: AuditEvent[] }>(`/api/v1/admin/audit-events?limit=${limit}`);
 }
 
 export function shadowAnalyse(
   client: RevalonClient,
   body: { address: string; source: 'polymarket' | 'kalshi' },
 ) {
-  return client.post<PortfolioSnapshot>(
-    '/api/v1/admin/shadow-analyse',
-    body,
-  );
+  return client.post<PortfolioSnapshot>('/api/v1/admin/shadow-analyse', body);
 }
 
 export function listLiquidationPlans(client: RevalonClient, status?: string) {
   const q = status ? `?status=${encodeURIComponent(status)}` : '';
-  return client.get<{ plans: LiquidationPlan[] }>(
-    `/api/v1/admin/liquidations${q}`,
-  );
+  return client.get<{ plans: LiquidationPlan[] }>(`/api/v1/admin/liquidations${q}`);
 }
 
 export function generateLiquidationPlan(client: RevalonClient, loanId: string) {
-  return client.post<LiquidationPlan>(
-    `/api/v1/loans/${loanId}/liquidation-plan`,
-  );
+  return client.post<LiquidationPlan>(`/api/v1/loans/${loanId}/liquidation-plan`);
 }
 
 export function approveLiquidationPlan(client: RevalonClient, planId: string) {
-  return client.post<LiquidationPlan>(
-    `/api/v1/liquidations/${planId}/approve`,
-  );
+  return client.post<LiquidationPlan>(`/api/v1/liquidations/${planId}/approve`);
 }
 
-export function executeLiquidationStep(
-  client: RevalonClient,
-  planId: string,
-  stepNo: number,
-) {
-  return client.post<LiquidationPlan>(
-    `/api/v1/liquidations/${planId}/steps/${stepNo}/execute`,
-  );
+export function executeLiquidationStep(client: RevalonClient, planId: string, stepNo: number) {
+  return client.post<LiquidationPlan>(`/api/v1/liquidations/${planId}/steps/${stepNo}/execute`);
 }
 
 export function getLiquidationPlan(client: RevalonClient, planId: string) {
@@ -84,9 +62,7 @@ export interface ActiveDriftAlert {
 }
 
 export function listActiveDriftAlerts(client: RevalonClient) {
-  return client.get<{ alerts: ActiveDriftAlert[] }>(
-    '/api/v1/admin/drift/active',
-  );
+  return client.get<{ alerts: ActiveDriftAlert[] }>('/api/v1/admin/drift/active');
 }
 
 export interface CategoryUsage {
@@ -96,7 +72,5 @@ export interface CategoryUsage {
 }
 
 export function listCategoryUtilisation(client: RevalonClient) {
-  return client.get<{ categories: Record<string, CategoryUsage> }>(
-    '/api/v1/admin/categories',
-  );
+  return client.get<{ categories: Record<string, CategoryUsage> }>('/api/v1/admin/categories');
 }

@@ -4,7 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Droplets, ExternalLink } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
-import { useFaucetMarkets, useFaucetStatus, useClaimFaucet, useMintCtfPositions } from '@/hooks/useFaucet';
+import {
+  useFaucetMarkets,
+  useFaucetStatus,
+  useClaimFaucet,
+  useMintCtfPositions,
+} from '@/hooks/useFaucet';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
@@ -80,9 +85,8 @@ export default function FaucetPage() {
             Testnet faucet
           </h1>
           <p className="mt-1 text-revalon-300/80 max-w-2xl">
-            Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket
-            YES/NO positions for each allowlisted market. Everything is free,
-            on Polygon Amoy, and resets every 24 hours.
+            Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket YES/NO positions for
+            each allowlisted market. Everything is free, on Polygon Amoy, and resets every 24 hours.
           </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
@@ -93,9 +97,12 @@ export default function FaucetPage() {
 
       {!enabled && (
         <div className="card card-padded border-yellow-500/30 bg-yellow-900/10">
-          <h2 className="text-lg font-semibold text-yellow-300">Faucet is disabled on this environment</h2>
+          <h2 className="text-lg font-semibold text-yellow-300">
+            Faucet is disabled on this environment
+          </h2>
           <p className="text-sm text-yellow-200/80 mt-1">
-            On mainnet you bring your own USDC + Polymarket positions — there is no faucet to claim from.
+            On mainnet you bring your own USDC + Polymarket positions — there is no faucet to claim
+            from.
           </p>
         </div>
       )}
@@ -104,10 +111,12 @@ export default function FaucetPage() {
       <section className="card card-padded space-y-5">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h2 className="text-xl font-semibold text-[var(--text)]">Step 1 — Get your test stablecoins</h2>
+            <h2 className="text-xl font-semibold text-[var(--text)]">
+              Step 1 — Get your test stablecoins
+            </h2>
             <p className="mt-1 text-sm text-revalon-300/80">
-              We check your pUSD and USDC balances, then claim both test stablecoins once per 24h.
-              A small POL gas top-up is included when needed.
+              We check your pUSD and USDC balances, then claim both test stablecoins once per 24h. A
+              small POL gas top-up is included when needed.
             </p>
           </div>
           {wallet && (
@@ -147,7 +156,10 @@ export default function FaucetPage() {
           {ready && !authenticated ? (
             <Button onClick={() => login()}>Sign in to claim</Button>
           ) : (
-            <Button disabled={!wallet || claim.isPending || onCooldown || !enabled} onClick={() => wallet && claim.mutate(wallet)}>
+            <Button
+              disabled={!wallet || claim.isPending || onCooldown || !enabled}
+              onClick={() => wallet && claim.mutate(wallet)}
+            >
               {claimLabel}
             </Button>
           )}
@@ -199,8 +211,8 @@ export default function FaucetPage() {
             Step 2 — Mint mock Polymarket positions
           </h2>
           <p className="mt-1 text-sm text-revalon-300/80">
-            Each click mints 100 YES + 100 NO ERC-1155 tokens to your wallet,
-            paid with the POL we just dripped. These show up as floor on{' '}
+            Each click mints 100 YES + 100 NO ERC-1155 tokens to your wallet, paid with the POL we
+            just dripped. These show up as floor on{' '}
             <Link href="/portfolio" className="underline hover:text-revalon-200">
               your portfolio
             </Link>{' '}
@@ -213,14 +225,18 @@ export default function FaucetPage() {
         )}
         {markets.error ? (
           <div className="text-sm text-rose-300/80">
-            Could not load markets: {markets.error instanceof Error ? markets.error.message : 'unknown'}
+            Could not load markets:{' '}
+            {markets.error instanceof Error ? markets.error.message : 'unknown'}
           </div>
         ) : null}
 
         {!markets.isLoading && allowlistedMarkets.length === 0 && (
           <div className="rounded-lg border border-yellow-500/30 bg-yellow-900/10 p-4 text-sm text-yellow-200/90">
-            No markets in the allowlist yet. An admin must add a market first
-            via <Link href="/admin" className="underline">Admin → Add market</Link> before you can claim CTF positions.
+            No markets in the allowlist yet. An admin must add a market first via{' '}
+            <Link href="/admin" className="underline">
+              Admin → Add market
+            </Link>{' '}
+            before you can claim CTF positions.
           </div>
         )}
 

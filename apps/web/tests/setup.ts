@@ -10,14 +10,16 @@ afterEach(() => {
 // Polyfills next/navigation expects.
 if (typeof window !== 'undefined') {
   // @ts-expect-error - test-only window patch
-  window.matchMedia = window.matchMedia ?? ((q: string) => ({
-    matches: false,
-    media: q,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }));
+  window.matchMedia =
+    window.matchMedia ??
+    ((q: string) => ({
+      matches: false,
+      media: q,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
 }

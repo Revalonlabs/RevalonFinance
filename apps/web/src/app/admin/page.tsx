@@ -45,11 +45,19 @@ export default function AdminPage() {
       </header>
 
       <section className="grid md:grid-cols-4 gap-4">
-        <Stat label="Mode" value={<span className="pill pill-active">{status.data?.mode || '—'}</span>} />
-        <Stat label="Policy version" value={<span className="mono">{status.data?.policyVersion}</span>} />
+        <Stat
+          label="Mode"
+          value={<span className="pill pill-active">{status.data?.mode || '—'}</span>}
+        />
+        <Stat
+          label="Policy version"
+          value={<span className="mono">{status.data?.policyVersion}</span>}
+        />
         <Stat
           label="LTV floor (Polymarket)"
-          value={<span className="mono">{((status.data?.ltvFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="mono">{((status.data?.ltvFloorBps ?? 0) / 100).toFixed(2)}%</span>
+          }
         />
         <Stat
           label="LTV risk (Polymarket)"
@@ -57,16 +65,17 @@ export default function AdminPage() {
         />
         <Stat
           label="LTV floor (Kalshi)"
-          value={<span className="mono">{((status.data?.ltvKalshiFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="mono">
+              {((status.data?.ltvKalshiFloorBps ?? 0) / 100).toFixed(2)}%
+            </span>
+          }
         />
         <Stat
           label="Per-borrower cap"
           value={<Money atomic={status.data?.perBorrowerCapAtomic} />}
         />
-        <Stat
-          label="Global cap"
-          value={<Money atomic={status.data?.globalCapAtomic} />}
-        />
+        <Stat label="Global cap" value={<Money atomic={status.data?.globalCapAtomic} />} />
         <Stat
           label="Policy signer"
           value={<span className="mono text-xs">{status.data?.policySigner?.slice(0, 12)}…</span>}
@@ -76,18 +85,23 @@ export default function AdminPage() {
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Polymarket markets allowlist</h2>
-          <span className="text-xs text-revalon-300/60">{markets.data?.markets?.length ?? 0} active</span>
+          <span className="text-xs text-revalon-300/60">
+            {markets.data?.markets?.length ?? 0} active
+          </span>
         </div>
         <div className="px-5 pt-4 text-sm text-revalon-300/80 space-y-2">
           <p>
-            Portfolio and borrow flows only price CTF positions for <strong className="text-revalon-200">active</strong>{' '}
-            markets in this table. After the sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
-            <strong className="text-revalon-200">add markets manually</strong> (e.g. for MockCTF test markets on Amoy).
+            Portfolio and borrow flows only price CTF positions for{' '}
+            <strong className="text-revalon-200">active</strong> markets in this table. After the
+            sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
+            <strong className="text-revalon-200">add markets manually</strong> (e.g. for MockCTF
+            test markets on Amoy).
           </p>
           <ul className="list-disc pl-5 space-y-1 text-xs text-revalon-300/70">
             <li>
-              <strong>Condition ID</strong> — Gnosis Conditional Tokens <span className="mono">prepareCondition</span>{' '}
-              hash (bytes32). On Polymarket Gamma, each market exposes <span className="mono">conditionId</span>; see{' '}
+              <strong>Condition ID</strong> — Gnosis Conditional Tokens{' '}
+              <span className="mono">prepareCondition</span> hash (bytes32). On Polymarket Gamma,
+              each market exposes <span className="mono">conditionId</span>; see{' '}
               <a
                 className="text-revalon-400 underline"
                 href="https://docs.polymarket.com/developers/gamma-markets-api/get-markets"
@@ -99,11 +113,13 @@ export default function AdminPage() {
               .
             </li>
             <li>
-              <strong>Token IDs</strong> — ERC-1155 position identifiers for YES/NO outcomes (large integers). Compute
-              from condition + index set per CTF docs, or read from chain / subgraph for the parent collection.
+              <strong>Token IDs</strong> — ERC-1155 position identifiers for YES/NO outcomes (large
+              integers). Compute from condition + index set per CTF docs, or read from chain /
+              subgraph for the parent collection.
             </li>
             <li>
-              <strong>Maturity</strong> — unix seconds; used for UI and drift policy. Optional for testnet mocks.
+              <strong>Maturity</strong> — unix seconds; used for UI and drift policy. Optional for
+              testnet mocks.
             </li>
           </ul>
         </div>
@@ -114,7 +130,11 @@ export default function AdminPage() {
             placeholder="Condition ID (0x…)"
             className="mono col-span-2"
           />
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Market title" />
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Market title"
+          />
           <Input
             value={yesId}
             onChange={(e) => setYesId(e.target.value)}
@@ -172,7 +192,9 @@ export default function AdminPage() {
                   <td className="p-4 mono text-xs break-all max-w-[120px]">{m.yesTokenId}</td>
                   <td className="p-4 mono text-xs break-all max-w-[120px]">{m.noTokenId}</td>
                   <td className="p-4 mono">{m.source}</td>
-                  <td className="p-4"><span className="pill pill-active">{m.status}</span></td>
+                  <td className="p-4">
+                    <span className="pill pill-active">{m.status}</span>
+                  </td>
                   <td className="p-4 text-right mono">
                     {m.maturityTs ? new Date(m.maturityTs * 1000).toLocaleDateString() : '—'}
                   </td>
@@ -242,38 +264,38 @@ export default function AdminPage() {
           </span>
         </div>
         <div className="grid md:grid-cols-3 gap-3 mt-4">
-          {categories.data?.categories
-            ? Object.values(categories.data.categories).map((c) => {
-                const max = (c.MaxPctBPS / 100).toFixed(0);
-                return (
-                  <div key={c.Category} className="rounded-lg border border-revalon-line/50 p-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-[var(--text)] capitalize">{c.Category}</span>
-                      <span className="mono text-xs text-revalon-300/70">cap {max}%</span>
-                    </div>
-                    <div className="mt-2 h-2 w-full rounded-full bg-revalon-line/30 overflow-hidden">
-                      <div
-                        className="h-full bg-revalon-500"
-                        style={{ width: `${Math.min(100, c.MaxPctBPS / 100)}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 text-xs text-revalon-300/70 mono">
-                      Outstanding: {c.OutstandingAtomic} (atomic)
-                    </div>
+          {categories.data?.categories ? (
+            Object.values(categories.data.categories).map((c) => {
+              const max = (c.MaxPctBPS / 100).toFixed(0);
+              return (
+                <div key={c.Category} className="rounded-lg border border-revalon-line/50 p-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-[var(--text)] capitalize">{c.Category}</span>
+                    <span className="mono text-xs text-revalon-300/70">cap {max}%</span>
                   </div>
-                );
-              })
-            : (
-              <div className="text-revalon-300/60 text-sm">Loading category state…</div>
-            )}
+                  <div className="mt-2 h-2 w-full rounded-full bg-revalon-line/30 overflow-hidden">
+                    <div
+                      className="h-full bg-revalon-500"
+                      style={{ width: `${Math.min(100, c.MaxPctBPS / 100)}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 text-xs text-revalon-300/70 mono">
+                    Outstanding: {c.OutstandingAtomic} (atomic)
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="text-revalon-300/60 text-sm">Loading category state…</div>
+          )}
         </div>
       </section>
 
       <section className="card card-padded">
         <h2 className="text-lg font-semibold text-[var(--text)]">Shadow analyse</h2>
         <p className="text-revalon-300/70 text-sm mt-1">
-          Run the underwriting decomposition without writing a quote. Useful for
-          verifying borrowers&apos; positions before whitelisting markets.
+          Run the underwriting decomposition without writing a quote. Useful for verifying
+          borrowers&apos; positions before whitelisting markets.
         </p>
         <div className="mt-4 flex gap-2">
           <Input
@@ -294,7 +316,10 @@ export default function AdminPage() {
           <div className="mt-4 grid md:grid-cols-4 gap-3 text-sm">
             <Stat label="Floor" value={<Money atomic={shadow.data.breakdown.floorAtomic} />} />
             <Stat label="Risk" value={<Money atomic={shadow.data.breakdown.riskAtomic} />} />
-            <Stat label="Unsupported" value={<Money atomic={shadow.data.breakdown.unsupportedAtomic} />} />
+            <Stat
+              label="Unsupported"
+              value={<Money atomic={shadow.data.breakdown.unsupportedAtomic} />}
+            />
             <Stat
               label="Borrowable"
               value={<Money atomic={shadow.data.breakdown.borrowableNowAtomic} />}
@@ -306,7 +331,9 @@ export default function AdminPage() {
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Audit events</h2>
-          <span className="text-xs text-revalon-300/60">{audit.data?.events?.length ?? 0} recent</span>
+          <span className="text-xs text-revalon-300/60">
+            {audit.data?.events?.length ?? 0} recent
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

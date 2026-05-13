@@ -32,7 +32,11 @@ export default function RewardsHistoryPage() {
         </h1>
       </div>
       <div className="grid lg:grid-cols-2 gap-3">
-        <TableCard title="How you earn points" header={['Action', 'Points', 'Multiplier']} rows={EARN_RULES} />
+        <TableCard
+          title="How you earn points"
+          header={['Action', 'Points', 'Multiplier']}
+          rows={EARN_RULES}
+        />
         <TableCard title="Recent activity" header={['Event', 'Points', 'When']} rows={ACTIVITY} />
       </div>
     </div>
@@ -42,11 +46,19 @@ export default function RewardsHistoryPage() {
 function TableCard({ title, header, rows }: { title: string; header: string[]; rows: string[][] }) {
   return (
     <Card>
-      <CardHeader><CardTitle className="text-xl">{title}</CardTitle></CardHeader>
+      <CardHeader>
+        <CardTitle className="text-xl">{title}</CardTitle>
+      </CardHeader>
       <CardContent className="pt-0">
         <table className="w-full text-sm">
           <thead className="eyebrow text-left">
-            <tr>{header.map((h) => <th className="pb-2" key={h}>{h}</th>)}</tr>
+            <tr>
+              {header.map((h) => (
+                <th className="pb-2" key={h}>
+                  {h}
+                </th>
+              ))}
+            </tr>
           </thead>
           <tbody>
             {rows.map((r) => (

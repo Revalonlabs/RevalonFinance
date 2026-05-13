@@ -39,6 +39,9 @@ jobs:
       - name: Lint JS/TS workspaces
         run: pnpm lint
 
+      - name: Prettier
+        run: pnpm format:check
+
       - name: Build web app (Next.js production)
         run: pnpm --filter @revalon/web build
 

@@ -23,8 +23,7 @@ const toggleVariants = cva(
 );
 
 export interface ToggleProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof toggleVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof toggleVariants> {
   pressed?: boolean;
 }
 

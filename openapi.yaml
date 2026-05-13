@@ -25,7 +25,7 @@ paths:
       tags: [Health]
       summary: Liveness probe
       responses:
-        "200":
+        '200':
           description: OK
           content:
             application/json:
@@ -41,26 +41,26 @@ paths:
       tags: [Portfolio]
       summary: Fetch and persist latest Polymarket portfolio snapshot
       parameters:
-        - $ref: "#/components/parameters/AddressPath"
+        - $ref: '#/components/parameters/AddressPath'
       responses:
-        "200":
+        '200':
           description: Snapshot
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PortfolioSnapshot"
+                $ref: '#/components/schemas/PortfolioSnapshot'
     post:
       tags: [Portfolio]
       summary: Refresh portfolio snapshot
       parameters:
-        - $ref: "#/components/parameters/AddressPath"
+        - $ref: '#/components/parameters/AddressPath'
       responses:
-        "200":
+        '200':
           description: Snapshot
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PortfolioSnapshot"
+                $ref: '#/components/schemas/PortfolioSnapshot'
   /api/v1/quotes:
     post:
       tags: [Quotes]
@@ -72,18 +72,18 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/QuoteRequest"
+              $ref: '#/components/schemas/QuoteRequest'
       responses:
-        "200":
+        '200':
           description: Quote created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuoteResponse"
-        "400":
-          $ref: "#/components/responses/ErrorResponse"
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
+                $ref: '#/components/schemas/QuoteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/quotes/{quoteId}:
     get:
       tags: [Quotes]
@@ -97,16 +97,16 @@ paths:
           schema:
             type: string
       responses:
-        "200":
+        '200':
           description: Quote
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuoteResponse"
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
-        "404":
-          $ref: "#/components/responses/ErrorResponse"
+                $ref: '#/components/schemas/QuoteResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans:
     get:
       tags: [Loans]
@@ -119,7 +119,7 @@ paths:
           schema:
             type: string
       responses:
-        "200":
+        '200':
           description: Loan list
           content:
             application/json:
@@ -129,9 +129,9 @@ paths:
                   loans:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Loan"
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
+                      $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans/{loanId}:
     get:
       tags: [Loans]
@@ -139,18 +139,18 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/LoanIdPath"
+        - $ref: '#/components/parameters/LoanIdPath'
       responses:
-        "200":
+        '200':
           description: Loan
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Loan"
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
-        "404":
-          $ref: "#/components/responses/ErrorResponse"
+                $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans/{loanId}/drift:
     get:
       tags: [Loans]
@@ -158,9 +158,9 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/LoanIdPath"
+        - $ref: '#/components/parameters/LoanIdPath'
       responses:
-        "200":
+        '200':
           description: Drift states
           content:
             application/json:
@@ -170,9 +170,9 @@ paths:
                   states:
                     type: array
                     items:
-                      $ref: "#/components/schemas/DriftState"
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
+                      $ref: '#/components/schemas/DriftState'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans/open-submissions:
     post:
       tags: [Loans]
@@ -192,7 +192,7 @@ paths:
                 txHash:
                   type: string
       responses:
-        "200":
+        '200':
           description: Accepted
   /api/v1/loans/{loanId}/repay-preview:
     get:
@@ -201,9 +201,9 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/LoanIdPath"
+        - $ref: '#/components/parameters/LoanIdPath'
       responses:
-        "200":
+        '200':
           description: Repay preview
           content:
             application/json:
@@ -217,7 +217,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/LoanIdPath"
+        - $ref: '#/components/parameters/LoanIdPath'
       requestBody:
         required: true
         content:
@@ -229,19 +229,19 @@ paths:
                 txHash:
                   type: string
       responses:
-        "200":
+        '200':
           description: Accepted
   /api/v1/pool/stats:
     get:
       tags: [Pool]
       summary: Pool aggregate stats
       responses:
-        "200":
+        '200':
           description: Pool stats
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PoolStats"
+                $ref: '#/components/schemas/PoolStats'
   /api/v1/pool/apy-history:
     get:
       tags: [Pool]
@@ -253,7 +253,7 @@ paths:
             type: integer
             default: 30
       responses:
-        "200":
+        '200':
           description: APY points
           content:
             application/json:
@@ -272,9 +272,9 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/AddressPath"
+        - $ref: '#/components/parameters/AddressPath'
       responses:
-        "200":
+        '200':
           description: Position
           content:
             application/json:
@@ -298,9 +298,9 @@ paths:
                 txHash:
                   type: string
                 usdcAtomic:
-                  $ref: "#/components/schemas/AtomicAmount"
+                  $ref: '#/components/schemas/AtomicAmount'
       responses:
-        "200":
+        '200':
           description: Accepted
   /api/v1/pool/withdraw-submission:
     post:
@@ -319,9 +319,9 @@ paths:
                 txHash:
                   type: string
                 rlUsdcAtomic:
-                  $ref: "#/components/schemas/AtomicAmount"
+                  $ref: '#/components/schemas/AtomicAmount'
       responses:
-        "200":
+        '200':
           description: Accepted
   /api/v1/kalshi/api-key:
     post:
@@ -344,7 +344,7 @@ paths:
                 subAccountId:
                   type: string
       responses:
-        "200":
+        '200':
           description: Stored
   /api/v1/kalshi/positions/{address}:
     get:
@@ -353,9 +353,9 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/AddressPath"
+        - $ref: '#/components/parameters/AddressPath'
       responses:
-        "200":
+        '200':
           description: Kalshi status
           content:
             application/json:
@@ -379,12 +379,12 @@ paths:
                 address:
                   type: string
       responses:
-        "200":
+        '200':
           description: Snapshot
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PortfolioSnapshot"
+                $ref: '#/components/schemas/PortfolioSnapshot'
   /api/v1/admin/system-status:
     get:
       tags: [Admin]
@@ -392,12 +392,12 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "200":
+        '200':
           description: Policy/system status
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SystemStatus"
+                $ref: '#/components/schemas/SystemStatus'
   /api/v1/admin/markets:
     get:
       tags: [Admin]
@@ -405,7 +405,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "200":
+        '200':
           description: Markets
     post:
       tags: [Admin]
@@ -420,7 +420,7 @@ paths:
               type: object
               additionalProperties: true
       responses:
-        "200":
+        '200':
           description: Upserted
   /api/v1/admin/audit-events:
     get:
@@ -429,7 +429,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "200":
+        '200':
           description: Audit events
   /api/v1/admin/drift/active:
     get:
@@ -438,7 +438,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "200":
+        '200':
           description: Alerts
           content:
             application/json:
@@ -448,7 +448,7 @@ paths:
                   alerts:
                     type: array
                     items:
-                      $ref: "#/components/schemas/ActiveDriftAlert"
+                      $ref: '#/components/schemas/ActiveDriftAlert'
   /api/v1/admin/categories:
     get:
       tags: [Admin]
@@ -456,7 +456,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "200":
+        '200':
           description: Category usage
   /api/v1/admin/shadow-analyse:
     post:
@@ -478,12 +478,12 @@ paths:
                   type: string
                   enum: [polymarket, kalshi]
       responses:
-        "200":
+        '200':
           description: Snapshot
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PortfolioSnapshot"
+                $ref: '#/components/schemas/PortfolioSnapshot'
   /api/v1/loans/{loanId}/liquidation-plan:
     post:
       tags: [Liquidation]
@@ -491,9 +491,9 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/LoanIdPath"
+        - $ref: '#/components/parameters/LoanIdPath'
       responses:
-        "200":
+        '200':
           description: Plan
   /api/v1/liquidations/{planId}/approve:
     post:
@@ -508,7 +508,7 @@ paths:
           schema:
             type: string
       responses:
-        "200":
+        '200':
           description: Approval accepted
   /api/v1/liquidations/{planId}:
     get:
@@ -523,10 +523,10 @@ paths:
           schema:
             type: string
       responses:
-        "200":
+        '200':
           description: Plan
-        "404":
-          $ref: "#/components/responses/ErrorResponse"
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
 components:
   securitySchemes:
     bearerAuth:
@@ -553,12 +553,12 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
+            $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
     AtomicAmount:
       type: string
       description: Integer string in 6-decimal atomic units
-      example: "85000000"
+      example: '85000000'
     ErrorEnvelope:
       type: object
       properties:
@@ -576,7 +576,7 @@ components:
         borrowerAddress:
           type: string
         principalAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         collateralHash:
           type: string
         source:
@@ -590,11 +590,11 @@ components:
         borrower:
           type: string
         principalAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         feeAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         debtAtMaturityAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         maturityTs:
           type: integer
         expiresAt:
@@ -602,7 +602,7 @@ components:
         state:
           type: string
         borrowBaseAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         effectiveLtvBps:
           type: integer
     Loan:
@@ -613,11 +613,11 @@ components:
       type: object
       properties:
         totalDepositsAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         deployedCapitalAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         reserveFundAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         exchangeRate:
           type: string
         apyBps:
@@ -629,9 +629,9 @@ components:
         zone:
           type: string
         withdrawalQueueDepthAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         reserveTopupBudgetAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
     PortfolioSnapshot:
       type: object
       additionalProperties: true
@@ -694,9 +694,9 @@ components:
         ltvKalshiRiskBps:
           type: integer
         perBorrowerCapAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         globalCapAtomic:
-          $ref: "#/components/schemas/AtomicAmount"
+          $ref: '#/components/schemas/AtomicAmount'
         settlementAsset:
           type: string
         policySigner:

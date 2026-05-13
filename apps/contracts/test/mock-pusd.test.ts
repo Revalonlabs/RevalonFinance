@@ -27,9 +27,10 @@ describe('MockPUSD', () => {
   });
 
   it('non-owner mint reverts with OZ Ownable error', async () => {
-    await expect(
-      token.connect(alice).mint(alice.address, 1n),
-    ).to.be.revertedWithCustomError(token, 'OwnableUnauthorizedAccount');
+    await expect(token.connect(alice).mint(alice.address, 1n)).to.be.revertedWithCustomError(
+      token,
+      'OwnableUnauthorizedAccount',
+    );
   });
 
   it('public faucet emits FaucetDrip and respects cooldown', async () => {

@@ -29,7 +29,9 @@ export function Ga4RouteChangeTracker({ measurementId }: { measurementId: string
     window.gtag('config', measurementId, {
       page_path: path,
       page_location:
-        typeof window.location?.href === 'string' ? window.location.href : `${window.location?.origin}${path}`,
+        typeof window.location?.href === 'string'
+          ? window.location.href
+          : `${window.location?.origin}${path}`,
     });
   }, [pathname, measurementId]);
 

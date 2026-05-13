@@ -7,8 +7,7 @@ import * as path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const DEPLOYER_PRIVATE_KEY = process.env.DEPLOYER_PRIVATE_KEY ?? '';
-const RPC_URL_PRIMARY =
-  process.env.RPC_URL_PRIMARY ?? 'https://rpc-amoy.polygon.technology';
+const RPC_URL_PRIMARY = process.env.RPC_URL_PRIMARY ?? 'https://rpc-amoy.polygon.technology';
 const POLYGONSCAN_API_KEY = process.env.POLYGONSCAN_API_KEY ?? '';
 
 const accounts = DEPLOYER_PRIVATE_KEY ? [DEPLOYER_PRIVATE_KEY] : [];

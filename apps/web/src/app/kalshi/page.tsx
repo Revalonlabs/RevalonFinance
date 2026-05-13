@@ -30,9 +30,9 @@ export default function KalshiPage() {
           Kalshi integration
         </h1>
         <p className="text-revalon-300/80 mt-1 max-w-2xl">
-          Kalshi is a CFTC-regulated exchange — positions are off-chain. Revalon supports
-          it via API attestation + a 20% on-chain USDC security deposit. Submit a
-          read-only API key below; we envelope-encrypt it at rest.
+          Kalshi is a CFTC-regulated exchange — positions are off-chain. Revalon supports it via API
+          attestation + a 20% on-chain USDC security deposit. Submit a read-only API key below; we
+          envelope-encrypt it at rest.
         </p>
       </header>
 
@@ -52,8 +52,8 @@ export default function KalshiPage() {
             . Demo runs against the same API as production but with paper money.
           </li>
           <li>
-            In your Kalshi profile, generate a <strong>read-only</strong> API key.
-            Revalon never needs trade permissions.
+            In your Kalshi profile, generate a <strong>read-only</strong> API key. Revalon never
+            needs trade permissions.
           </li>
           <li>
             Get test USDC from the{' '}
@@ -71,7 +71,8 @@ export default function KalshiPage() {
           API key
         </h2>
         <p className="text-xs text-revalon-300/70">
-          Keys are envelope-encrypted with AES-256 + AWS KMS. We only ever read positions, never trade.
+          Keys are envelope-encrypted with AES-256 + AWS KMS. We only ever read positions, never
+          trade.
         </p>
         <div className="grid md:grid-cols-2 gap-3">
           <Input
@@ -88,7 +89,9 @@ export default function KalshiPage() {
           />
         </div>
         <div className="flex gap-2">
-          <Button disabled={!wallet || !apiKey || storeKey.isPending} onClick={() => {
+          <Button
+            disabled={!wallet || !apiKey || storeKey.isPending}
+            onClick={() => {
               if (!wallet) return;
               storeKey.mutate({ address: wallet, apiKey, subAccountId: subAccount || undefined });
               track.kalshiApiKeySubmitted();
@@ -165,7 +168,9 @@ export default function KalshiPage() {
                 <td className="p-4 text-[var(--text)]">{p.marketTitle}</td>
                 <td className="p-4 text-right mono">{p.yesContracts}</td>
                 <td className="p-4 text-right mono">{p.noContracts}</td>
-                <td className="p-4 text-right"><Money atomic={p.floorPairsAtomic} symbol="" decimals={2} /></td>
+                <td className="p-4 text-right">
+                  <Money atomic={p.floorPairsAtomic} symbol="" decimals={2} />
+                </td>
                 <td className="p-4 text-right">
                   <Money atomic={p.residualAtomic} symbol="" decimals={2} />{' '}
                   <span className="text-xs text-revalon-300/60">{p.residualSide}</span>

@@ -26,7 +26,6 @@ export function useStoreKalshiKey() {
 
 export function useKalshiSnapshot() {
   return useMutation({
-    mutationFn: (address: string) =>
-      Kalshi.createKalshiSnapshot(getClient(), { address }),
+    mutationFn: (address: string) => Kalshi.createKalshiSnapshot(getClient(), { address }),
   });
 }

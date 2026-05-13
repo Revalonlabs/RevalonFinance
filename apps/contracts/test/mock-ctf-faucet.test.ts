@@ -1,11 +1,6 @@
 import { expect } from 'chai';
 import { ethers } from 'hardhat';
-import {
-  MockCTF,
-  MockCTF__factory,
-  MockPUSD,
-  MockPUSD__factory,
-} from '../typechain-types';
+import { MockCTF, MockCTF__factory, MockPUSD, MockPUSD__factory } from '../typechain-types';
 
 const ONE = 1_000_000n; // 6dp
 
@@ -47,9 +42,9 @@ describe('MockCTF — testnet faucet + production-parity flows', () => {
 
     it('rejects mints after the condition resolves', async () => {
       await ctf.reportPayouts(conditionId, [0, 1]);
-      await expect(
-        ctf.connect(alice).mintTestPositions(conditionId, 1n, 1n),
-      ).to.be.revertedWith('MockCTF: resolved');
+      await expect(ctf.connect(alice).mintTestPositions(conditionId, 1n, 1n)).to.be.revertedWith(
+        'MockCTF: resolved',
+      );
     });
 
     it('produces deterministic, distinct token IDs per outcome', async () => {
@@ -123,9 +118,7 @@ describe('MockCTF — testnet faucet + production-parity flows', () => {
 
       // bob receives a NO from alice (so we can verify the loser path)
       const noId = await ctf.tid(conditionId, 2);
-      await ctf
-        .connect(alice)
-        .safeTransferFrom(alice.address, bob.address, noId, amount, '0x');
+      await ctf.connect(alice).safeTransferFrom(alice.address, bob.address, noId, amount, '0x');
 
       // YES wins
       await ctf.reportPayouts(conditionId, [0, 1]);

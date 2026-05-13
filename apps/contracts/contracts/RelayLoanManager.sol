@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
-import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {AccessControl} from '@openzeppelin/contracts/access/AccessControl.sol';
+import {ECDSA} from '@openzeppelin/contracts/utils/cryptography/ECDSA.sol';
+import {EIP712} from '@openzeppelin/contracts/utils/cryptography/EIP712.sol';
+import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
+import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol';
+import {ReentrancyGuard} from '@openzeppelin/contracts/utils/ReentrancyGuard.sol';
 
-import {RelayPolicyRegistry} from "./RelayPolicyRegistry.sol";
+import {RelayPolicyRegistry} from './RelayPolicyRegistry.sol';
 
 interface IRelayVault {
-    function pullCollateral(
-        bytes32 loanId,
-        address from,
-        uint256[] calldata tokenIds,
-        uint256[] calldata amounts
-    ) external;
-    function releaseCollateral(
-        bytes32 loanId,
-        address to,
-        uint256[] calldata tokenIds,
-        uint256[] calldata amounts
-    ) external;
-    function payOut(address to, uint256 amount, bytes32 loanId, string calldata reason) external;
-    function recordRepayment(uint256 amount) external;
+  function pullCollateral(
+    bytes32 loanId,
+    address from,
+    uint256[] calldata tokenIds,
+    uint256[] calldata amounts
+  ) external;
+  function releaseCollateral(
+    bytes32 loanId,
+    address to,
+    uint256[] calldata tokenIds,
+    uint256[] calldata amounts
+  ) external;
+  function payOut(address to, uint256 amount, bytes32 loanId, string calldata reason) external;
+  function recordRepayment(uint256 amount) external;
 }
 
 interface IRelayLendingPool {
-    function accrueYield(uint256 feeAmount) external;
-    function notifyDeployment(int256 delta) external;
-    function absorbBadDebt(uint256 shortfall) external returns (uint256 lenderHaircut);
+  function accrueYield(uint256 feeAmount) external;
+  function notifyDeployment(int256 delta) external;
+  function absorbBadDebt(uint256 shortfall) external returns (uint256 lenderHaircut);
 }
 
 /**
@@ -52,360 +52,380 @@ interface IRelayLendingPool {
  *   plus: nonce single-use & policyVersion match active.
  */
 contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
-    using SafeERC20 for IERC20;
-    using ECDSA for bytes32;
+  using SafeERC20 for IERC20;
+  using ECDSA for bytes32;
 
-    bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
+  bytes32 public constant ADMIN_ROLE = keccak256('ADMIN_ROLE');
 
-    /// EIP-712 typed-data type hashes
-    bytes32 public constant QUOTE_TYPEHASH = keccak256(
-        "Quote(address borrower,uint256 principal,uint256 fee,uint256 debtAtMaturity,uint64 maturityTs,uint64 expiresAt,bytes32 collateralHash,uint64 policyVersion,bytes32 nonce,address settlementAsset)"
+  /// EIP-712 typed-data type hashes
+  bytes32 public constant QUOTE_TYPEHASH =
+    keccak256(
+      'Quote(address borrower,uint256 principal,uint256 fee,uint256 debtAtMaturity,uint64 maturityTs,uint64 expiresAt,bytes32 collateralHash,uint64 policyVersion,bytes32 nonce,address settlementAsset)'
     );
 
-    enum LoanState { None, Active, Repaid, LiquidationPlanned, Liquidated }
+  enum LoanState {
+    None,
+    Active,
+    Repaid,
+    LiquidationPlanned,
+    Liquidated
+  }
 
-    struct Quote {
-        address borrower;
-        uint256 principal;
-        uint256 fee;
-        uint256 debtAtMaturity;
-        uint64 maturityTs;
-        uint64 expiresAt;
-        bytes32 collateralHash;
-        uint64 policyVersion;
-        bytes32 nonce;
-        address settlementAsset;
-    }
+  struct Quote {
+    address borrower;
+    uint256 principal;
+    uint256 fee;
+    uint256 debtAtMaturity;
+    uint64 maturityTs;
+    uint64 expiresAt;
+    bytes32 collateralHash;
+    uint64 policyVersion;
+    bytes32 nonce;
+    address settlementAsset;
+  }
 
-    struct CollateralLeg {
-        uint256 tokenId;
-        uint256 amount;
-    }
+  struct CollateralLeg {
+    uint256 tokenId;
+    uint256 amount;
+  }
 
-    struct LoanRecord {
-        address borrower;
-        uint128 principal;
-        uint128 fee;
-        uint128 debtAtMaturity;
-        uint128 outstandingDebt;
-        uint64 openedAt;
-        uint64 maturityTs;
-        LoanState state;
-        bytes32 collateralHash;
-        uint64 policyVersion;
-        address settlementAsset;
-    }
+  struct LoanRecord {
+    address borrower;
+    uint128 principal;
+    uint128 fee;
+    uint128 debtAtMaturity;
+    uint128 outstandingDebt;
+    uint64 openedAt;
+    uint64 maturityTs;
+    LoanState state;
+    bytes32 collateralHash;
+    uint64 policyVersion;
+    address settlementAsset;
+  }
 
-    IRelayVault public immutable vault;
-    RelayPolicyRegistry public immutable policyRegistry;
-    IRelayLendingPool public immutable lendingPool;
-    address public immutable conditionalTokens;
+  IRelayVault public immutable vault;
+  RelayPolicyRegistry public immutable policyRegistry;
+  IRelayLendingPool public immutable lendingPool;
+  address public immutable conditionalTokens;
 
-    /// @dev quoteHash → consumed flag
-    mapping(bytes32 => bool) public consumedQuoteHash;
-    /// @dev borrower → nonce → consumed flag
-    mapping(address => mapping(bytes32 => bool)) public consumedNonce;
-    /// @dev loanId → record
-    mapping(bytes32 => LoanRecord) private _loans;
-    /// @dev loanId → token leg list (for vault interactions)
-    mapping(bytes32 => CollateralLeg[]) private _loanLegs;
-    /// @dev borrower → outstanding principal across active loans (cap enforcement)
-    mapping(address => uint256) public outstandingByBorrower;
-    /// @dev sum of all active outstanding principal (global cap enforcement)
-    uint256 public globalOutstanding;
-    /// @dev monotonic loan counter for deterministic loanId assignment
-    uint256 public loanCounter;
+  /// @dev quoteHash → consumed flag
+  mapping(bytes32 => bool) public consumedQuoteHash;
+  /// @dev borrower → nonce → consumed flag
+  mapping(address => mapping(bytes32 => bool)) public consumedNonce;
+  /// @dev loanId → record
+  mapping(bytes32 => LoanRecord) private _loans;
+  /// @dev loanId → token leg list (for vault interactions)
+  mapping(bytes32 => CollateralLeg[]) private _loanLegs;
+  /// @dev borrower → outstanding principal across active loans (cap enforcement)
+  mapping(address => uint256) public outstandingByBorrower;
+  /// @dev sum of all active outstanding principal (global cap enforcement)
+  uint256 public globalOutstanding;
+  /// @dev monotonic loan counter for deterministic loanId assignment
+  uint256 public loanCounter;
 
-    event LoanOpened(
-        bytes32 indexed loanId,
-        address indexed borrower,
-        bytes32 indexed quoteHash,
-        uint256 principal,
-        uint256 fee,
-        uint256 debtAtMaturity,
-        uint64 maturityTs,
-        uint64 policyVersion
+  event LoanOpened(
+    bytes32 indexed loanId,
+    address indexed borrower,
+    bytes32 indexed quoteHash,
+    uint256 principal,
+    uint256 fee,
+    uint256 debtAtMaturity,
+    uint64 maturityTs,
+    uint64 policyVersion
+  );
+  event LoanRepaid(
+    bytes32 indexed loanId,
+    address indexed borrower,
+    uint256 totalRepaid,
+    uint256 fee
+  );
+  event LiquidationPlanned(bytes32 indexed loanId);
+  event LoanClosedByLiquidation(
+    bytes32 indexed loanId,
+    uint256 recoveredUsdc,
+    uint256 surplusToBorrower
+  );
+
+  error QuoteExpired();
+  error QuoteAlreadyUsed();
+  error NonceAlreadyUsed();
+  error BadSignature();
+  error WrongBorrower();
+  error CollateralMismatch();
+  error WrongMode();
+  error CapExceeded();
+  error PolicyVersionMismatch();
+  error PrincipalOutOfRange();
+  error TermOutOfRange();
+  error LoanNotActive();
+  error WrongAsset();
+
+  modifier onlyExecutor() {
+    require(hasRole(ADMIN_ROLE, msg.sender), 'LM: !executor');
+    _;
+  }
+
+  constructor(
+    address admin,
+    address _vault,
+    address _registry,
+    address _pool,
+    address _ctf
+  ) EIP712('RevalonLoanManager', '1') {
+    require(
+      _vault != address(0) && _registry != address(0) && _pool != address(0),
+      'LM: zero addr'
     );
-    event LoanRepaid(bytes32 indexed loanId, address indexed borrower, uint256 totalRepaid, uint256 fee);
-    event LiquidationPlanned(bytes32 indexed loanId);
-    event LoanClosedByLiquidation(bytes32 indexed loanId, uint256 recoveredUsdc, uint256 surplusToBorrower);
+    _grantRole(DEFAULT_ADMIN_ROLE, admin);
+    _grantRole(ADMIN_ROLE, admin);
+    vault = IRelayVault(_vault);
+    policyRegistry = RelayPolicyRegistry(_registry);
+    lendingPool = IRelayLendingPool(_pool);
+    conditionalTokens = _ctf;
+  }
 
-    error QuoteExpired();
-    error QuoteAlreadyUsed();
-    error NonceAlreadyUsed();
-    error BadSignature();
-    error WrongBorrower();
-    error CollateralMismatch();
-    error WrongMode();
-    error CapExceeded();
-    error PolicyVersionMismatch();
-    error PrincipalOutOfRange();
-    error TermOutOfRange();
-    error LoanNotActive();
-    error WrongAsset();
+  /* ───────────────────  OPEN LOAN  ─────────────────── */
 
-    modifier onlyExecutor() {
-        require(hasRole(ADMIN_ROLE, msg.sender), "LM: !executor");
-        _;
+  /**
+   * Opens a loan against ERC-1155 collateral. Pulls the bundle into the vault and
+   * disburses `principal` USDC from the vault to the borrower.
+   *
+   * Bundle is the canonical (tokenId, amount) list. Its keccak256 hash MUST equal
+   * q.collateralHash (computed off-chain by the Go underwriting service).
+   */
+  function openLoan(
+    Quote calldata q,
+    bytes calldata signature,
+    CollateralLeg[] calldata bundle
+  ) external nonReentrant returns (bytes32 loanId) {
+    // (6) System operational
+    RelayPolicyRegistry.SystemMode mode = policyRegistry.systemMode();
+    if (mode != RelayPolicyRegistry.SystemMode.NORMAL) revert WrongMode();
+    // (1) Quote not expired
+    if (q.expiresAt <= block.timestamp) revert QuoteExpired();
+    // (4) Correct borrower
+    if (q.borrower != msg.sender) revert WrongBorrower();
+    // Policy version matches active
+    if (q.policyVersion != policyRegistry.policyVersion()) revert PolicyVersionMismatch();
+    // Settlement asset must match policy's expected asset (vault's settlement asset).
+    // (We can't read vault.settlementAsset() in interface; trust the deployment wiring.)
+
+    // Term & principal sanity (we trust signed quote but this is cheap defence-in-depth).
+    if (q.principal < policyRegistry.minLoanPrincipal()) revert PrincipalOutOfRange();
+    uint64 term = q.maturityTs > block.timestamp ? uint64(q.maturityTs - block.timestamp) : 0;
+    if (term < policyRegistry.minLoanTermSeconds() || term > policyRegistry.maxLoanTermSeconds()) {
+      revert TermOutOfRange();
     }
 
-    constructor(
-        address admin,
-        address _vault,
-        address _registry,
-        address _pool,
-        address _ctf
-    ) EIP712("RevalonLoanManager", "1") {
-        require(_vault != address(0) && _registry != address(0) && _pool != address(0), "LM: zero addr");
-        _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(ADMIN_ROLE, admin);
-        vault = IRelayVault(_vault);
-        policyRegistry = RelayPolicyRegistry(_registry);
-        lendingPool = IRelayLendingPool(_pool);
-        conditionalTokens = _ctf;
+    // Compute typed-data hash — this is the message KMS signed.
+    bytes32 qHash = _hashQuote(q);
+
+    // (2) Quote not already consumed
+    if (consumedQuoteHash[qHash]) revert QuoteAlreadyUsed();
+    // Nonce single-use
+    if (consumedNonce[q.borrower][q.nonce]) revert NonceAlreadyUsed();
+
+    // (3) Valid signature
+    address signer = qHash.recover(signature);
+    if (signer != policyRegistry.policySigner() || signer == address(0)) revert BadSignature();
+
+    // (5) Collateral matches commitment
+    bytes32 bHash = _hashBundle(bundle);
+    if (bHash != q.collateralHash) revert CollateralMismatch();
+
+    // (7) Within caps
+    uint256 newOutstanding = outstandingByBorrower[q.borrower] + q.principal;
+    if (newOutstanding > policyRegistry.perBorrowerCap()) revert CapExceeded();
+    if (globalOutstanding + q.principal > policyRegistry.globalCap()) revert CapExceeded();
+
+    // Effects: mark consumed, allocate loanId, record state.
+    consumedQuoteHash[qHash] = true;
+    consumedNonce[q.borrower][q.nonce] = true;
+
+    unchecked {
+      loanCounter++;
+    }
+    loanId = keccak256(abi.encodePacked(address(this), q.borrower, q.nonce, loanCounter));
+
+    _loans[loanId] = LoanRecord({
+      borrower: q.borrower,
+      principal: uint128(q.principal),
+      fee: uint128(q.fee),
+      debtAtMaturity: uint128(q.debtAtMaturity),
+      outstandingDebt: uint128(q.debtAtMaturity),
+      openedAt: uint64(block.timestamp),
+      maturityTs: q.maturityTs,
+      state: LoanState.Active,
+      collateralHash: q.collateralHash,
+      policyVersion: q.policyVersion,
+      settlementAsset: q.settlementAsset
+    });
+    outstandingByBorrower[q.borrower] = newOutstanding;
+    globalOutstanding += q.principal;
+
+    // Persist legs & expand bundle into parallel arrays for the vault call.
+    uint256 n = bundle.length;
+    uint256[] memory ids = new uint256[](n);
+    uint256[] memory amounts = new uint256[](n);
+    for (uint256 i = 0; i < n; i++) {
+      _loanLegs[loanId].push(bundle[i]);
+      ids[i] = bundle[i].tokenId;
+      amounts[i] = bundle[i].amount;
     }
 
-    /* ───────────────────  OPEN LOAN  ─────────────────── */
+    // Interactions: pull ERC-1155 from borrower, disburse USDC from vault, notify pool.
+    vault.pullCollateral(loanId, q.borrower, ids, amounts);
+    vault.payOut(q.borrower, q.principal, loanId, 'openLoan');
+    lendingPool.notifyDeployment(int256(q.principal));
 
-    /**
-     * Opens a loan against ERC-1155 collateral. Pulls the bundle into the vault and
-     * disburses `principal` USDC from the vault to the borrower.
-     *
-     * Bundle is the canonical (tokenId, amount) list. Its keccak256 hash MUST equal
-     * q.collateralHash (computed off-chain by the Go underwriting service).
-     */
-    function openLoan(
-        Quote calldata q,
-        bytes calldata signature,
-        CollateralLeg[] calldata bundle
-    ) external nonReentrant returns (bytes32 loanId) {
-        // (6) System operational
-        RelayPolicyRegistry.SystemMode mode = policyRegistry.systemMode();
-        if (mode != RelayPolicyRegistry.SystemMode.NORMAL) revert WrongMode();
-        // (1) Quote not expired
-        if (q.expiresAt <= block.timestamp) revert QuoteExpired();
-        // (4) Correct borrower
-        if (q.borrower != msg.sender) revert WrongBorrower();
-        // Policy version matches active
-        if (q.policyVersion != policyRegistry.policyVersion()) revert PolicyVersionMismatch();
-        // Settlement asset must match policy's expected asset (vault's settlement asset).
-        // (We can't read vault.settlementAsset() in interface; trust the deployment wiring.)
+    emit LoanOpened(
+      loanId,
+      q.borrower,
+      qHash,
+      q.principal,
+      q.fee,
+      q.debtAtMaturity,
+      q.maturityTs,
+      q.policyVersion
+    );
+  }
 
-        // Term & principal sanity (we trust signed quote but this is cheap defence-in-depth).
-        if (q.principal < policyRegistry.minLoanPrincipal()) revert PrincipalOutOfRange();
-        uint64 term = q.maturityTs > block.timestamp ? uint64(q.maturityTs - block.timestamp) : 0;
-        if (term < policyRegistry.minLoanTermSeconds() || term > policyRegistry.maxLoanTermSeconds()) {
-            revert TermOutOfRange();
-        }
+  /* ───────────────────  REPAY LOAN  ─────────────────── */
 
-        // Compute typed-data hash — this is the message KMS signed.
-        bytes32 qHash = _hashQuote(q);
+  /**
+   * Borrower pays back the full outstanding debt (principal + fee) and reclaims collateral.
+   */
+  function repayFullAndClose(bytes32 loanId) external nonReentrant {
+    LoanRecord storage l = _loans[loanId];
+    if (l.state != LoanState.Active) revert LoanNotActive();
+    require(l.borrower == msg.sender, 'LM: !borrower');
 
-        // (2) Quote not already consumed
-        if (consumedQuoteHash[qHash]) revert QuoteAlreadyUsed();
-        // Nonce single-use
-        if (consumedNonce[q.borrower][q.nonce]) revert NonceAlreadyUsed();
+    uint256 totalRepay = uint256(l.outstandingDebt);
+    uint256 fee = l.fee;
 
-        // (3) Valid signature
-        address signer = qHash.recover(signature);
-        if (signer != policyRegistry.policySigner() || signer == address(0)) revert BadSignature();
+    // Effects
+    l.outstandingDebt = 0;
+    l.state = LoanState.Repaid;
+    outstandingByBorrower[l.borrower] -= l.principal;
+    globalOutstanding -= l.principal;
 
-        // (5) Collateral matches commitment
-        bytes32 bHash = _hashBundle(bundle);
-        if (bHash != q.collateralHash) revert CollateralMismatch();
-
-        // (7) Within caps
-        uint256 newOutstanding = outstandingByBorrower[q.borrower] + q.principal;
-        if (newOutstanding > policyRegistry.perBorrowerCap()) revert CapExceeded();
-        if (globalOutstanding + q.principal > policyRegistry.globalCap()) revert CapExceeded();
-
-        // Effects: mark consumed, allocate loanId, record state.
-        consumedQuoteHash[qHash] = true;
-        consumedNonce[q.borrower][q.nonce] = true;
-
-        unchecked { loanCounter++; }
-        loanId = keccak256(abi.encodePacked(address(this), q.borrower, q.nonce, loanCounter));
-
-        _loans[loanId] = LoanRecord({
-            borrower: q.borrower,
-            principal: uint128(q.principal),
-            fee: uint128(q.fee),
-            debtAtMaturity: uint128(q.debtAtMaturity),
-            outstandingDebt: uint128(q.debtAtMaturity),
-            openedAt: uint64(block.timestamp),
-            maturityTs: q.maturityTs,
-            state: LoanState.Active,
-            collateralHash: q.collateralHash,
-            policyVersion: q.policyVersion,
-            settlementAsset: q.settlementAsset
-        });
-        outstandingByBorrower[q.borrower] = newOutstanding;
-        globalOutstanding += q.principal;
-
-        // Persist legs & expand bundle into parallel arrays for the vault call.
-        uint256 n = bundle.length;
-        uint256[] memory ids = new uint256[](n);
-        uint256[] memory amounts = new uint256[](n);
-        for (uint256 i = 0; i < n; i++) {
-            _loanLegs[loanId].push(bundle[i]);
-            ids[i] = bundle[i].tokenId;
-            amounts[i] = bundle[i].amount;
-        }
-
-        // Interactions: pull ERC-1155 from borrower, disburse USDC from vault, notify pool.
-        vault.pullCollateral(loanId, q.borrower, ids, amounts);
-        vault.payOut(q.borrower, q.principal, loanId, "openLoan");
-        lendingPool.notifyDeployment(int256(q.principal));
-
-        emit LoanOpened(
-            loanId,
-            q.borrower,
-            qHash,
-            q.principal,
-            q.fee,
-            q.debtAtMaturity,
-            q.maturityTs,
-            q.policyVersion
-        );
+    CollateralLeg[] memory legs = _loanLegs[loanId];
+    uint256 n = legs.length;
+    uint256[] memory ids = new uint256[](n);
+    uint256[] memory amts = new uint256[](n);
+    for (uint256 i = 0; i < n; i++) {
+      ids[i] = legs[i].tokenId;
+      amts[i] = legs[i].amount;
     }
 
-    /* ───────────────────  REPAY LOAN  ─────────────────── */
+    // Interactions: pull USDC from borrower into vault accounting, return collateral.
+    IERC20(l.settlementAsset).safeTransferFrom(msg.sender, address(vault), totalRepay);
+    vault.recordRepayment(totalRepay);
+    vault.releaseCollateral(loanId, msg.sender, ids, amts);
+    lendingPool.notifyDeployment(-int256(uint256(l.principal)));
+    // Yield split applies to the fee component.
+    if (fee > 0) lendingPool.accrueYield(fee);
 
-    /**
-     * Borrower pays back the full outstanding debt (principal + fee) and reclaims collateral.
-     */
-    function repayFullAndClose(bytes32 loanId) external nonReentrant {
-        LoanRecord storage l = _loans[loanId];
-        if (l.state != LoanState.Active) revert LoanNotActive();
-        require(l.borrower == msg.sender, "LM: !borrower");
+    emit LoanRepaid(loanId, msg.sender, totalRepay, fee);
+  }
 
-        uint256 totalRepay = uint256(l.outstandingDebt);
-        uint256 fee = l.fee;
+  /* ───────────────────  LIQUIDATION HOOKS  ─────────────────── */
 
-        // Effects
-        l.outstandingDebt = 0;
-        l.state = LoanState.Repaid;
-        outstandingByBorrower[l.borrower] -= l.principal;
-        globalOutstanding -= l.principal;
+  function flagLiquidation(bytes32 loanId) external onlyExecutor {
+    LoanRecord storage l = _loans[loanId];
+    if (l.state != LoanState.Active) revert LoanNotActive();
+    require(block.timestamp >= l.maturityTs, 'LM: not matured');
+    l.state = LoanState.LiquidationPlanned;
+    emit LiquidationPlanned(loanId);
+  }
 
-        CollateralLeg[] memory legs = _loanLegs[loanId];
-        uint256 n = legs.length;
-        uint256[] memory ids = new uint256[](n);
-        uint256[] memory amts = new uint256[](n);
-        for (uint256 i = 0; i < n; i++) {
-            ids[i] = legs[i].tokenId;
-            amts[i] = legs[i].amount;
-        }
+  /**
+   * Closes a loan after liquidation execution. `recoveredUsdc` is the total USDC produced
+   * by the liquidation recovery sequence. Surplus over outstanding debt is returned to
+   * borrower; shortfall is absorbed by reserve / lender NAV via LendingPool.absorbBadDebt.
+   */
+  function finalizeLiquidation(
+    bytes32 loanId,
+    uint256 recoveredUsdc,
+    address borrower
+  ) external onlyExecutor nonReentrant returns (uint256 surplus, uint256 lenderHaircut) {
+    LoanRecord storage l = _loans[loanId];
+    require(
+      l.state == LoanState.LiquidationPlanned || l.state == LoanState.Active,
+      'LM: bad state'
+    );
+    require(l.borrower == borrower, 'LM: borrower mismatch');
 
-        // Interactions: pull USDC from borrower into vault accounting, return collateral.
-        IERC20(l.settlementAsset).safeTransferFrom(msg.sender, address(vault), totalRepay);
-        vault.recordRepayment(totalRepay);
-        vault.releaseCollateral(loanId, msg.sender, ids, amts);
-        lendingPool.notifyDeployment(-int256(uint256(l.principal)));
-        // Yield split applies to the fee component.
-        if (fee > 0) lendingPool.accrueYield(fee);
+    uint256 owed = l.outstandingDebt;
+    // Effects
+    l.state = LoanState.Liquidated;
+    l.outstandingDebt = 0;
+    outstandingByBorrower[l.borrower] -= l.principal;
+    globalOutstanding -= l.principal;
 
-        emit LoanRepaid(loanId, msg.sender, totalRepay, fee);
+    if (recoveredUsdc >= owed) {
+      surplus = recoveredUsdc - owed;
+      // Lender accrual = fee component
+      uint256 feeRecovered = recoveredUsdc - l.principal; // includes fee + any extra interest
+      if (feeRecovered > 0) lendingPool.accrueYield(feeRecovered);
+      if (surplus > 0) {
+        vault.payOut(borrower, surplus, loanId, 'liquidation_surplus');
+      }
+    } else {
+      uint256 shortfall = owed - recoveredUsdc;
+      lenderHaircut = lendingPool.absorbBadDebt(shortfall);
     }
+    lendingPool.notifyDeployment(-int256(uint256(l.principal)));
+    emit LoanClosedByLiquidation(loanId, recoveredUsdc, surplus);
+  }
 
-    /* ───────────────────  LIQUIDATION HOOKS  ─────────────────── */
+  /* ───────────────────  VIEWS  ─────────────────── */
 
-    function flagLiquidation(bytes32 loanId) external onlyExecutor {
-        LoanRecord storage l = _loans[loanId];
-        if (l.state != LoanState.Active) revert LoanNotActive();
-        require(block.timestamp >= l.maturityTs, "LM: not matured");
-        l.state = LoanState.LiquidationPlanned;
-        emit LiquidationPlanned(loanId);
+  function getLoan(bytes32 loanId) external view returns (LoanRecord memory) {
+    return _loans[loanId];
+  }
+
+  function getLoanLegs(bytes32 loanId) external view returns (CollateralLeg[] memory) {
+    return _loanLegs[loanId];
+  }
+
+  /// EIP-712 helpers — exposed for Go signer & frontend.
+  function quoteHash(Quote calldata q) external view returns (bytes32) {
+    return _hashQuote(q);
+  }
+
+  function bundleHash(CollateralLeg[] calldata bundle) external pure returns (bytes32) {
+    return _hashBundle(bundle);
+  }
+
+  function domainSeparatorView() external view returns (bytes32) {
+    return _domainSeparatorV4();
+  }
+
+  function _hashQuote(Quote calldata q) internal view returns (bytes32) {
+    bytes32 structHash = keccak256(
+      abi.encode(
+        QUOTE_TYPEHASH,
+        q.borrower,
+        q.principal,
+        q.fee,
+        q.debtAtMaturity,
+        q.maturityTs,
+        q.expiresAt,
+        q.collateralHash,
+        q.policyVersion,
+        q.nonce,
+        q.settlementAsset
+      )
+    );
+    return _hashTypedDataV4(structHash);
+  }
+
+  function _hashBundle(CollateralLeg[] calldata bundle) internal pure returns (bytes32) {
+    bytes memory packed;
+    for (uint256 i = 0; i < bundle.length; i++) {
+      packed = abi.encodePacked(packed, bundle[i].tokenId, bundle[i].amount);
     }
-
-    /**
-     * Closes a loan after liquidation execution. `recoveredUsdc` is the total USDC produced
-     * by the liquidation recovery sequence. Surplus over outstanding debt is returned to
-     * borrower; shortfall is absorbed by reserve / lender NAV via LendingPool.absorbBadDebt.
-     */
-    function finalizeLiquidation(bytes32 loanId, uint256 recoveredUsdc, address borrower)
-        external
-        onlyExecutor
-        nonReentrant
-        returns (uint256 surplus, uint256 lenderHaircut)
-    {
-        LoanRecord storage l = _loans[loanId];
-        require(
-            l.state == LoanState.LiquidationPlanned || l.state == LoanState.Active,
-            "LM: bad state"
-        );
-        require(l.borrower == borrower, "LM: borrower mismatch");
-
-        uint256 owed = l.outstandingDebt;
-        // Effects
-        l.state = LoanState.Liquidated;
-        l.outstandingDebt = 0;
-        outstandingByBorrower[l.borrower] -= l.principal;
-        globalOutstanding -= l.principal;
-
-        if (recoveredUsdc >= owed) {
-            surplus = recoveredUsdc - owed;
-            // Lender accrual = fee component
-            uint256 feeRecovered = recoveredUsdc - l.principal; // includes fee + any extra interest
-            if (feeRecovered > 0) lendingPool.accrueYield(feeRecovered);
-            if (surplus > 0) {
-                vault.payOut(borrower, surplus, loanId, "liquidation_surplus");
-            }
-        } else {
-            uint256 shortfall = owed - recoveredUsdc;
-            lenderHaircut = lendingPool.absorbBadDebt(shortfall);
-        }
-        lendingPool.notifyDeployment(-int256(uint256(l.principal)));
-        emit LoanClosedByLiquidation(loanId, recoveredUsdc, surplus);
-    }
-
-    /* ───────────────────  VIEWS  ─────────────────── */
-
-    function getLoan(bytes32 loanId) external view returns (LoanRecord memory) {
-        return _loans[loanId];
-    }
-
-    function getLoanLegs(bytes32 loanId) external view returns (CollateralLeg[] memory) {
-        return _loanLegs[loanId];
-    }
-
-    /// EIP-712 helpers — exposed for Go signer & frontend.
-    function quoteHash(Quote calldata q) external view returns (bytes32) {
-        return _hashQuote(q);
-    }
-
-    function bundleHash(CollateralLeg[] calldata bundle) external pure returns (bytes32) {
-        return _hashBundle(bundle);
-    }
-
-    function domainSeparatorView() external view returns (bytes32) {
-        return _domainSeparatorV4();
-    }
-
-    function _hashQuote(Quote calldata q) internal view returns (bytes32) {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                QUOTE_TYPEHASH,
-                q.borrower,
-                q.principal,
-                q.fee,
-                q.debtAtMaturity,
-                q.maturityTs,
-                q.expiresAt,
-                q.collateralHash,
-                q.policyVersion,
-                q.nonce,
-                q.settlementAsset
-            )
-        );
-        return _hashTypedDataV4(structHash);
-    }
-
-    function _hashBundle(CollateralLeg[] calldata bundle) internal pure returns (bytes32) {
-        bytes memory packed;
-        for (uint256 i = 0; i < bundle.length; i++) {
-            packed = abi.encodePacked(packed, bundle[i].tokenId, bundle[i].amount);
-        }
-        return keccak256(packed);
-    }
+    return keccak256(packed);
+  }
 }

@@ -24,7 +24,10 @@ export default function EarnPositionsPage() {
 
       {pos.data && (
         <section className="grid md:grid-cols-3 gap-4">
-          <Stat label="rlUSDC balance" value={<Money atomic={pos.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />} />
+          <Stat
+            label="rlUSDC balance"
+            value={<Money atomic={pos.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />}
+          />
           <Stat label="USDC deposited" value={<Money atomic={pos.data.usdcDepositedAtomic} />} />
           <Stat label="Current value" value={<Money atomic={pos.data.currentUsdcValueAtomic} />} />
           <Stat label="Yield earned" value={<Money atomic={pos.data.yieldEarnedAtomic} />} />

@@ -42,7 +42,9 @@ export function HealthBar({ healthFactor, cap = 2, className }: HealthBarProps) 
       </div>
       <div className="flex justify-between text-[10px] revalon-mono text-[var(--revalon-text-subtle)] mt-1">
         <span>liquidatable</span>
-        <span className="absolute" style={{ left: '50%' }}>1.00</span>
+        <span className="absolute" style={{ left: '50%' }}>
+          1.00
+        </span>
         <span>{cap.toFixed(1)}+</span>
       </div>
     </div>

@@ -44,9 +44,7 @@ export function Card({
                 {title}
               </h3>
             )}
-            {subtitle && (
-              <p className="text-xs text-[var(--revalon-text-muted)]">{subtitle}</p>
-            )}
+            {subtitle && <p className="text-xs text-[var(--revalon-text-muted)]">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
@@ -81,9 +79,7 @@ export function StatTile({
         {label}
       </div>
       <div className={clsx('mt-1 revalon-mono text-xl font-medium', toneCls)}>{value}</div>
-      {hint && (
-        <div className="mt-1 text-[11px] text-[var(--revalon-text-subtle)]">{hint}</div>
-      )}
+      {hint && <div className="mt-1 text-[11px] text-[var(--revalon-text-subtle)]">{hint}</div>}
     </div>
   );
 }

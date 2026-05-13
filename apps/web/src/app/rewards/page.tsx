@@ -12,7 +12,9 @@ export default function RewardsPage() {
         <div>
           <p className="eyebrow">The Interval · Epoch 01 · Ends Jun 30, 2026</p>
           <h1 className="text-4xl">Your rewards</h1>
-          <p className="text-[var(--text-muted)] mt-1">Points unlock fee rebates, tier multipliers, and product access.</p>
+          <p className="text-[var(--text-muted)] mt-1">
+            Points unlock fee rebates, tier multipliers, and product access.
+          </p>
         </div>
         <div className="rounded-xl border border-[#ef9f27] bg-[#faeeda] px-4 py-3">
           <p className="eyebrow text-[#633806]">Current tier</p>
@@ -29,26 +31,54 @@ export default function RewardsPage() {
       </section>
 
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-xl">Progress to Platinum</CardTitle></CardHeader>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-xl">Progress to Platinum</CardTitle>
+        </CardHeader>
         <CardContent className="pt-0 space-y-2">
-          <div className="h-2 rounded-full bg-[var(--surface)] overflow-hidden"><div className="h-full w-[48%] bg-[var(--gold)]" /></div>
+          <div className="h-2 rounded-full bg-[var(--surface)] overflow-hidden">
+            <div className="h-full w-[48%] bg-[var(--gold)]" />
+          </div>
           <div className="flex justify-between text-sm">
             <span className="mono text-[var(--text-muted)]">4,820 / 10,000 pts</span>
-            <span className="text-[var(--text-muted)]">Need 5,180 more pts · ~3 weeks at current rate</span>
+            <span className="text-[var(--text-muted)]">
+              Need 5,180 more pts · ~3 weeks at current rate
+            </span>
           </div>
         </CardContent>
       </Card>
 
       <section className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Tier name="Bronze" range="0-999 pts" perks={['1× points multiplier', 'Standard APY', 'Basic referral link']} />
-        <Tier name="Silver" range="1,000-4,999 pts" perks={['1.25× multiplier', '10% fee rebate on loans', 'Priority queue for markets']} />
-        <Tier name="Gold" range="5,000-9,999 pts" perks={['1.5× multiplier', '20% fee rebate on loans', 'Higher borrower cap']} active />
-        <Tier name="Platinum" range="10,000+ pts" perks={['2× multiplier', '30% fee rebate', 'Governance input + private channel']} />
+        <Tier
+          name="Bronze"
+          range="0-999 pts"
+          perks={['1× points multiplier', 'Standard APY', 'Basic referral link']}
+        />
+        <Tier
+          name="Silver"
+          range="1,000-4,999 pts"
+          perks={['1.25× multiplier', '10% fee rebate on loans', 'Priority queue for markets']}
+        />
+        <Tier
+          name="Gold"
+          range="5,000-9,999 pts"
+          perks={['1.5× multiplier', '20% fee rebate on loans', 'Higher borrower cap']}
+          active
+        />
+        <Tier
+          name="Platinum"
+          range="10,000+ pts"
+          perks={['2× multiplier', '30% fee rebate', 'Governance input + private channel']}
+        />
       </section>
 
       <section className="grid lg:grid-cols-2 gap-3">
         <Card>
-          <CardHeader><CardTitle className="text-xl inline-flex items-center gap-2"><Gift className="h-4 w-4" />Retention hooks</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-xl inline-flex items-center gap-2">
+              <Gift className="h-4 w-4" />
+              Retention hooks
+            </CardTitle>
+          </CardHeader>
           <CardContent className="text-sm text-[var(--text-muted)] space-y-2">
             <p>Daily streak bonuses (7d/14d/30d/60d)</p>
             <p>Epoch urgency with monthly reset leaderboard</p>
@@ -57,11 +87,25 @@ export default function RewardsPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-xl inline-flex items-center gap-2"><Trophy className="h-4 w-4" />Routes</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-xl inline-flex items-center gap-2">
+              <Trophy className="h-4 w-4" />
+              Routes
+            </CardTitle>
+          </CardHeader>
           <CardContent className="space-y-2">
-            <Link href="/rewards/history" className="block"><Badge className="w-fit">/rewards/history</Badge></Link>
-            <Link href="/rewards/referrals" className="block"><Badge className="w-fit">/rewards/referrals</Badge></Link>
-            <Link href="/rewards/referrals" className="mono text-sm text-[var(--text-muted)] hover:text-[var(--text)] inline-flex items-center gap-1">Open referral dashboard <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/rewards/history" className="block">
+              <Badge className="w-fit">/rewards/history</Badge>
+            </Link>
+            <Link href="/rewards/referrals" className="block">
+              <Badge className="w-fit">/rewards/referrals</Badge>
+            </Link>
+            <Link
+              href="/rewards/referrals"
+              className="mono text-sm text-[var(--text-muted)] hover:text-[var(--text)] inline-flex items-center gap-1"
+            >
+              Open referral dashboard <ArrowRight className="h-4 w-4" />
+            </Link>
           </CardContent>
         </Card>
       </section>
@@ -81,15 +125,32 @@ function Metric({ label, value, sub }: { label: string; value: string; sub: stri
   );
 }
 
-function Tier({ name, range, perks, active }: { name: string; range: string; perks: string[]; active?: boolean }) {
+function Tier({
+  name,
+  range,
+  perks,
+  active,
+}: {
+  name: string;
+  range: string;
+  perks: string[];
+  active?: boolean;
+}) {
   return (
     <Card className={active ? 'border-[#ef9f27]' : ''}>
       <CardHeader className={active ? 'bg-[#faeeda]' : ''}>
-        <CardTitle className={active ? 'text-[#412402]' : ''}>{active ? '✦ ' : ''}{name}</CardTitle>
-        <p className={`mono text-xs ${active ? 'text-[#633806]' : 'text-[var(--text-faint)]'}`}>{range}</p>
+        <CardTitle className={active ? 'text-[#412402]' : ''}>
+          {active ? '✦ ' : ''}
+          {name}
+        </CardTitle>
+        <p className={`mono text-xs ${active ? 'text-[#633806]' : 'text-[var(--text-faint)]'}`}>
+          {range}
+        </p>
       </CardHeader>
       <CardContent className="pt-4 text-sm text-[var(--text-muted)] space-y-1">
-        {perks.map((perk) => <p key={perk}>✓ {perk}</p>)}
+        {perks.map((perk) => (
+          <p key={perk}>✓ {perk}</p>
+        ))}
       </CardContent>
     </Card>
   );

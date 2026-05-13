@@ -1,0 +1,43 @@
+# Dependencies & stores
+node_modules
+.pnpm-store
+
+# Builds & caches
+.next
+out
+dist
+build
+.turbo
+coverage
+*.lcov
+*.tsbuildinfo
+.parcel-cache
+
+# Solidity / Hardhat / Foundry
+artifacts
+cache
+cache_forge
+typechain
+typechain-types
+broadcast
+forge-cache
+
+# Lockfiles (pnpm preserves structure; do not rewrite)
+pnpm-lock.yaml
+
+# Env & secrets
+.env
+.env.*
+
+# Generated / binary / large assets
+**/*.pdf
+apps/web/public
+
+# Go — use gofmt in CI for services/api
+services/api
+
+# Agent / editor
+.cursor
+
+do u thin # Playwright / local test artifacts
+**/test-results

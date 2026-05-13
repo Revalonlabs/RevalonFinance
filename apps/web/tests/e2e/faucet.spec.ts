@@ -48,8 +48,6 @@ test.describe('Faucet page', () => {
       });
     });
     await page.goto('/faucet');
-    await expect(
-      page.getByText(/No markets in the allowlist yet/i),
-    ).toBeVisible();
+    await expect(page.getByText(/No markets in the allowlist yet/i)).toBeVisible();
   });
 });

@@ -12,7 +12,9 @@ test.describe('Landing page', () => {
     await expect(page.getByRole('navigation').getByRole('link', { name: /faucet/i })).toBeVisible();
   });
 
-  test('does NOT inject GA4 / GTM / Hotjar when env values are missing or placeholders', async ({ page }) => {
+  test('does NOT inject GA4 / GTM / Hotjar when env values are missing or placeholders', async ({
+    page,
+  }) => {
     await page.goto('/');
     // GA4 only fires when NEXT_PUBLIC_GA_MEASUREMENT_ID is set; we leave it empty in tests.
     const ga = await page.locator('script[src*="googletagmanager.com/gtag"]').count();

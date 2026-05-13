@@ -23,13 +23,24 @@ export function PrivyWalletAligner() {
     if (!primary) return;
 
     const target = primary.toLowerCase();
-    const targetWallet = wallets.find((w) => w.type === 'ethereum' && w.address.toLowerCase() === target);
+    const targetWallet = wallets.find(
+      (w) => w.type === 'ethereum' && w.address.toLowerCase() === target,
+    );
     if (!targetWallet) return;
 
     if (active?.type === 'ethereum' && active.address.toLowerCase() === target) return;
 
     setActiveWallet(targetWallet);
-  }, [authenticated, ready, walletsReady, user?.id, user?.wallet?.address, wallets, active, setActiveWallet]);
+  }, [
+    authenticated,
+    ready,
+    walletsReady,
+    user?.id,
+    user?.wallet?.address,
+    wallets,
+    active,
+    setActiveWallet,
+  ]);
 
   return null;
 }

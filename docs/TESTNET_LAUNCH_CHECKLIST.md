@@ -24,6 +24,7 @@ This is the operational checklist that maps the [Testnet Execution Plan](../ENGI
 - [x] Audit event `faucet_claimed` written + row in `faucet_claims`
 
 **Smoke test**:
+
 1. `pnpm dev` (or `docker compose up`)
 2. Visit `http://localhost:3000/faucet`
 3. Sign in with Privy (email or injected wallet)
@@ -70,22 +71,23 @@ This is the operational checklist that maps the [Testnet Execution Plan](../ENGI
 - [x] Canonical URLs on every public page
 
 **Validate** before launch:
+
 - [ ] [Google Rich Results test](https://search.google.com/test/rich-results) → JSON-LD parses
 - [ ] [PageSpeed Insights](https://pagespeed.web.dev/) → Performance ≥ 80, Accessibility ≥ 95, SEO = 100
 - [ ] Submit `/sitemap.xml` to Google Search Console
 
 ## 5. Tests
 
-| Suite | Command | Status |
-| --- | --- | --- |
-| Hardhat (unit) | `pnpm --filter @revalon/contracts test` | 22 passing |
-| Go (faucet + drift + marketsync + underwriting) | `cd services/api && go test ./...` | passing |
-| Vitest (frontend unit) | `pnpm --filter @revalon/web test` | 23 passing |
-| Playwright (E2E) | `pnpm --filter @revalon/web exec playwright test --project=chromium-desktop` | 23 passing |
-| Frontend typecheck | `pnpm --filter @revalon/web typecheck` | clean |
-| Production build smoke | `pnpm --filter @revalon/web build` | passing — 14 routes generated |
-| Lint | `pnpm --filter @revalon/web lint` | clean |
-| All workspaces typecheck | `pnpm -r typecheck` | clean |
+| Suite                                           | Command                                                                      | Status                        |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- |
+| Hardhat (unit)                                  | `pnpm --filter @revalon/contracts test`                                      | 22 passing                    |
+| Go (faucet + drift + marketsync + underwriting) | `cd services/api && go test ./...`                                           | passing                       |
+| Vitest (frontend unit)                          | `pnpm --filter @revalon/web test`                                            | 23 passing                    |
+| Playwright (E2E)                                | `pnpm --filter @revalon/web exec playwright test --project=chromium-desktop` | 23 passing                    |
+| Frontend typecheck                              | `pnpm --filter @revalon/web typecheck`                                       | clean                         |
+| Production build smoke                          | `pnpm --filter @revalon/web build`                                           | passing — 14 routes generated |
+| Lint                                            | `pnpm --filter @revalon/web lint`                                            | clean                         |
+| All workspaces typecheck                        | `pnpm -r typecheck`                                                          | clean                         |
 
 ## 6. Edge cases (spec §11)
 

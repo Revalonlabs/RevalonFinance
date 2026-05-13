@@ -38,12 +38,16 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const fromApi = profile.data?.displayName?.trim() ?? '';
-    setDraftName(fromApi);
+    queueMicrotask(() => {
+      setDraftName(fromApi);
+    });
   }, [profile.data?.displayName]);
 
   useEffect(() => {
     const raw = window.location.hash.replace(/^#/, '');
-    if (raw && NAV.some((n) => n.id === raw)) setTab(raw);
+    queueMicrotask(() => {
+      if (raw && NAV.some((n) => n.id === raw)) setTab(raw);
+    });
   }, []);
 
   useEffect(() => {
@@ -52,11 +56,11 @@ export default function SettingsPage() {
   }, [tab]);
 
   const web2Hint = user ? getPrivyWeb2DisplayHint(user) : null;
-  const previewGreeting = draftName.trim() || web2Hint || (wallet ? `${wallet.slice(0, 6)}…` : 'trader');
+  const previewGreeting =
+    draftName.trim() || web2Hint || (wallet ? `${wallet.slice(0, 6)}…` : 'trader');
 
   const dirty = draftName.trim() !== (profile.data?.displayName?.trim() ?? '');
-  const saveDisabled =
-    !authenticated || updateProfile.isPending || !dirty || !draftName.trim();
+  const saveDisabled = !authenticated || updateProfile.isPending || !dirty || !draftName.trim();
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="space-y-4">
@@ -93,15 +97,20 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm text-[var(--text-muted)]">
-                  Choose how Revalon greets you in the dashboard and header. Saved here and keyed to your Revalon
-                  account (Privy user id); your wallet address stays separate.
+                  Choose how Revalon greets you in the dashboard and header. Saved here and keyed to
+                  your Revalon account (Privy user id); your wallet address stays separate.
                 </p>
                 {!authenticated ? (
-                  <p className="text-sm text-[var(--text-muted)]">Sign in to load and save your display name.</p>
+                  <p className="text-sm text-[var(--text-muted)]">
+                    Sign in to load and save your display name.
+                  </p>
                 ) : null}
                 <div className="grid md:grid-cols-2 gap-3">
                   <div>
-                    <Label htmlFor="settings-display-name" className="eyebrow mb-1 block text-[var(--text-muted)]">
+                    <Label
+                      htmlFor="settings-display-name"
+                      className="eyebrow mb-1 block text-[var(--text-muted)]"
+                    >
                       Display name
                     </Label>
                     <Input
@@ -118,14 +127,15 @@ export default function SettingsPage() {
                   <div>
                     <Label className="eyebrow mb-1 block text-[var(--text-muted)]">Preview</Label>
                     <p className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)]">
-                      {timeOfDayGreeting()}, <span className="font-semibold">{previewGreeting}</span>
+                      {timeOfDayGreeting()},{' '}
+                      <span className="font-semibold">{previewGreeting}</span>
                     </p>
                   </div>
                 </div>
                 {web2Hint ? (
                   <p className="text-xs text-[var(--text-faint)]">
-                    Signed in with a social or email account? Until you save a name here, we may show “{web2Hint}”
-                    from your login provider.
+                    Signed in with a social or email account? Until you save a name here, we may
+                    show “{web2Hint}” from your login provider.
                   </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +152,9 @@ export default function SettingsPage() {
                     </span>
                   ) : null}
                   {updateProfile.isError ? (
-                    <span className="text-xs text-[var(--text-muted)]">Save failed — try again.</span>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      Save failed — try again.
+                    </span>
                   ) : null}
                 </div>
               </CardContent>
@@ -159,17 +171,22 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent className="grid md:grid-cols-2 gap-3">
                 <div>
-                  <Label className="eyebrow mb-1 block text-[var(--text-muted)]">Connected address</Label>
+                  <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
+                    Connected address
+                  </Label>
                   <Input value={wallet ?? 'Not connected'} readOnly className="mono" />
                 </div>
                 <div>
                   <Label className="eyebrow mb-1 block text-[var(--text-muted)]">Notes</Label>
                   <p className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                    On-chain identity is your wallet. Use Profile for how we address you in the product.
+                    On-chain identity is your wallet. Use Profile for how we address you in the
+                    product.
                   </p>
                 </div>
                 <div>
-                  <Label className="eyebrow mb-1 block text-[var(--text-muted)]">ZeroDev smart account</Label>
+                  <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
+                    ZeroDev smart account
+                  </Label>
                   <Input value="Not configured" readOnly className="mono" />
                 </div>
                 <div className="self-end">
@@ -205,15 +222,20 @@ export default function SettingsPage() {
                   Cross-chain
                 </Badge>
                 <p className="text-sm text-[var(--text-muted)]">
-                  Receive assets from ETH, Base, Arbitrum, Optimism, and route to Polygon lending position.
+                  Receive assets from ETH, Base, Arbitrum, Optimism, and route to Polygon lending
+                  position.
                 </p>
                 <div className="grid md:grid-cols-2 gap-3">
                   <div>
-                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">Smart account address</Label>
+                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
+                      Smart account address
+                    </Label>
                     <Input value="Not deployed" readOnly className="mono" />
                   </div>
                   <div>
-                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">Supported chains</Label>
+                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
+                      Supported chains
+                    </Label>
                     <Input value="ETH · Base · Arb · OP · Polygon" readOnly className="mono" />
                   </div>
                 </div>

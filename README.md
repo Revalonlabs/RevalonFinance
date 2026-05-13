@@ -25,15 +25,15 @@ revalon/
 
 ## Stack at a glance
 
-| Layer       | Technology                                                                          |
-| ----------- | ----------------------------------------------------------------------------------- |
-| Chain       | Polygon Amoy (testnet, chainId `80002`) → Polygon mainnet                           |
-| Contracts   | Solidity `0.8.27` w/ Cancun + viaIR. OpenZeppelin 5.x, Hardhat + Foundry            |
-| Backend     | Go 1.23, Gin, pgx, go-ethereum, AWS KMS signer, asynq + go-redis, zap               |
-| Database    | PostgreSQL (Neon) — hand-written SQL migrations, `NUMERIC(78,0)` for atomic units    |
-| Frontend    | Next.js 16.x, React 19, Tailwind, Privy v3, Wagmi v2 + viem, TanStack Query v5       |
-| Settlement  | `pUSD` (testnet `MockPUSD`) → real Polymarket pUSD on mainnet                       |
-| Auth        | Privy.io (email + wallet + Google), JWT verified server-side via JWKS               |
+| Layer      | Technology                                                                        |
+| ---------- | --------------------------------------------------------------------------------- |
+| Chain      | Polygon Amoy (testnet, chainId `80002`) → Polygon mainnet                         |
+| Contracts  | Solidity `0.8.27` w/ Cancun + viaIR. OpenZeppelin 5.x, Hardhat + Foundry          |
+| Backend    | Go 1.23, Gin, pgx, go-ethereum, AWS KMS signer, asynq + go-redis, zap             |
+| Database   | PostgreSQL (Neon) — hand-written SQL migrations, `NUMERIC(78,0)` for atomic units |
+| Frontend   | Next.js 16.x, React 19, Tailwind, Privy v3, Wagmi v2 + viem, TanStack Query v5    |
+| Settlement | `pUSD` (testnet `MockPUSD`) → real Polymarket pUSD on mainnet                     |
+| Auth       | Privy.io (email + wallet + Google), JWT verified server-side via JWKS             |
 
 ---
 
@@ -60,8 +60,8 @@ cp .env.example .env
 The Go API applies every `services/api/migrations/*.sql` file in order on startup
 (schema table: `schema_migrations`). Expected files:
 
-- `001_init.sql` — core protocol tables  
-- `002_dynamic_ltv.sql` — dynamic LTV cache, drift monitor, category caps  
+- `001_init.sql` — core protocol tables
+- `002_dynamic_ltv.sql` — dynamic LTV cache, drift monitor, category caps
 - `003_faucet.sql` — testnet faucet claim ledger (in-house POL/pUSD/USDC drip)
 
 Optional manual run (matches what the API does):
@@ -101,12 +101,12 @@ native HMR with no mount overhead.
 
 Mapping behind `pnpm dev`:
 
-| Script           | What it runs                                                     |
-| ---------------- | ---------------------------------------------------------------- |
-| `pnpm dev`       | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` |
-| `pnpm dev:web`   | host Next dev only (Turbopack)                                   |
-| `pnpm dev:api`   | api + redis containers only                                      |
-| `pnpm dev:stop`  | tear down all compose containers (incl. `web` profile)           |
+| Script          | What it runs                                                         |
+| --------------- | -------------------------------------------------------------------- |
+| `pnpm dev`      | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` |
+| `pnpm dev:web`  | host Next dev only (Turbopack)                                       |
+| `pnpm dev:api`  | api + redis containers only                                          |
+| `pnpm dev:stop` | tear down all compose containers (incl. `web` profile)               |
 
 #### Option B (Linux / beefy Mac) — `pnpm dev:docker`
 
@@ -120,11 +120,11 @@ Memory). On a 4 GiB VM this will OOM-loop.
 
 #### What gets exposed
 
-| Service | Port | URL                                  | Lives where in option A |
-| ------- | ---- | ------------------------------------ | ----------------------- |
-| Web     | 3000 | http://localhost:3000                | host (Next dev)         |
-| API     | 8080 | http://localhost:8080/healthz        | docker container        |
-| Redis   | 6379 | (internal)                           | docker container        |
+| Service | Port | URL                           | Lives where in option A |
+| ------- | ---- | ----------------------------- | ----------------------- |
+| Web     | 3000 | http://localhost:3000         | host (Next dev)         |
+| API     | 8080 | http://localhost:8080/healthz | docker container        |
+| Redis   | 6379 | (internal)                    | docker container        |
 
 The Next config rewrites `/api/v1/*` to `API_INTERNAL_URL` (when set, used in
 Docker) or `NEXT_PUBLIC_API_URL` (used on host). Browsers always hit
@@ -133,18 +133,19 @@ Docker) or `NEXT_PUBLIC_API_URL` (used on host). Browsers always hit
 #### Caveats — running everything in Docker on an 8 GiB Mac
 
 Docker Desktop's VM size is configured globally and competes with macOS itself
-+ everything else you have open. On an **8 GiB machine**:
 
-- Docker default (~4 GiB VM): not enough for `pnpm dev:docker`. Web container
+- everything else you have open. On an **8 GiB machine**:
+
+* Docker default (~4 GiB VM): not enough for `pnpm dev:docker`. Web container
   OOMs after a few minutes (the symptom you might've already hit).
-- Docker at 6 GiB: web container fits, but macOS is left with ~2 GiB for the OS,
+* Docker at 6 GiB: web container fits, but macOS is left with ~2 GiB for the OS,
   Cursor, browser tabs, Slack, etc. You'll see swap thrash, fan spin-up, and
   occasional UI lag. Acceptable for a focused 30-min demo; painful for an
   8-hour coding day.
-- Docker at 7 GiB: do not. macOS itself needs at least ~1.5 GiB free for the
+* Docker at 7 GiB: do not. macOS itself needs at least ~1.5 GiB free for the
   window manager + WindowServer + the Spotlight indexer. Going higher than 6
   GiB on an 8 GiB box trades dev container stability for laptop usability.
-- The compose file already lifts the per-container `mem_limit` to 6 GiB and
+* The compose file already lifts the per-container `mem_limit` to 6 GiB and
   bumps `--max-old-space-size=5120` for the web service, so once the VM has
   the headroom, the container itself won't artificially throttle.
 
@@ -204,7 +205,7 @@ in `market_features_cache` once Predexy sync has run.
 Open **http://localhost:3000**. Exercise:
 
 - **Overview** — protocol cards load (`/api/v1/pool/stats`, system widgets).
-- **Faucet** *(testnet only)* — sign in, claim 1,000 pUSD + 1,000 USDC + 0.5 POL gas, then mint mock Polymarket positions per market. Drives the testnet user-onboarding funnel.
+- **Faucet** _(testnet only)_ — sign in, claim 1,000 pUSD + 1,000 USDC + 0.5 POL gas, then mint mock Polymarket positions per market. Drives the testnet user-onboarding funnel.
 - **Portfolio** — enter an address or connect wallet; data loads via
   `/api/v1/portfolio/:address`.
 - **Borrow** — after auth, quote flow shows dynamic LTV (borrow base, per‑condition breakdown).
@@ -274,8 +275,8 @@ don't collide across stacks.
 These come from corrupted Docker Desktop / Compose state, not from this repo. Try in order:
 
 1. `docker compose down -v`
-2. Quit Docker Desktop fully, start it again  
-3. **Reset / factory reset** Docker Desktop only if you're comfortable losing local images/containers  
+2. Quit Docker Desktop fully, start it again
+3. **Reset / factory reset** Docker Desktop only if you're comfortable losing local images/containers
 
 ---
 
@@ -390,15 +391,15 @@ Privy is initialised with the real testnet app id but tests never trigger sign-i
 The brand palette is **vivid lavender on near-black** — the values you can
 reach from any component:
 
-| Token                | Hex       | Usage                                      |
-| -------------------- | --------- | ------------------------------------------ |
-| `revalon-700` (deep) | `#6108d9` | Brand deep                                 |
-| `revalon-600` (cta)  | `#9021f5` | Primary CTA                                |
-| `revalon-500` (mid)  | `#b23df8` | Mid accent                                 |
-| `revalon-400`        | `#d252fd` | Bright accent                              |
-| `revalon-300`        | `#dd64fc` | Highlight                                  |
-| `revalon-ink`        | `#0a0712` | Page background                            |
-| `revalon-card`       | `#170d27` | Cards                                      |
+| Token                | Hex       | Usage           |
+| -------------------- | --------- | --------------- |
+| `revalon-700` (deep) | `#6108d9` | Brand deep      |
+| `revalon-600` (cta)  | `#9021f5` | Primary CTA     |
+| `revalon-500` (mid)  | `#b23df8` | Mid accent      |
+| `revalon-400`        | `#d252fd` | Bright accent   |
+| `revalon-300`        | `#dd64fc` | Highlight       |
+| `revalon-ink`        | `#0a0712` | Page background |
+| `revalon-card`       | `#170d27` | Cards           |
 
 All money values are **atomic strings** (USDC has 6 decimals) end-to-end. The
 helpers in `@revalon/types/money.ts` (`formatUSDC`, `parseUSDC`) are the only
@@ -408,19 +409,19 @@ sanctioned converters. Never use JS `number` for money.
 
 ## Money & precision (non-negotiable)
 
-* TypeScript: `AtomicAmount = string`. `BigInt(atomic)` for math.
-* Go: `pkg/money.Atomic` wraps `*big.Int`. `decimal.Decimal` for fixed-point.
-* Postgres: `NUMERIC(78,0)` — bigger than any uint256.
-* Wire format: JSON strings always quoted. Backend marshals `Atomic` as
+- TypeScript: `AtomicAmount = string`. `BigInt(atomic)` for math.
+- Go: `pkg/money.Atomic` wraps `*big.Int`. `decimal.Decimal` for fixed-point.
+- Postgres: `NUMERIC(78,0)` — bigger than any uint256.
+- Wire format: JSON strings always quoted. Backend marshals `Atomic` as
   `"85000000"`. The frontend renders via `formatUSDC` / `<Money>`.
 
 ---
 
 ## API surface (snapshot)
 
-`GET  /api/v1/faucet/markets` *(testnet only)*
-`GET  /api/v1/faucet/status/:address` *(testnet only)*
-`POST /api/v1/faucet/claim` *(testnet only, auth)*
+`GET  /api/v1/faucet/markets` _(testnet only)_
+`GET  /api/v1/faucet/status/:address` _(testnet only)_
+`POST /api/v1/faucet/claim` _(testnet only, auth)_
 `GET /api/v1/portfolio/:address`
 `POST /api/v1/portfolio/:address/refresh`
 `POST /api/v1/quotes` (auth)
@@ -468,11 +469,11 @@ The faucet is auto-disabled in production: if `DEPLOYER_PRIVATE_KEY` is empty or
 
 Three trackers wired conditionally via env vars (the layout never injects a tag when its ID is empty or a placeholder):
 
-| Env var                            | Loads                                                |
-| ---------------------------------- | ---------------------------------------------------- |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID`    | Google Analytics 4                                   |
-| `NEXT_PUBLIC_GTM_ID`               | Google Tag Manager                                   |
-| `NEXT_PUBLIC_HOTJAR_ID`            | Hotjar Tracking Code (paste from `revalonlabs/predex` install snippet) |
+| Env var                         | Loads                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Google Analytics 4                                                     |
+| `NEXT_PUBLIC_GTM_ID`            | Google Tag Manager                                                     |
+| `NEXT_PUBLIC_HOTJAR_ID`         | Hotjar Tracking Code (paste from `revalonlabs/predex` install snippet) |
 
 Funnel events forwarded to `dataLayer` + `gtag`:
 

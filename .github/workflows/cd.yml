@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       deploy_target:
-        description: "Deployment target"
+        description: 'Deployment target'
         required: true
-        default: "digitalocean"
+        default: 'digitalocean'
         type: choice
         options:
           - digitalocean

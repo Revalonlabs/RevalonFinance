@@ -9,9 +9,7 @@ const nextConfig = {
   // Use API_INTERNAL_URL for Docker / SSR; fall back to NEXT_PUBLIC_API_URL for bare-metal dev.
   async rewrites() {
     const apiUrl =
-      process.env.API_INTERNAL_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      'http://localhost:8080';
+      process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
     return [
       {
         source: '/api/v1/:path*',

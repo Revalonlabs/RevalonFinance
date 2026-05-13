@@ -13,9 +13,8 @@ function NoPositionsBanner({ borrowable }: { borrowable: bigint }) {
   if (borrowable !== 0n) return null;
   return (
     <div role="alert" data-testid="no-positions">
-      No eligible positions found.{' '}
-      <a href="/faucet">Get test positions from the Faucet →</a> then refresh
-      your portfolio.
+      No eligible positions found. <a href="/faucet">Get test positions from the Faucet →</a> then
+      refresh your portfolio.
     </div>
   );
 }
@@ -24,10 +23,7 @@ describe('Borrow page — empty state', () => {
   it('renders the faucet CTA when borrowable === 0', () => {
     render(<NoPositionsBanner borrowable={0n} />);
     expect(screen.getByTestId('no-positions')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /faucet/i })).toHaveAttribute(
-      'href',
-      '/faucet',
-    );
+    expect(screen.getByRole('link', { name: /faucet/i })).toHaveAttribute('href', '/faucet');
   });
 
   it('does NOT render when borrowable > 0 (real portfolio)', () => {

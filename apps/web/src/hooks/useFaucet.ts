@@ -100,11 +100,7 @@ export function useMintCtfPositions() {
         abi: mintTestPositionsAbi,
         address: MOCK_CTF_ADDRESS,
         functionName: 'mintTestPositions',
-        args: [
-          params.conditionId,
-          BigInt(params.yesAtomic),
-          BigInt(params.noAtomic),
-        ],
+        args: [params.conditionId, BigInt(params.yesAtomic), BigInt(params.noAtomic)],
       });
       track.faucetCtfMinted({
         condition_id_prefix: params.conditionId.slice(0, 10),

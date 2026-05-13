@@ -38,11 +38,7 @@ export function MoneyDisplay({
   const formatted = formatUSDC(atomic, { decimals, compact });
   const isZero = formatted.replace(/[^0-9]/g, '').replace(/^0+$/, '') === '';
   const isNegative = formatted.startsWith('-');
-  const sign = isNegative
-    ? ''
-    : showPositiveSign && !isZero
-      ? '+'
-      : '';
+  const sign = isNegative ? '' : showPositiveSign && !isZero ? '+' : '';
 
   return (
     <span

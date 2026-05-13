@@ -13,8 +13,10 @@ export function useThemePreference() {
   useLayoutEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     const resolved: ThemePreference = stored === 'dark' ? 'dark' : 'light';
-    setTheme(resolved);
     document.documentElement.setAttribute('data-theme', resolved);
+    queueMicrotask(() => {
+      setTheme(resolved);
+    });
   }, []);
 
   const updateTheme = (next: ThemePreference) => {

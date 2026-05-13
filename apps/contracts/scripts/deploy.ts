@@ -65,7 +65,9 @@ async function main() {
   console.log('────────────────────────────────────────');
   console.log(`Network:   ${network.name} (chainId=${chainId})`);
   console.log(`Deployer:  ${deployer.address}`);
-  console.log(`Balance:   ${ethers.formatEther(await ethers.provider.getBalance(deployer.address))} POL`);
+  console.log(
+    `Balance:   ${ethers.formatEther(await ethers.provider.getBalance(deployer.address))} POL`,
+  );
   console.log(`Resuming:  ${file}`);
   console.log('────────────────────────────────────────');
 
@@ -156,7 +158,12 @@ async function main() {
     console.log(`RelayVault (cached):     ${vaultAddress}`);
   } else {
     const Vault = await ethers.getContractFactory('RelayVault');
-    const vault = await Vault.deploy(deployer.address, deployer.address, settlementAddress, ctfAddress);
+    const vault = await Vault.deploy(
+      deployer.address,
+      deployer.address,
+      settlementAddress,
+      ctfAddress,
+    );
     await vault.waitForDeployment();
     vaultAddress = await vault.getAddress();
     d.contracts.RelayVault = vaultAddress;
@@ -297,7 +304,10 @@ async function main() {
       d.seeded = true;
       saveDeployment(file, d);
     } catch (e) {
-      console.warn('Seed step skipped (likely insufficient gas):', (e as Error).message.split('\n')[0]);
+      console.warn(
+        'Seed step skipped (likely insufficient gas):',
+        (e as Error).message.split('\n')[0],
+      );
     }
   }
 

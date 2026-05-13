@@ -72,6 +72,7 @@ This is the gate that must clear before flipping `CHAIN_ID` from `80002` (Amoy t
 ## 9. Final go / no-go
 
 Sign-offs required before flipping:
+
 - [ ] Eng lead — all audit findings resolved
 - [ ] Risk lead — LTV / fee parameters approved by treasurer
 - [ ] Compliance — Kalshi integration disclosure reviewed

@@ -108,7 +108,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const accountMenu = useHoverDropdownMenu();
 
   useEffect(() => {
-    setMobileOpen(false);
+    queueMicrotask(() => {
+      setMobileOpen(false);
+    });
   }, [pathname]);
 
   return (
@@ -137,7 +139,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-0.5 md:flex md:flex-1 md:justify-center lg:gap-1" aria-label="Main">
+          <nav
+            className="hidden items-center gap-0.5 md:flex md:flex-1 md:justify-center lg:gap-1"
+            aria-label="Main"
+          >
             {NAV_PRIMARY.map((n) => {
               const active = isActive(pathname, n.href);
               return (
@@ -199,7 +204,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <Menu className="h-5 w-5 text-[var(--text)]" aria-hidden />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto">
+            <SheetContent
+              side="right"
+              className="flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
+            >
               <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
                 <SheetTitle className="text-base">Menu</SheetTitle>
               </SheetHeader>
@@ -238,7 +246,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-2">
             {ready && authenticated ? (
-              <DropdownMenu modal={false} open={accountMenu.open} onOpenChange={accountMenu.onOpenChange}>
+              <DropdownMenu
+                modal={false}
+                open={accountMenu.open}
+                onOpenChange={accountMenu.onOpenChange}
+              >
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
@@ -257,7 +269,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     >
                       {accountLabel}
                     </span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-faint)]" aria-hidden />
+                    <ChevronDown
+                      className="h-3 w-3 shrink-0 text-[var(--text-faint)]"
+                      aria-hidden
+                    />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
@@ -267,7 +282,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   {...accountMenu.contentHoverProps}
                 >
                   <DropdownMenuItem asChild>
-                    <Link href="/settings" className={isActive(pathname, '/settings') ? 'text-[var(--text)]' : ''}>
+                    <Link
+                      href="/settings"
+                      className={isActive(pathname, '/settings') ? 'text-[var(--text)]' : ''}
+                    >
                       <Settings className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
                       Settings
                     </Link>
@@ -282,7 +300,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled className="cursor-default opacity-100 focus:bg-transparent">
+                  <DropdownMenuItem
+                    disabled
+                    className="cursor-default opacity-100 focus:bg-transparent"
+                  >
                     <span className="mono text-[10px] leading-relaxed text-[var(--text-faint)]">
                       Polygon · Amoy testnet
                     </span>
@@ -315,7 +336,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className={clsx(chromeContentMax, 'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10')}>{children}</main>
+      <main className={clsx(chromeContentMax, 'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10')}>
+        {children}
+      </main>
 
       <footer className="mt-12 border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)]">
         <div
@@ -325,7 +348,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         >
           <span>© Revalon Finance — Floor-aware lending</span>
-          <span className="mono">Amoy testnet · {process.env.NEXT_PUBLIC_API_URL || 'localhost:8080'}</span>
+          <span className="mono">
+            Amoy testnet · {process.env.NEXT_PUBLIC_API_URL || 'localhost:8080'}
+          </span>
         </div>
       </footer>
     </div>

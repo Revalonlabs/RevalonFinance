@@ -35,8 +35,7 @@ export default function PortfolioPage() {
   const status = useSystemStatus();
   const loans = useLoans(wallet);
 
-  const hasLenderPosition =
-    !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
+  const hasLenderPosition = !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
 
   const activeLoans = useMemo(
@@ -107,7 +106,8 @@ export default function PortfolioPage() {
               Your wallet is connected. Let&apos;s unlock borrow capacity.
             </CardTitle>
             <p className="text-[15px] text-[var(--text-muted)]">
-              One-time flow: Faucet → load portfolio → borrow. Positions sync automatically in the background.
+              One-time flow: Faucet → load portfolio → borrow. Positions sync automatically in the
+              background.
             </p>
           </CardHeader>
           <CardContent className="grid gap-3 pt-2 md:grid-cols-3">
@@ -153,8 +153,8 @@ export default function PortfolioPage() {
           <div className="min-w-0 space-y-1">
             <p className="eyebrow text-[var(--text)]">Profile</p>
             <p className="text-sm text-[var(--text-muted)]">
-              How should we call you? Add a display name once — we&apos;ll use it across the app (you can change it anytime
-              in Settings).
+              How should we call you? Add a display name once — we&apos;ll use it across the app
+              (you can change it anytime in Settings).
             </p>
           </div>
           <Link
@@ -266,7 +266,10 @@ export default function PortfolioPage() {
                         key={loan.loanId}
                         className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_65%,transparent)]"
                       >
-                        <td className="max-w-[160px] truncate px-4 py-3 font-mono text-[13px]" title={loan.loanId}>
+                        <td
+                          className="max-w-[160px] truncate px-4 py-3 font-mono text-[13px]"
+                          title={loan.loanId}
+                        >
                           {loan.loanId.slice(0, 12)}…
                         </td>
                         <td className="px-4 py-3">
@@ -289,18 +292,34 @@ export default function PortfolioPage() {
             <CardTitle className="text-lg font-semibold tracking-tight">Protocol pulse</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-6 gap-y-8 px-6 pb-6 pt-0">
-            <PulseStat label="Total deposits" value={<Money variant="display" atomic={stats.data?.totalDepositsAtomic} />} />
+            <PulseStat
+              label="Total deposits"
+              value={<Money variant="display" atomic={stats.data?.totalDepositsAtomic} />}
+            />
             <PulseStat
               label="Utilisation"
-              value={<span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">{utilPct}%</span>}
+              value={
+                <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
+                  {utilPct}%
+                </span>
+              }
             />
             <PulseStat
               label="APY current"
-              value={<span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">{apyPct}%</span>}
+              value={
+                <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
+                  {apyPct}%
+                </span>
+              }
             />
             <PulseStat
               label="Borrow base"
-              value={<Money variant="display" atomic={portfolio.data?.breakdown.borrowableNowAtomic ?? '0'} />}
+              value={
+                <Money
+                  variant="display"
+                  atomic={portfolio.data?.breakdown.borrowableNowAtomic ?? '0'}
+                />
+              }
             />
           </CardContent>
         </Card>
@@ -336,8 +355,9 @@ export default function PortfolioPage() {
           <div className="min-w-0 space-y-2">
             <CardTitle className="text-lg font-semibold tracking-tight">Lending position</CardTitle>
             <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">
-              Your share of <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span> — origination
-              fee split 60% / 30% / 10%.
+              Your share of{' '}
+              <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span> —
+              origination fee split 60% / 30% / 10%.
             </p>
           </div>
           <Link href="/earn">
@@ -349,16 +369,28 @@ export default function PortfolioPage() {
         <CardContent className="px-6 pb-8 pt-8">
           {hasLenderPosition ? (
             <div className="grid gap-8 md:grid-cols-4 md:items-start">
-              <DetailStat label="Total deposited" value={<Money variant="display" atomic={lender.data!.usdcDepositedAtomic} />} />
+              <DetailStat
+                label="Total deposited"
+                value={<Money variant="display" atomic={lender.data!.usdcDepositedAtomic} />}
+              />
               <DetailStat
                 label="Current value"
-                value={<Money variant="display" accent atomic={lender.data!.currentUsdcValueAtomic} />}
+                value={
+                  <Money variant="display" accent atomic={lender.data!.currentUsdcValueAtomic} />
+                }
               />
-              <DetailStat label="Yield earned" value={<Money variant="display" atomic={lender.data!.yieldEarnedAtomic} />} />
+              <DetailStat
+                label="Yield earned"
+                value={<Money variant="display" atomic={lender.data!.yieldEarnedAtomic} />}
+              />
               <div className="rounded-2xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
                 <p className="eyebrow">rlUSDC balance</p>
                 <div className="mt-2">
-                  <Money variant="display" atomic={lender.data!.rlUsdcBalanceAtomic} symbol="rlUSDC" />
+                  <Money
+                    variant="display"
+                    atomic={lender.data!.rlUsdcBalanceAtomic}
+                    symbol="rlUSDC"
+                  />
                 </div>
                 <p className="mt-3 font-mono text-[11px] text-[var(--text-faint)]">
                   Exchange rate: {lender.data!.exchangeRate}
@@ -368,7 +400,10 @@ export default function PortfolioPage() {
           ) : (
             <p className="py-4 text-center text-sm text-[var(--text-muted)]">
               No lender deposits yet.{' '}
-              <Link href="/earn" className="font-medium text-[var(--text)] underline-offset-4 hover:underline">
+              <Link
+                href="/earn"
+                className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
+              >
                 Open a lending position →
               </Link>
             </p>
@@ -404,8 +439,12 @@ export default function PortfolioPage() {
                     className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]"
                   >
                     <td className="px-6 py-5">
-                      <div className="font-medium leading-snug text-[var(--text)]">{leg.marketTitle || 'Untitled market'}</div>
-                      <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">{leg.conditionId.slice(0, 18)}…</div>
+                      <div className="font-medium leading-snug text-[var(--text)]">
+                        {leg.marketTitle || 'Untitled market'}
+                      </div>
+                      <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
+                        {leg.conditionId.slice(0, 18)}…
+                      </div>
                     </td>
                     <td className="px-6 py-5 text-right font-mono">
                       <Money atomic={leg.yesBalanceAtomic} symbol="" decimals={2} />
@@ -419,7 +458,9 @@ export default function PortfolioPage() {
                     <td className="px-6 py-5 text-right font-mono">
                       <Money atomic={leg.residualAtomic} symbol="" decimals={2} />
                       {leg.residualSide !== 'NONE' && (
-                        <span className="ml-1 text-[11px] text-[var(--text-faint)]">{leg.residualSide}</span>
+                        <span className="ml-1 text-[11px] text-[var(--text-faint)]">
+                          {leg.residualSide}
+                        </span>
                       )}
                     </td>
                     <td className="px-6 py-5 text-right">
@@ -438,7 +479,9 @@ export default function PortfolioPage() {
                 {portfolio.data && portfolio.data.legs.length === 0 && (
                   <tr>
                     <td colSpan={6} className="p-12 text-center">
-                      <p className="text-[var(--text-muted)]">No Polymarket positions found for this wallet.</p>
+                      <p className="text-[var(--text-muted)]">
+                        No Polymarket positions found for this wallet.
+                      </p>
                       <div className="mt-5 flex flex-wrap justify-center gap-3">
                         <Link href="/faucet">
                           <Button className="rounded-full">Get test positions →</Button>

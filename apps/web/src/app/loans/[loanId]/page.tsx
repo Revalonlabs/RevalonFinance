@@ -16,7 +16,9 @@ export default function LoanDetailPage() {
 
   if (loan.isLoading) return <div className="text-revalon-300/70">Loading…</div>;
   if (loan.error || !loan.data)
-    return <div className="text-pink-400">Failed to load loan: {(loan.error as Error)?.message}</div>;
+    return (
+      <div className="text-pink-400">Failed to load loan: {(loan.error as Error)?.message}</div>
+    );
 
   const l = loan.data;
 
@@ -61,10 +63,19 @@ export default function LoanDetailPage() {
           <h2 className="text-lg font-semibold text-[var(--text)]">Repayment</h2>
           {preview.data ? (
             <>
-              <Row label="Outstanding debt" value={<Money atomic={preview.data.outstandingDebtAtomic} />} />
+              <Row
+                label="Outstanding debt"
+                value={<Money atomic={preview.data.outstandingDebtAtomic} />}
+              />
               <Row label="Ops fee" value={<Money atomic={preview.data.opsFeeAtomic} />} />
-              <Row label="Total to repay" value={<Money atomic={preview.data.totalRepayAtomic} />} />
-              <Row label="Required allowance" value={<Money atomic={preview.data.requiredAllowanceAtomic} />} />
+              <Row
+                label="Total to repay"
+                value={<Money atomic={preview.data.totalRepayAtomic} />}
+              />
+              <Row
+                label="Required allowance"
+                value={<Money atomic={preview.data.requiredAllowanceAtomic} />}
+              />
             </>
           ) : (
             <div className="text-revalon-300/70">Loading preview…</div>
@@ -73,15 +84,18 @@ export default function LoanDetailPage() {
             className="mt-4 w-full"
             disabled={l.state !== 'active' || recordRepay.isPending}
             onClick={() => {
-              recordRepay.mutate({ loanId: l.loanId, txHash: '0x' + 'pending_repay'.padEnd(64, '0') });
+              recordRepay.mutate({
+                loanId: l.loanId,
+                txHash: '0x' + 'pending_repay'.padEnd(64, '0'),
+              });
             }}
           >
             Submit repayment (record tx)
           </Button>
           <p className="text-xs text-revalon-300/70">
             In production this calls{' '}
-            <span className="mono">RelayLoanManager.repayFullAndClose(loanId)</span> via wagmi
-            and then registers the tx hash with the API. v1 stub: just records intent.
+            <span className="mono">RelayLoanManager.repayFullAndClose(loanId)</span> via wagmi and
+            then registers the tx hash with the API. v1 stub: just records intent.
           </p>
         </div>
 
@@ -90,13 +104,25 @@ export default function LoanDetailPage() {
           {l.collateral?.length ? (
             l.collateral.map((c, i) => (
               <div key={i} className="border-b border-revalon-line/40 pb-3 last:border-0">
-                <div className="text-[var(--text)] font-medium">{c.marketTitle || c.conditionId}</div>
-                <div className="mono text-xs text-revalon-300/60">{c.conditionId.slice(0, 18)}…</div>
+                <div className="text-[var(--text)] font-medium">
+                  {c.marketTitle || c.conditionId}
+                </div>
+                <div className="mono text-xs text-revalon-300/60">
+                  {c.conditionId.slice(0, 18)}…
+                </div>
                 <div className="grid grid-cols-2 gap-2 mt-2 text-sm">
-                  <div>YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} /></div>
-                  <div>NO: <Money atomic={c.noQtyAtomic} symbol="" decimals={2} /></div>
-                  <div>Floor: <Money atomic={c.floorPairsAtomic} symbol="" decimals={2} /></div>
-                  <div>Residual: <Money atomic={c.residualAtomic} symbol="" decimals={2} /></div>
+                  <div>
+                    YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} />
+                  </div>
+                  <div>
+                    NO: <Money atomic={c.noQtyAtomic} symbol="" decimals={2} />
+                  </div>
+                  <div>
+                    Floor: <Money atomic={c.floorPairsAtomic} symbol="" decimals={2} />
+                  </div>
+                  <div>
+                    Residual: <Money atomic={c.residualAtomic} symbol="" decimals={2} />
+                  </div>
                 </div>
               </div>
             ))
@@ -117,7 +143,10 @@ export default function LoanDetailPage() {
             value={l.closedAt ? new Date(l.closedAt * 1000).toLocaleString() : '—'}
           />
           <Row label="Policy version" value={<span className="mono">{l.policyVersion}</span>} />
-          <Row label="Collateral hash" value={<span className="mono text-xs">{l.collateralHash}</span>} />
+          <Row
+            label="Collateral hash"
+            value={<span className="mono text-xs">{l.collateralHash}</span>}
+          />
         </div>
       </section>
     </div>
@@ -195,8 +224,8 @@ function DriftDetail({
     state.alertLevel === 'red'
       ? 'bg-pink-500'
       : state.alertLevel === 'orange'
-      ? 'bg-orange-400'
-      : 'bg-amber-300';
+        ? 'bg-orange-400'
+        : 'bg-amber-300';
   return (
     <div className="rounded-lg border border-revalon-line/50 p-4 space-y-3">
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -220,7 +249,10 @@ function DriftDetail({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <Metric label="Absolute drift" value={`${(state.absoluteDriftBps / 100).toFixed(2)}%`} />
         <Metric label="Velocity" value={`${Number(state.velocityBpsPerHour).toFixed(0)} bps/hr`} />
-        <Metric label="Volume decay" value={`${(Number(state.volumeDecayPct) * 100).toFixed(1)}%`} />
+        <Metric
+          label="Volume decay"
+          value={`${(Number(state.volumeDecayPct) * 100).toFixed(1)}%`}
+        />
         <Metric label="X-platform Δ" value={`${state.xplatformDeltaBps} bps`} />
       </div>
       <div className="text-xs text-revalon-300/60">

@@ -25,6 +25,8 @@
 
 .revalon-mono {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1, 'ss01' 1;
+  font-feature-settings:
+    'tnum' 1,
+    'ss01' 1;
   font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }

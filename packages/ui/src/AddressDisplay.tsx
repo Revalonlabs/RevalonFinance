@@ -23,9 +23,7 @@ export function AddressDisplay({
   const [copied, setCopied] = useState(false);
 
   if (!address) {
-    return (
-      <span className={clsx('text-[var(--revalon-text-subtle)]', className)}>—</span>
-    );
+    return <span className={clsx('text-[var(--revalon-text-subtle)]', className)}>—</span>;
   }
 
   const display =

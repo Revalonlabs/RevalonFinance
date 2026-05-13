@@ -2,9 +2,7 @@ import type { Loan, RepayPreview } from '@revalon/types';
 import type { RevalonClient } from './client';
 
 export function listLoans(client: RevalonClient, borrower: string) {
-  return client.get<{ loans: Loan[] }>(
-    `/api/v1/loans?borrower=${borrower.toLowerCase()}`,
-  );
+  return client.get<{ loans: Loan[] }>(`/api/v1/loans?borrower=${borrower.toLowerCase()}`);
 }
 
 export function getLoan(client: RevalonClient, loanId: string) {
@@ -27,10 +25,7 @@ export function recordRepaySubmission(
   loanId: string,
   body: { txHash: string },
 ) {
-  return client.post<{ accepted: true }>(
-    `/api/v1/loans/${loanId}/repay-submission`,
-    body,
-  );
+  return client.post<{ accepted: true }>(`/api/v1/loans/${loanId}/repay-submission`, body);
 }
 
 export interface LoanDriftView {
@@ -53,7 +48,5 @@ export interface LoanDriftView {
 }
 
 export function getLoanDrift(client: RevalonClient, loanId: string) {
-  return client.get<{ states: LoanDriftView[] }>(
-    `/api/v1/loans/${loanId}/drift`,
-  );
+  return client.get<{ states: LoanDriftView[] }>(`/api/v1/loans/${loanId}/drift`);
 }

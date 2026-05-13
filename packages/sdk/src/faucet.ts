@@ -1,8 +1,4 @@
-import type {
-  FaucetClaimReceipt,
-  FaucetMarketsResponse,
-  FaucetStatus,
-} from '@revalon/types';
+import type { FaucetClaimReceipt, FaucetMarketsResponse, FaucetStatus } from '@revalon/types';
 import type { RevalonClient } from './client';
 
 /**
@@ -20,10 +16,9 @@ export function listMarkets(client: RevalonClient) {
  * user signs in (we still want to show the right CTA).
  */
 export function getStatus(client: RevalonClient, address: string) {
-  return client.get<FaucetStatus>(
-    `/api/v1/faucet/status/${address.toLowerCase()}`,
-    { auth: false },
-  );
+  return client.get<FaucetStatus>(`/api/v1/faucet/status/${address.toLowerCase()}`, {
+    auth: false,
+  });
 }
 
 /**

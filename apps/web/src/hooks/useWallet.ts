@@ -18,7 +18,9 @@ export function useWalletAddress(): string | undefined {
 
   const primary = user?.wallet?.address?.toLowerCase();
   if (primary) {
-    const linked = wallets.some((w) => w.type === 'ethereum' && w.address.toLowerCase() === primary);
+    const linked = wallets.some(
+      (w) => w.type === 'ethereum' && w.address.toLowerCase() === primary,
+    );
     if (linked) return primary;
   }
 

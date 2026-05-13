@@ -13,6 +13,8 @@
     "dev:contracts": "pnpm --filter @revalon/contracts node",
     "build": "pnpm turbo build",
     "lint": "pnpm turbo lint",
+    "format": "prettier --write . --ignore-unknown",
+    "format:check": "prettier --check . --ignore-unknown",
     "typecheck": "pnpm turbo typecheck",
     "test": "pnpm --filter @revalon/contracts test && cd services/api && go test ./...",
     "contracts:compile": "pnpm --filter @revalon/contracts compile",
@@ -24,6 +26,8 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
+    "prettier": "^3.4.2",
+    "prettier-plugin-solidity": "^1.4.1",
     "turbo": "^2.5.0",
     "typescript": "^5.9.0"
   },

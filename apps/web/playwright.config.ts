@@ -21,7 +21,10 @@ function loadEnv(): Record<string, string> {
     const eq = trimmed.indexOf('=');
     if (eq === -1) continue;
     const k = trimmed.slice(0, eq).trim();
-    const v = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+    const v = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^['"]|['"]$/g, '');
     if (k.startsWith('NEXT_PUBLIC_')) out[k] = v;
   }
   return out;

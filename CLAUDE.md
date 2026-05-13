@@ -1,6 +1,9 @@
 # CLAUDE.md — Revalon Finance
+
 # AI Context, Token Optimization & Development Environment Guide
+
 # Applies to: Claude Opus (backend/contracts), Gemini (frontend/UI)
+
 # Cursor reads this file automatically on every conversation.
 
 ---
@@ -14,6 +17,7 @@
 ---
 
 ## Context Management
+
 Critical Rules
 NEVER exceed 100k context length
 Monitor token usage aggressively throughout the session
@@ -23,6 +27,7 @@ Deactivate unused MCPs to reduce context overhead
 ---
 
 ## Cross-Platform First
+
 This project MUST work on macOS, Linux, and Windows (WSL2). Follow these rules at all times:
 
 Networking
@@ -39,7 +44,6 @@ Turborepo for build orchestration: turbo.json defines the pipeline
 ---
 
 ### Code Quality Standards
-
 
 Before Writing Code
 Verify current file state and existing patterns
@@ -83,13 +87,13 @@ When context becomes confused or contradictory
 
 ### Why Docker + pnpm workspaces + monorepo? Yes — this is the right choice.
 
-| Problem | Without this setup | With this setup |
-|---|---|---|
-| Shared TypeScript types (Loan, Quote, AtomicAmount) | Copy-pasted, drift guaranteed | Single `@revalon/types` package, one source of truth |
-| Contract ABIs in frontend | Manual copy after every compile | `@revalon/contracts` exports ABIs automatically on build |
-| Cross-platform dev (Mac M1, Windows, Linux CI) | "Works on my machine" | `docker compose up` — identical on every machine |
-| Go backend context for AI | Separate repo = no cross-referencing | Same repo = AI sees all layers at once |
-| New dev onboarding | Hours of setup | `pnpm install && docker compose up` — done in minutes |
+| Problem                                             | Without this setup                   | With this setup                                          |
+| --------------------------------------------------- | ------------------------------------ | -------------------------------------------------------- |
+| Shared TypeScript types (Loan, Quote, AtomicAmount) | Copy-pasted, drift guaranteed        | Single `@revalon/types` package, one source of truth     |
+| Contract ABIs in frontend                           | Manual copy after every compile      | `@revalon/contracts` exports ABIs automatically on build |
+| Cross-platform dev (Mac M1, Windows, Linux CI)      | "Works on my machine"                | `docker compose up` — identical on every machine         |
+| Go backend context for AI                           | Separate repo = no cross-referencing | Same repo = AI sees all layers at once                   |
+| New dev onboarding                                  | Hours of setup                       | `pnpm install && docker compose up` — done in minutes    |
 
 **pnpm workspaces** manage all JS/TS packages.
 **Go** uses its own `go.mod` at `services/api/` — not a pnpm workspace but lives in the same repo.
@@ -192,17 +196,17 @@ packages:
   "name": "revalon",
   "private": true,
   "scripts": {
-    "dev":                   "docker compose up",
-    "dev:web":               "pnpm --filter @revalon/web dev",
-    "build":                 "pnpm turbo build",
-    "test":                  "pnpm --filter @revalon/contracts test && cd services/api && go test ./...",
-    "lint":                  "pnpm turbo lint",
-    "typecheck":             "pnpm turbo typecheck",
-    "contracts:compile":     "pnpm --filter @revalon/contracts compile",
+    "dev": "docker compose up",
+    "dev:web": "pnpm --filter @revalon/web dev",
+    "build": "pnpm turbo build",
+    "test": "pnpm --filter @revalon/contracts test && cd services/api && go test ./...",
+    "lint": "pnpm turbo lint",
+    "typecheck": "pnpm turbo typecheck",
+    "contracts:compile": "pnpm --filter @revalon/contracts compile",
     "contracts:deploy:amoy": "pnpm --filter @revalon/contracts deploy:amoy",
     "contracts:deploy:main": "pnpm --filter @revalon/contracts deploy:mainnet",
-    "migrate":               "docker compose exec api make migrate",
-    "clean":                 "pnpm turbo clean"
+    "migrate": "docker compose exec api make migrate",
+    "clean": "pnpm turbo clean"
   },
   "devDependencies": {
     "turbo": "^2.0.0"
@@ -227,7 +231,6 @@ packages:
 version: '3.9'
 
 services:
-
   # ── PostgreSQL ──────────────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
@@ -238,11 +241,11 @@ services:
       POSTGRES_USER: revalon
       POSTGRES_PASSWORD: revalon_dev_secret
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U revalon -d revalon_dev"]
+      test: ['CMD-SHELL', 'pg_isready -U revalon -d revalon_dev']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -253,11 +256,11 @@ services:
     container_name: revalon_redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 5
@@ -270,7 +273,7 @@ services:
     container_name: revalon_api
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - '8080:8080'
     env_file:
       - .env
     environment:
@@ -295,7 +298,7 @@ services:
     container_name: revalon_web
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - '3000:3000'
     env_file:
       - .env
     environment:
@@ -319,7 +322,7 @@ services:
     container_name: revalon_hardhat
     restart: unless-stopped
     ports:
-      - "8545:8545"
+      - '8545:8545'
     volumes:
       - ./apps/contracts:/app/apps/contracts
       - ./packages:/app/packages
@@ -426,13 +429,13 @@ CMD ["node", "server.js"]
 
 ### Install once per machine
 
-| Tool | Mac | Windows (WSL2) | Linux |
-|---|---|---|---|
-| Docker Desktop | `brew install --cask docker` | docker.com/desktop | `apt install docker.io` |
-| Node.js 24 | `brew install node@24` | `nvm install 24` in WSL2 | `nvm install 24` |
-| pnpm | `corepack enable` | `corepack enable` | `corepack enable` |
-| Go 1.22 | `brew install go` | `apt install golang-go` in WSL2 | `apt install golang-go` |
-| Foundry | `curl -L https://foundry.paradigm.xyz \| bash` | In WSL2 terminal | same |
+| Tool           | Mac                                            | Windows (WSL2)                  | Linux                   |
+| -------------- | ---------------------------------------------- | ------------------------------- | ----------------------- |
+| Docker Desktop | `brew install --cask docker`                   | docker.com/desktop              | `apt install docker.io` |
+| Node.js 24     | `brew install node@24`                         | `nvm install 24` in WSL2        | `nvm install 24`        |
+| pnpm           | `corepack enable`                              | `corepack enable`               | `corepack enable`       |
+| Go 1.22        | `brew install go`                              | `apt install golang-go` in WSL2 | `apt install golang-go` |
+| Foundry        | `curl -L https://foundry.paradigm.xyz \| bash` | In WSL2 terminal                | same                    |
 
 ### First-time setup (any machine)
 
@@ -563,22 +566,22 @@ Every type that crosses the API boundary lives in `@revalon/types`. Never duplic
 // packages/types/src/money.ts
 // Money is ALWAYS a string of atomic units (6 decimals).
 // Matches Go decimal.Decimal. Never use number or float.
-export type AtomicAmount = string   // "85000000" = 85.000000 USDC
+export type AtomicAmount = string; // "85000000" = 85.000000 USDC
 
 export function formatUSDC(atomic: AtomicAmount): string {
-  const n = BigInt(atomic)
-  return `${n / 1_000_000n}.${(n % 1_000_000n).toString().padStart(6, '0')}`
+  const n = BigInt(atomic);
+  return `${n / 1_000_000n}.${(n % 1_000_000n).toString().padStart(6, '0')}`;
 }
 
 // packages/types/src/loan.ts
-export type LoanState = 'active' | 'closed_repaid' | 'liquidation_planned' | 'closed_liquidated'
+export type LoanState = 'active' | 'closed_repaid' | 'liquidation_planned' | 'closed_liquidated';
 export interface Loan {
-  loanId: string
-  borrowerAddress: string
-  state: LoanState
-  principalAtomic: AtomicAmount
-  outstandingDebtAtomic: AtomicAmount
-  maturityTs: number
+  loanId: string;
+  borrowerAddress: string;
+  state: LoanState;
+  principalAtomic: AtomicAmount;
+  outstandingDebtAtomic: AtomicAmount;
+  maturityTs: number;
 }
 ```
 
@@ -588,39 +591,40 @@ export interface Loan {
 
 Always specify the workspace path when generating code:
 
-| Path | What goes here | Key rules |
-|---|---|---|
-| `apps/web/src/...` | Next.js pages, components, hooks | Tailwind, Wagmi, `@revalon/types` |
-| `apps/contracts/contracts/...` | Solidity contracts | OZ imports, ReentrancyGuard, CEI |
-| `packages/types/src/...` | TypeScript types only | No runtime deps. Money = AtomicAmount |
-| `packages/sdk/src/...` | Typed fetch client | References `@revalon/types` only |
-| `packages/ui/src/...` | React components | Tailwind, references `@revalon/types` |
-| `services/api/internal/...` | Go business logic | decimal.Decimal, pgx, no ORM |
+| Path                           | What goes here                   | Key rules                             |
+| ------------------------------ | -------------------------------- | ------------------------------------- |
+| `apps/web/src/...`             | Next.js pages, components, hooks | Tailwind, Wagmi, `@revalon/types`     |
+| `apps/contracts/contracts/...` | Solidity contracts               | OZ imports, ReentrancyGuard, CEI      |
+| `packages/types/src/...`       | TypeScript types only            | No runtime deps. Money = AtomicAmount |
+| `packages/sdk/src/...`         | Typed fetch client               | References `@revalon/types` only      |
+| `packages/ui/src/...`          | React components                 | Tailwind, references `@revalon/types` |
+| `services/api/internal/...`    | Go business logic                | decimal.Decimal, pgx, no ORM          |
 
 Always use workspace imports — never relative paths across workspaces:
+
 ```typescript
-import { Loan, AtomicAmount, formatUSDC } from '@revalon/types'
-import { getPortfolio } from '@revalon/sdk'
-import { MoneyDisplay, HealthBar } from '@revalon/ui'
+import { Loan, AtomicAmount, formatUSDC } from '@revalon/types';
+import { getPortfolio } from '@revalon/sdk';
+import { MoneyDisplay, HealthBar } from '@revalon/ui';
 ```
 
 ---
 
 ## AI MODEL ROUTING (token ROI)
 
-| Task | Model |
-|---|---|
-| Solidity — contract logic, security | Claude Opus |
-| Go — underwriting, liquidation, quote signing | Claude Opus |
-| Security review, threat modelling | Claude Opus |
-| DB schema design, financial calculations | Claude Opus |
+| Task                                                 | Model               |
+| ---------------------------------------------------- | ------------------- |
+| Solidity — contract logic, security                  | Claude Opus         |
+| Go — underwriting, liquidation, quote signing        | Claude Opus         |
+| Security review, threat modelling                    | Claude Opus         |
+| DB schema design, financial calculations             | Claude Opus         |
 | Go boilerplate — structs, interfaces, route handlers | Claude Sonnet/Haiku |
-| SQL migration files | Claude Sonnet/Haiku |
-| Unit test scaffolding | Claude Sonnet/Haiku |
-| Next.js components, Tailwind styling | Gemini |
-| TanStack Query hooks, Wagmi interactions | Gemini |
-| Shared UI components (`@revalon/ui`) | Gemini |
-| Chart components, layout iteration | Gemini |
+| SQL migration files                                  | Claude Sonnet/Haiku |
+| Unit test scaffolding                                | Claude Sonnet/Haiku |
+| Next.js components, Tailwind styling                 | Gemini              |
+| TanStack Query hooks, Wagmi interactions             | Gemini              |
+| Shared UI components (`@revalon/ui`)                 | Gemini              |
+| Chart components, layout iteration                   | Gemini              |
 
 ---
 
@@ -735,6 +739,7 @@ LTV: floor 70% (vs 85% Polymarket), risk 15% (vs 25%). Fee premium +0.5%.
 ## TOKEN-SAVING PROMPT TEMPLATES
 
 ### New Go function
+
 ```
 Workspace: services/api/internal/[package]
 Task: [one sentence]
@@ -744,6 +749,7 @@ Constraints: [pure function | pgx parameterised | no external calls in underwrit
 ```
 
 ### New Solidity function
+
 ```
 Workspace: apps/contracts/contracts/[Contract].sol
 Task: [one sentence]
@@ -751,6 +757,7 @@ Must have: ReentrancyGuard | CEI pattern | access control modifier
 ```
 
 ### New React component (Gemini)
+
 ```
 Workspace: apps/web/src/components/[Name].tsx
 Purpose: [one sentence]
@@ -760,6 +767,7 @@ Style: dark bg, monospace numbers, #F43F5E CTAs, Tailwind only
 ```
 
 ### New API endpoint
+
 ```
 Workspace: services/api/internal/ + cmd/api/
 Endpoint: [METHOD] /api/v1/[path]
@@ -771,6 +779,7 @@ Side effects: [none | audit event | asynq job]
 ```
 
 ### New shared type
+
 ```
 Workspace: packages/types/src/[file].ts
 Type name: [Name]
@@ -792,5 +801,5 @@ Consumed by: [web | sdk | ui | all]
 
 ---
 
-*Drop this file at the repo root. Cursor reads it automatically on every conversation.*
-*Last updated: April 2026*
+_Drop this file at the repo root. Cursor reads it automatically on every conversation._
+_Last updated: April 2026_

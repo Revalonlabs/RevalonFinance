@@ -1,18 +1,8 @@
 import type { AtomicAmount } from './money';
 
 export type LiquidationStepType = 'merge' | 'redeem' | 'residual_sale';
-export type LiquidationStepState =
-  | 'pending'
-  | 'executing'
-  | 'succeeded'
-  | 'failed'
-  | 'skipped';
-export type LiquidationPlanState =
-  | 'draft'
-  | 'approved'
-  | 'executing'
-  | 'finalised'
-  | 'aborted';
+export type LiquidationStepState = 'pending' | 'executing' | 'succeeded' | 'failed' | 'skipped';
+export type LiquidationPlanState = 'draft' | 'approved' | 'executing' | 'finalised' | 'aborted';
 
 export interface LiquidationStep {
   stepNo: number;

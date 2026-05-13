@@ -9,7 +9,7 @@ export interface PositionLeg {
   yesBalanceAtomic: AtomicAmount;
   noBalanceAtomic: AtomicAmount;
   floorPairsAtomic: AtomicAmount; // min(yes, no)
-  residualAtomic: AtomicAmount;   // |yes - no|
+  residualAtomic: AtomicAmount; // |yes - no|
   residualSide: 'YES' | 'NO' | 'NONE';
   source: CollateralSource;
   isAllowlisted: boolean;

@@ -42,9 +42,9 @@ export default function EarnPage() {
             Earn yield
           </h1>
           <p className="text-revalon-300/80 mt-1 max-w-xl">
-            Deposit USDC and receive <span className="mono">rlUSDC</span>. Yield comes
-            from origination fees on borrower loans, with a 60/30/10 split — lenders /
-            treasury / reserve fund.
+            Deposit USDC and receive <span className="mono">rlUSDC</span>. Yield comes from
+            origination fees on borrower loans, with a 60/30/10 split — lenders / treasury / reserve
+            fund.
           </p>
         </div>
         <div className="flex gap-2">
@@ -59,7 +59,10 @@ export default function EarnPage() {
 
       <section className="grid md:grid-cols-4 gap-4">
         <Stat label="Total deposits" value={<Money atomic={stats.data?.totalDepositsAtomic} />} />
-        <Stat label="Deployed capital" value={<Money atomic={stats.data?.deployedCapitalAtomic} />} />
+        <Stat
+          label="Deployed capital"
+          value={<Money atomic={stats.data?.deployedCapitalAtomic} />}
+        />
         <Stat
           label="APY (current)"
           tooltip="Current annualised yield to lenders. Floor mechanism: when utilisation < 30% the protocol guarantees a 6% floor APY by topping up from the reserve fund. Above 30%, APY tracks origination fees less treasury (30%) and reserve (10%) splits."
@@ -68,16 +71,26 @@ export default function EarnPage() {
         <Stat
           label="Trailing 30d APY"
           tooltip="Time-weighted average APY over the last 30 days, computed from hourly exchangeRate snapshots."
-          value={<span className="mono">{((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="mono">{((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%</span>
+          }
         />
         <Stat
           label="Utilisation"
           tooltip="deployedCapital / totalLenderAssets. Below 30% the 6% APY floor kicks in; above 80% triggers reserve-fund top-ups."
-          value={<span className="mono">{((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="mono">{((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%</span>
+          }
         />
         <Stat label="Reserve fund" value={<Money atomic={stats.data?.reserveFundAtomic} />} />
-        <Stat label="Exchange rate" value={<span className="mono">{stats.data?.exchangeRate ?? '1.000000'}</span>} />
-        <Stat label="Zone" value={<span className="pill pill-active uppercase">{stats.data?.zone || 'idle'}</span>} />
+        <Stat
+          label="Exchange rate"
+          value={<span className="mono">{stats.data?.exchangeRate ?? '1.000000'}</span>}
+        />
+        <Stat
+          label="Zone"
+          value={<span className="pill pill-active uppercase">{stats.data?.zone || 'idle'}</span>}
+        />
       </section>
 
       <section className="card card-padded">
@@ -85,9 +98,9 @@ export default function EarnPage() {
           <div>
             <h2 className="text-lg font-semibold text-[var(--text)]">Lender deposit</h2>
             <p className="mt-1 text-sm text-revalon-300/80 max-w-2xl">
-              Step 4b lender path: approve pUSD, deposit into RelayLendingPool, and
-              receive rlUSDC lender shares. Repayments and origination fees increase
-              the pool exchange rate over time.
+              Step 4b lender path: approve pUSD, deposit into RelayLendingPool, and receive rlUSDC
+              lender shares. Repayments and origination fees increase the pool exchange rate over
+              time.
             </p>
           </div>
           <div className="text-xs mono text-revalon-300/70">
@@ -121,7 +134,8 @@ export default function EarnPage() {
         </div>
         {deposit.error ? (
           <div className="mt-3 text-sm text-rose-300/90">
-            Deposit failed: {deposit.error instanceof Error ? deposit.error.message : 'unknown error'}
+            Deposit failed:{' '}
+            {deposit.error instanceof Error ? deposit.error.message : 'unknown error'}
           </div>
         ) : null}
         {deposit.data ? (
@@ -136,9 +150,19 @@ export default function EarnPage() {
 
         {position.data && BigInt(position.data.rlUsdcBalanceAtomic ?? '0') > 0n ? (
           <div className="mt-5 grid sm:grid-cols-3 gap-3 border-t border-revalon-line/40 pt-5">
-            <MiniStat label="Total deposited" value={<Money atomic={position.data.usdcDepositedAtomic} />} />
-            <MiniStat label="Current value" value={<Money atomic={position.data.currentUsdcValueAtomic} />} highlight />
-            <MiniStat label="Yield earned" value={<Money atomic={position.data.yieldEarnedAtomic} />} />
+            <MiniStat
+              label="Total deposited"
+              value={<Money atomic={position.data.usdcDepositedAtomic} />}
+            />
+            <MiniStat
+              label="Current value"
+              value={<Money atomic={position.data.currentUsdcValueAtomic} />}
+              highlight
+            />
+            <MiniStat
+              label="Yield earned"
+              value={<Money atomic={position.data.yieldEarnedAtomic} />}
+            />
           </div>
         ) : null}
       </section>
@@ -168,7 +192,9 @@ function MiniStat({
       className={`rounded-lg border p-3 ${highlight ? 'border-revalon-500/40 bg-revalon-500/5' : 'border-revalon-line/60 bg-[color-mix(in_srgb,var(--text)_5%,transparent)]'}`}
     >
       <div className="text-[11px] text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className={`mt-1 text-lg font-semibold ${highlight ? 'gradient-text' : 'text-[var(--text)]'}`}>
+      <div
+        className={`mt-1 text-lg font-semibold ${highlight ? 'gradient-text' : 'text-[var(--text)]'}`}
+      >
         {value}
       </div>
     </div>
@@ -189,7 +215,11 @@ function Stat({
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider inline-flex items-center gap-1">
         {label}
         {tooltip && (
-          <span className="inline-flex cursor-help text-revalon-300/50" title={tooltip} aria-label={tooltip}>
+          <span
+            className="inline-flex cursor-help text-revalon-300/50"
+            title={tooltip}
+            aria-label={tooltip}
+          >
             <CircleHelp className="h-3.5 w-3.5" aria-hidden />
           </span>
         )}
@@ -216,7 +246,10 @@ function ApyChart({ points }: { points: { ts: number; apyBps: number }[] }) {
   const ys = points.map((p) => h - 16 - ((p.apyBps - min) / range) * (h - 32));
   const path =
     `M ${xs[0]} ${ys[0]} ` +
-    xs.slice(1).map((x, i) => `L ${x} ${ys[i + 1]}`).join(' ');
+    xs
+      .slice(1)
+      .map((x, i) => `L ${x} ${ys[i + 1]}`)
+      .join(' ');
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-44">
       <defs>
