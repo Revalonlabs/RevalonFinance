@@ -3,6 +3,7 @@
 import { useLenderPosition } from '@/hooks/usePool';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { Wallet } from 'lucide-react';
 
 export default function EarnPositionsPage() {
   const wallet = useWalletAddress();
@@ -11,7 +12,10 @@ export default function EarnPositionsPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-white">My pool position</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+          <Wallet className="h-8 w-8 shrink-0 text-[var(--text-muted)]" aria-hidden />
+          My pool position
+        </h1>
         <p className="text-revalon-300/80 mt-1 mono">{wallet || '— sign in —'}</p>
       </header>
 
@@ -46,7 +50,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="card card-padded">
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className="mt-2 text-2xl font-semibold text-white">{value}</div>
+      <div className="mt-2 text-2xl font-semibold text-[var(--text)]">{value}</div>
     </div>
   );
 }

@@ -1,18 +1,19 @@
 import * as React from 'react';
+import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         default:
-          'bg-violet-600 hover:bg-violet-500 text-white shadow-[0_8px_24px_-10px_rgba(124,58,237,0.8)] focus-visible:ring-violet-500',
+          'bg-[var(--text)] hover:opacity-90 text-[var(--bg)] focus-visible:ring-[var(--blue)]',
         secondary:
-          'border border-zinc-700 bg-zinc-950 hover:bg-zinc-900 text-zinc-100 focus-visible:ring-zinc-500',
+          'border border-[var(--line)] bg-[var(--bg-elevated)] hover:opacity-90 text-[var(--text)] focus-visible:ring-[var(--blue)]',
         ghost:
-          'border border-violet-600/40 bg-violet-600/10 text-violet-200 hover:bg-violet-600/20 focus-visible:ring-violet-500',
+          'border border-[var(--line)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text)] focus-visible:ring-[var(--blue)]',
       },
       size: {
         default: 'h-10 px-4 py-2',
@@ -29,14 +30,23 @@ const buttonVariants = cva(
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
+    VariantProps<typeof buttonVariants> {
+  asChild?: boolean;
+}
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => {
-    return <button className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+  ({ className, variant, size, asChild = false, type, ...props }, ref) => {
+    const Comp = asChild ? Slot : 'button';
+    return (
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        ref={ref}
+        {...(!asChild ? { type: type ?? 'button' } : {})}
+        {...props}
+      />
+    );
   },
 );
 Button.displayName = 'Button';
 
 export { Button, buttonVariants };
-

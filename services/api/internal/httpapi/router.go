@@ -29,6 +29,7 @@ import (
 	"github.com/revalon/api/internal/portfolio"
 	"github.com/revalon/api/internal/quotes"
 	"github.com/revalon/api/internal/underwriting"
+	"github.com/revalon/api/internal/userprofile"
 	"github.com/revalon/api/pkg/httpx"
 )
 
@@ -51,6 +52,7 @@ type Deps struct {
 	Drift        *drift.Store
 	FeatureStore *underwriting.FeatureStore
 	Faucet       *faucet.Service
+	UserProfiles *userprofile.Store
 }
 
 // PolicyProvider abstracts the async-cached policy fetch the API uses inside
@@ -120,12 +122,20 @@ func Build(deps Deps) *gin.Engine {
 	registerKalshi(v1, deps, policyProvider)
 	registerAdmin(v1, deps, policyProvider)
 	registerLiquidation(v1, deps)
+	registerUserProfile(v1, deps)
 
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
 	// (e.g. on mainnet where faucet is intentionally disabled).
 	faucet.NewHandler(deps.Faucet).Register(v1, deps.PrivyAuth.Required())
 
 	return r
+}
+
+func registerUserProfile(g *gin.RouterGroup, d Deps) {
+	if d.UserProfiles == nil {
+		return
+	}
+	userprofile.Register(g, d.UserProfiles, d.PrivyAuth.Required())
 }
 
 // ─────────  portfolio  ─────────

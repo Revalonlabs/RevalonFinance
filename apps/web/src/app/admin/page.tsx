@@ -11,6 +11,9 @@ import {
   useUpsertMarket,
 } from '@/hooks/useAdmin';
 import { Money } from '@/components/Money';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Shield } from 'lucide-react';
 
 export default function AdminPage() {
   const status = useSystemStatus();
@@ -32,7 +35,10 @@ export default function AdminPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-white">Admin</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+          <Shield className="h-8 w-8 shrink-0 text-emerald-300/80" aria-hidden />
+          Admin
+        </h1>
         <p className="text-revalon-300/80 mt-1">
           Operational console — system status, allowlist, audit, shadow analyses.
         </p>
@@ -69,7 +75,7 @@ export default function AdminPage() {
 
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Polymarket markets allowlist</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Polymarket markets allowlist</h2>
           <span className="text-xs text-revalon-300/60">{markets.data?.markets?.length ?? 0} active</span>
         </div>
         <div className="px-5 pt-4 text-sm text-revalon-300/80 space-y-2">
@@ -102,37 +108,33 @@ export default function AdminPage() {
           </ul>
         </div>
         <div className="grid md:grid-cols-5 gap-2 p-5">
-          <input
+          <Input
             value={conditionId}
             onChange={(e) => setConditionId(e.target.value)}
             placeholder="Condition ID (0x…)"
             className="mono col-span-2"
           />
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Market title"
-          />
-          <input
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Market title" />
+          <Input
             value={yesId}
             onChange={(e) => setYesId(e.target.value)}
             placeholder="YES tokenId (numeric)"
             className="mono"
           />
-          <input
+          <Input
             value={noId}
             onChange={(e) => setNoId(e.target.value)}
             placeholder="NO tokenId (numeric)"
             className="mono"
           />
-          <input
+          <Input
             value={maturity}
             onChange={(e) => setMaturity(e.target.value)}
             placeholder="Maturity (unix sec)"
             className="mono col-span-2"
           />
-          <button
-            className="btn-primary col-span-3"
+          <Button
+            className="col-span-3"
             disabled={upsert.isPending || !conditionId || !yesId || !noId}
             onClick={() =>
               upsert.mutate({
@@ -147,7 +149,7 @@ export default function AdminPage() {
             }
           >
             {upsert.isPending ? 'Saving…' : 'Add / update market'}
-          </button>
+          </Button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -165,7 +167,7 @@ export default function AdminPage() {
             <tbody>
               {markets.data?.markets?.map((m) => (
                 <tr key={m.conditionId} className="border-t border-revalon-line/40">
-                  <td className="p-4 text-white">{m.title}</td>
+                  <td className="p-4 text-[var(--text)]">{m.title}</td>
                   <td className="p-4 mono text-xs break-all max-w-[140px]">{m.conditionId}</td>
                   <td className="p-4 mono text-xs break-all max-w-[120px]">{m.yesTokenId}</td>
                   <td className="p-4 mono text-xs break-all max-w-[120px]">{m.noTokenId}</td>
@@ -183,7 +185,7 @@ export default function AdminPage() {
 
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Active drift alerts</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Active drift alerts</h2>
           <span className="text-xs text-revalon-300/60">
             {driftAlerts.data?.alerts?.length ?? 0} unresolved
           </span>
@@ -234,7 +236,7 @@ export default function AdminPage() {
 
       <section className="card card-padded">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Category utilisation</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Category utilisation</h2>
           <span className="text-xs text-revalon-300/60">
             One unified pool · per-category caps from pool_category_state
           </span>
@@ -246,7 +248,7 @@ export default function AdminPage() {
                 return (
                   <div key={c.Category} className="rounded-lg border border-revalon-line/50 p-3">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-white capitalize">{c.Category}</span>
+                      <span className="text-[var(--text)] capitalize">{c.Category}</span>
                       <span className="mono text-xs text-revalon-300/70">cap {max}%</span>
                     </div>
                     <div className="mt-2 h-2 w-full rounded-full bg-revalon-line/30 overflow-hidden">
@@ -268,25 +270,25 @@ export default function AdminPage() {
       </section>
 
       <section className="card card-padded">
-        <h2 className="text-lg font-semibold text-white">Shadow analyse</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">Shadow analyse</h2>
         <p className="text-revalon-300/70 text-sm mt-1">
           Run the underwriting decomposition without writing a quote. Useful for
           verifying borrowers&apos; positions before whitelisting markets.
         </p>
         <div className="mt-4 flex gap-2">
-          <input
+          <Input
             value={analysisAddr}
             onChange={(e) => setAnalysisAddr(e.target.value)}
             placeholder="0x…"
-            className="mono flex-1"
+            className="mono min-w-0 flex-1"
           />
-          <button
-            className="btn-ghost"
+          <Button
+            variant="ghost"
             disabled={!analysisAddr || shadow.isPending}
             onClick={() => shadow.mutate({ address: analysisAddr, source: 'polymarket' })}
           >
             {shadow.isPending ? 'Analysing…' : 'Analyse'}
-          </button>
+          </Button>
         </div>
         {shadow.data && (
           <div className="mt-4 grid md:grid-cols-4 gap-3 text-sm">
@@ -303,7 +305,7 @@ export default function AdminPage() {
 
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Audit events</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Audit events</h2>
           <span className="text-xs text-revalon-300/60">{audit.data?.events?.length ?? 0} recent</span>
         </div>
         <div className="overflow-x-auto">
@@ -343,7 +345,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="card card-padded">
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className="mt-2 text-lg text-white">{value}</div>
+      <div className="mt-2 text-lg text-[var(--text)]">{value}</div>
     </div>
   );
 }

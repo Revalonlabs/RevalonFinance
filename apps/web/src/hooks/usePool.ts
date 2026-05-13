@@ -4,6 +4,7 @@ import { useWriteContract } from 'wagmi';
 import { Pool } from '@revalon/sdk';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { track } from '@/lib/analytics';
 
 const SETTLEMENT_ASSET_ADDRESS = (process.env.NEXT_PUBLIC_SETTLEMENT_ASSET_ADDRESS ??
@@ -38,7 +39,10 @@ export function usePoolStats() {
   return useQuery({
     queryKey: ['pool-stats'],
     queryFn: () => Pool.getPoolStats(getClient()),
+    staleTime: 12_000,
     refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
@@ -51,10 +55,15 @@ export function useApyHistory(days = 30) {
 
 export function useLenderPosition(address: string | undefined) {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['lender-position', address],
-    enabled: !!address && authenticated,
+    enabled: !!address && authenticated && hasToken,
     queryFn: () => Pool.getLenderPosition(getClient(), address!),
+    staleTime: 12_000,
+    refetchInterval: 45_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 

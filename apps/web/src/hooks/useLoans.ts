@@ -5,40 +5,49 @@ import { Loans, Quotes } from '@revalon/sdk';
 import type { QuoteRequest, QuoteResponse } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { track } from '@/lib/analytics';
 
 export function useLoans(address: string | undefined) {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['loans', address],
-    enabled: !!address && authenticated,
+    enabled: !!address && authenticated && hasToken,
     queryFn: () => Loans.listLoans(getClient(), address!),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
 export function useLoan(loanId: string | undefined) {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['loan', loanId],
-    enabled: !!loanId && authenticated,
+    enabled: !!loanId && authenticated && hasToken,
     queryFn: () => Loans.getLoan(getClient(), loanId!),
   });
 }
 
 export function useRepayPreview(loanId: string | undefined) {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['repay-preview', loanId],
-    enabled: !!loanId && authenticated,
+    enabled: !!loanId && authenticated && hasToken,
     queryFn: () => Loans.getRepayPreview(getClient(), loanId!),
   });
 }
 
 export function useLoanDrift(loanId: string | undefined) {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['loan-drift', loanId],
-    enabled: !!loanId && authenticated,
+    enabled: !!loanId && authenticated && hasToken,
     queryFn: () => Loans.getLoanDrift(getClient(), loanId!),
     refetchInterval: 60_000, // drift monitor updates every 60s in fast mode
   });

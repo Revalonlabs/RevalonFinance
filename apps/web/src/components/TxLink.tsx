@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react';
 import { txUrl, shortHash } from '@/lib/explorer';
 
 type TxLinkProps = {
@@ -30,7 +31,7 @@ export function TxLink({ hash, label, variant = 'inline', className }: TxLinkPro
       aria-label={`View transaction ${hash} on Polygonscan`}
     >
       {text}
-      <span aria-hidden="true" className="ml-1">↗</span>
+      <ExternalLink className="ml-1 inline h-3.5 w-3.5 align-[-2px] opacity-70" aria-hidden />
     </a>
   );
 }

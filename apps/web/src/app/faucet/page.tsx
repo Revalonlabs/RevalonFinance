@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Droplets, ExternalLink } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useFaucetMarkets, useFaucetStatus, useClaimFaucet, useMintCtfPositions } from '@/hooks/useFaucet';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
+import { Button } from '@/components/ui/button';
 
 const POL_DECIMALS = 18;
 
@@ -73,7 +75,10 @@ export default function FaucetPage() {
     <div className="space-y-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">Testnet faucet</h1>
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+            <Droplets className="h-8 w-8 shrink-0 text-emerald-300/90" aria-hidden />
+            Testnet faucet
+          </h1>
           <p className="mt-1 text-revalon-300/80 max-w-2xl">
             Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket
             YES/NO positions for each allowlisted market. Everything is free,
@@ -99,7 +104,7 @@ export default function FaucetPage() {
       <section className="card card-padded space-y-5">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h2 className="text-xl font-semibold text-white">Step 1 — Get your test stablecoins</h2>
+            <h2 className="text-xl font-semibold text-[var(--text)]">Step 1 — Get your test stablecoins</h2>
             <p className="mt-1 text-sm text-revalon-300/80">
               We check your pUSD and USDC balances, then claim both test stablecoins once per 24h.
               A small POL gas top-up is included when needed.
@@ -140,17 +145,11 @@ export default function FaucetPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           {ready && !authenticated ? (
-            <button onClick={() => login()} className="btn-primary">
-              Sign in to claim
-            </button>
+            <Button onClick={() => login()}>Sign in to claim</Button>
           ) : (
-            <button
-              className="btn-primary"
-              disabled={!wallet || claim.isPending || onCooldown || !enabled}
-              onClick={() => wallet && claim.mutate(wallet)}
-            >
+            <Button disabled={!wallet || claim.isPending || onCooldown || !enabled} onClick={() => wallet && claim.mutate(wallet)}>
               {claimLabel}
-            </button>
+            </Button>
           )}
           {onCooldown && (
             <span className="text-sm text-revalon-300/80">
@@ -158,9 +157,9 @@ export default function FaucetPage() {
             </span>
           )}
           {claim.data && (
-            <Link href="/portfolio" className="btn-ghost">
-              See your portfolio →
-            </Link>
+            <Button variant="ghost" asChild>
+              <Link href="/portfolio">See your portfolio →</Link>
+            </Button>
           )}
         </div>
 
@@ -183,7 +182,7 @@ export default function FaucetPage() {
                   href={`https://amoy.polygonscan.com/tx/${tx}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs mono text-revalon-200 hover:text-white"
+                  className="text-xs mono text-revalon-200 hover:text-[var(--text)]"
                 >
                   {tx.slice(0, 10)}… ↗
                 </Link>
@@ -196,7 +195,7 @@ export default function FaucetPage() {
       {/* ── Per-market CTF claim panel ──────────────────────────────── */}
       <section className="card card-padded space-y-5">
         <div>
-          <h2 className="text-xl font-semibold text-white">
+          <h2 className="text-xl font-semibold text-[var(--text)]">
             Step 2 — Mint mock Polymarket positions
           </h2>
           <p className="mt-1 text-sm text-revalon-300/80">
@@ -234,7 +233,7 @@ export default function FaucetPage() {
                 className="rounded-xl border border-revalon-line/70 bg-revalon-card/50 p-4 flex flex-col gap-3"
               >
                 <div>
-                  <div className="text-white font-medium">{m.title}</div>
+                  <div className="text-[var(--text)] font-medium">{m.title}</div>
                   <div className="mono text-xs text-revalon-300/60 mt-1">
                     {m.conditionId.slice(0, 18)}…
                   </div>
@@ -249,14 +248,15 @@ export default function FaucetPage() {
                       href={`https://amoy.polygonscan.com/tx/${txHash}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="mono text-revalon-200 hover:text-white"
+                      className="mono text-revalon-200 hover:text-[var(--text)]"
                     >
                       {txHash.slice(0, 10)}… ↗
                     </Link>
                   )}
                 </div>
-                <button
-                  className="btn-ghost text-sm"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={!authenticated || mintCtf.isPending || !!txHash}
                   onClick={async () => {
                     try {
@@ -279,7 +279,7 @@ export default function FaucetPage() {
                       : mintCtf.isPending
                         ? 'Minting…'
                         : 'Claim 100 YES + 100 NO'}
-                </button>
+                </Button>
               </div>
             );
           })}
@@ -330,7 +330,7 @@ function BalanceTile({
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider" title={tooltip}>
         {label}
       </div>
-      <div className="text-white text-lg mt-1">{value}</div>
+      <div className="text-[var(--text)] text-lg mt-1">{value}</div>
       <div className="text-[10px] text-revalon-300/50 mt-1">{symbol} balance</div>
     </div>
   );
@@ -338,12 +338,17 @@ function BalanceTile({
 
 function NextCard({ title, body, href }: { title: string; body: string; href: string }) {
   return (
-    <Link
-      href={href}
-      className="card card-padded block hover:border-revalon-500/50 transition-colors"
-    >
-      <h3 className="text-base font-semibold text-white">{title}</h3>
-      <p className="mt-1 text-sm text-revalon-300/80">{body}</p>
-    </Link>
+    <Button variant="secondary" asChild className="h-auto p-0 font-normal shadow-none">
+      <Link
+        href={href}
+        className="card card-padded block text-left transition-colors hover:border-revalon-500/50"
+      >
+        <h3 className="flex items-center gap-1.5 text-base font-semibold text-[var(--text)]">
+          {title}
+          <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-50" aria-hidden />
+        </h3>
+        <p className="mt-1 text-sm text-revalon-300/80">{body}</p>
+      </Link>
+    </Button>
   );
 }

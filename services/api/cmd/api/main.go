@@ -41,6 +41,7 @@ import (
 	"github.com/revalon/api/internal/reconciler"
 	"github.com/revalon/api/internal/signer"
 	"github.com/revalon/api/internal/underwriting"
+	"github.com/revalon/api/internal/userprofile"
 )
 
 func main() {
@@ -199,6 +200,7 @@ func main() {
 		Drift:        drift.NewStore(pool),
 		FeatureStore: featureStore,
 		Faucet:       faucetSvc,
+		UserProfiles: userprofile.NewStore(pool),
 	})
 
 	srv := &http.Server{

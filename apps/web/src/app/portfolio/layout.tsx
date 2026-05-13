@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Portfolio — your prediction market positions',
+  title: 'Portfolio — capital dashboard & positions',
   description:
-    'See the floor, risk, and unsupported decomposition of your Polymarket positions. The borrowable-now figure is what you can borrow against today.',
+    'Capital dashboard, borrowable base, active loans, and full floor / risk / position leg breakdown for your Polymarket and Kalshi collateral.',
   alternates: { canonical: 'https://app.revalonlabs.xyz/portfolio' },
   openGraph: {
     title: 'Portfolio — Revalon Finance',

@@ -1,13 +1,33 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { usePortfolio, useRefreshPortfolio } from '@/hooks/usePortfolio';
+import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useOpenLoan } from '@/hooks/useLoans';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { CircleHelp, HandCoins } from 'lucide-react';
 import type { QuoteResponse } from '@revalon/types';
 import { parseUSDC, formatUSDC } from '@revalon/types';
 import { track } from '@/lib/analytics';
@@ -22,7 +42,6 @@ const TERM_OPTIONS = [
 export default function BorrowPage() {
   const wallet = useWalletAddress();
   const portfolio = usePortfolio(wallet);
-  const refresh = useRefreshPortfolio();
   const createQuote = useCreateQuote();
   const openLoan = useOpenLoan();
   const router = useRouter();
@@ -31,6 +50,7 @@ export default function BorrowPage() {
   const [termSecs, setTermSecs] = useState(30 * 86400);
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [submittedTx, setSubmittedTx] = useState<string | null>(null);
+  const [ltvDialogOpen, setLtvDialogOpen] = useState(false);
 
   const borrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
   const borrowableHuman = formatUSDC(borrowable, { decimals: 6 });
@@ -53,7 +73,10 @@ export default function BorrowPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-white">Borrow</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+          <HandCoins className="h-8 w-8 shrink-0 text-[var(--text-muted)]" aria-hidden />
+          Borrow
+        </h1>
         <p className="text-revalon-300/80 mt-1 max-w-2xl">
           Pick how much USDC you want to draw and a maturity. We&apos;ll quote you a
           fixed origination fee and stream the principal once you submit on-chain.
@@ -61,37 +84,37 @@ export default function BorrowPage() {
       </header>
 
       <div className="grid lg:grid-cols-[1.2fr_1fr] gap-6">
-        <div className="card card-padded space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-white">Loan parameters</h2>
-            <button
-              className="btn-ghost text-sm"
-              disabled={!wallet || refresh.isPending}
-              onClick={() => wallet && refresh.mutate(wallet)}
-            >
-              {refresh.isPending ? 'Refreshing…' : 'Refresh portfolio'}
-            </button>
-          </div>
-
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-lg text-[var(--text)]">Loan parameters</CardTitle>
+            {portfolio.isFetching && !portfolio.isPending ? (
+              <span className="text-[11px] text-[var(--text-faint)]" aria-live="polite">
+                Updating borrow base…
+              </span>
+            ) : null}
+          </CardHeader>
+          <CardContent className="space-y-5 p-5 pt-0">
           <div>
-            <label htmlFor="borrow-principal" className="text-xs text-revalon-300/80 uppercase">
+            <Label htmlFor="borrow-principal" className="text-xs text-revalon-300/80 uppercase">
               Principal (USDC)
-            </label>
+            </Label>
             <div className="mt-1 flex gap-2">
-              <input
+              <Input
                 id="borrow-principal"
                 value={principalInput}
                 onChange={(e) => setPrincipalInput(e.target.value)}
                 inputMode="decimal"
                 aria-label="Loan principal in USDC"
-                className="flex-1 mono"
+                className="min-w-0 flex-1 mono"
               />
-              <button
-                className="btn-ghost"
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setPrincipalInput(formatUSDC(borrowable, { decimals: 6, commas: false }))}
               >
                 Max
-              </button>
+              </Button>
             </div>
             <div className="mt-1 text-xs text-revalon-300/70">
               Max borrowable: <span className="mono">{borrowableHuman} USDC</span>
@@ -113,18 +136,24 @@ export default function BorrowPage() {
           </div>
 
           <div>
-            <label className="text-xs text-revalon-300/80 uppercase">Term</label>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {TERM_OPTIONS.map((t) => (
-                <button
-                  key={t.secs}
-                  onClick={() => setTermSecs(t.secs)}
-                  className={`tab ${termSecs === t.secs ? 'is-active' : ''}`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <Label htmlFor="borrow-term" className="text-xs text-revalon-300/80 uppercase">
+              Term
+            </Label>
+            <Select
+              value={String(termSecs)}
+              onValueChange={(v) => setTermSecs(Number(v))}
+            >
+              <SelectTrigger id="borrow-term" className="mt-2 w-full max-w-xs">
+                <SelectValue placeholder="Select term" />
+              </SelectTrigger>
+              <SelectContent>
+                {TERM_OPTIONS.map((t) => (
+                  <SelectItem key={t.secs} value={String(t.secs)}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center justify-between">
@@ -134,8 +163,7 @@ export default function BorrowPage() {
                 {portfolio.data?.snapshotId ? portfolio.data.snapshotId.slice(0, 8) : '— refresh first —'}
               </span>
             </div>
-            <button
-              className="btn-primary"
+            <Button
               disabled={
                 !wallet ||
                 !portfolio.data?.snapshotId ||
@@ -166,7 +194,7 @@ export default function BorrowPage() {
               }}
             >
               {createQuote.isPending ? 'Quoting…' : 'Get signed quote'}
-            </button>
+            </Button>
           </div>
 
           {createQuote.isError && (
@@ -174,10 +202,14 @@ export default function BorrowPage() {
               {(createQuote.error as Error).message}
             </div>
           )}
-        </div>
+          </CardContent>
+        </Card>
 
-        <div className="card card-padded space-y-3">
-          <h2 className="text-lg font-semibold text-white">Quote summary</h2>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg text-[var(--text)]">Quote summary</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 p-5 pt-0">
           {quote ? (
             <>
               <Row label="Quote ID" value={<span className="mono text-xs">{quote.quoteId}</span>} />
@@ -210,12 +242,14 @@ export default function BorrowPage() {
                 label={
                   <span className="inline-flex items-center gap-1">
                     Floor LTV
-                    <span
-                      className="text-revalon-300/60 cursor-help"
-                      title={quote.ltvExplanation || 'Dynamic LTV — recomputed per condition from live market features.'}
+                    <button
+                      type="button"
+                      className="inline-flex rounded-md p-0.5 text-revalon-300/70 outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40"
+                      aria-label="About floor LTV"
+                      onClick={() => setLtvDialogOpen(true)}
                     >
-                      ⓘ
-                    </span>
+                      <CircleHelp className="h-4 w-4" aria-hidden />
+                    </button>
                   </span>
                 }
                 value={
@@ -228,35 +262,37 @@ export default function BorrowPage() {
                 }
               />
               {quote.ltvPerCondition && quote.ltvPerCondition.length > 0 && (
-                <details className="rounded-lg border border-revalon-line/60 bg-black/20 px-3 py-2">
-                  <summary className="cursor-pointer text-xs text-revalon-300/80 uppercase tracking-wide">
+                <Collapsible className="rounded-lg border border-revalon-line/60 bg-[color-mix(in_srgb,var(--text)_5%,transparent)] px-3 py-2">
+                  <CollapsibleTrigger className="px-0 py-1 font-normal normal-case tracking-normal text-revalon-300/80 hover:bg-transparent">
                     Per-condition breakdown ({quote.ltvPerCondition.length})
-                  </summary>
-                  <ul className="mt-2 space-y-1 text-xs">
-                    {quote.ltvPerCondition.map((c) => (
-                      <li
-                        key={c.conditionId}
-                        className="flex items-center justify-between gap-2 border-b border-revalon-line/30 py-1 last:border-0"
-                      >
-                        <span className="mono text-revalon-300/70 truncate" title={c.conditionId}>
-                          {c.conditionId.slice(0, 14)}…
-                        </span>
-                        <span className="mono text-white shrink-0">
-                          {(c.floorLtvBps / 100).toFixed(1)}% / {(c.riskLtvBps / 100).toFixed(1)}%
-                        </span>
-                        <span className="shrink-0 text-[10px] uppercase tracking-wide">
-                          {c.fallbackUsed ? (
-                            <span className="text-amber-400">fallback</span>
-                          ) : c.hardCapApplied ? (
-                            <span className="text-pink-400">capped</span>
-                          ) : (
-                            <span className="text-revalon-300/60">live</span>
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ul className="space-y-1 border-t border-revalon-line/40 pt-2 text-xs">
+                      {quote.ltvPerCondition.map((c) => (
+                        <li
+                          key={c.conditionId}
+                          className="flex items-center justify-between gap-2 border-b border-revalon-line/30 py-1 last:border-0"
+                        >
+                          <span className="mono text-revalon-300/70 truncate" title={c.conditionId}>
+                            {c.conditionId.slice(0, 14)}…
+                          </span>
+                          <span className="mono shrink-0 text-[var(--text)]">
+                            {(c.floorLtvBps / 100).toFixed(1)}% / {(c.riskLtvBps / 100).toFixed(1)}%
+                          </span>
+                          <span className="shrink-0 text-[10px] uppercase tracking-wide">
+                            {c.fallbackUsed ? (
+                              <span className="text-amber-400">fallback</span>
+                            ) : c.hardCapApplied ? (
+                              <span className="text-pink-400">capped</span>
+                            ) : (
+                              <span className="text-revalon-300/60">live</span>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
               )}
               <div className="pt-3 space-y-3">
                 {submittedTx ? (
@@ -270,26 +306,24 @@ export default function BorrowPage() {
                       ~10 blocks, after which it appears in /loans.
                     </div>
                     <div className="flex gap-2 pt-1">
-                      <button
-                        className="btn-primary"
-                        onClick={() => router.push('/loans')}
-                      >
+                      <Button type="button" onClick={() => router.push('/loans')}>
                         Go to my loans →
-                      </button>
-                      <button
-                        className="btn-ghost"
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
                         onClick={() => {
                           setQuote(null);
                           setSubmittedTx(null);
                         }}
                       >
                         Open another loan
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
-                  <button
-                    className="btn-primary block w-full text-center"
+                  <Button
+                    className="w-full"
                     disabled={!wallet || openLoan.isPending}
                     onClick={async () => {
                       if (!wallet || !quote) return;
@@ -304,7 +338,7 @@ export default function BorrowPage() {
                     {openLoan.isPending
                       ? 'Awaiting wallet…'
                       : 'Submit on-chain (RelayLoanManager.openLoan)'}
-                  </button>
+                  </Button>
                 )}
 
                 {openLoan.error && !submittedTx && (
@@ -334,17 +368,30 @@ export default function BorrowPage() {
               into one EIP-712 typed message.
             </div>
           )}
-        </div>
+          </CardContent>
+        </Card>
       </div>
+
+      <Dialog open={ltvDialogOpen} onOpenChange={setLtvDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dynamic floor LTV</DialogTitle>
+            <DialogDescription className="text-revalon-300/90">
+              {quote?.ltvExplanation ||
+                'Floor and risk LTV are recomputed per condition from live market features (Predexy-backed dynamic engine).'}
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function Row({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
+function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex items-center justify-between border-b border-revalon-line/50 py-2 last:border-0">
       <span className="text-revalon-300/80 text-sm">{label}</span>
-      <span className="text-white">{value}</span>
+      <span className="text-[var(--text)]">{value}</span>
     </div>
   );
 }

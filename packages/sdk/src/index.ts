@@ -6,3 +6,4 @@ export * as Pool from './pool';
 export * as Kalshi from './kalshi';
 export * as Admin from './admin';
 export * as Faucet from './faucet';
+export * as Profile from './profile';

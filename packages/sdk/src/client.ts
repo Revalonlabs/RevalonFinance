@@ -91,6 +91,9 @@ export class RevalonClient {
   post<T>(path: string, body?: unknown, opts?: { auth?: boolean; signal?: AbortSignal }) {
     return this.request<T>('POST', path, body, opts);
   }
+  put<T>(path: string, body?: unknown, opts?: { auth?: boolean; signal?: AbortSignal }) {
+    return this.request<T>('PUT', path, body, opts);
+  }
   patch<T>(path: string, body?: unknown, opts?: { auth?: boolean; signal?: AbortSignal }) {
     return this.request<T>('PATCH', path, body, opts);
   }

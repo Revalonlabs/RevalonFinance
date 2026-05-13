@@ -3,6 +3,8 @@
 import { useParams } from 'next/navigation';
 import { useLoan, useLoanDrift, useRepayPreview, useRecordRepaySubmission } from '@/hooks/useLoans';
 import { Money } from '@/components/Money';
+import { Button } from '@/components/ui/button';
+import { ScrollText } from 'lucide-react';
 
 export default function LoanDetailPage() {
   const params = useParams<{ loanId: string }>();
@@ -22,7 +24,10 @@ export default function LoanDetailPage() {
     <div className="space-y-8">
       <header className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">Loan</h1>
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+            <ScrollText className="h-8 w-8 shrink-0 text-[var(--text-muted)]" aria-hidden />
+            Loan
+          </h1>
           <p className="mono text-revalon-300/80 mt-1">{l.loanId}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -35,7 +40,7 @@ export default function LoanDetailPage() {
 
       {drift.data?.states?.some((s) => s.alertLevel !== 'none') && (
         <section className="card card-padded space-y-4">
-          <h2 className="text-lg font-semibold text-white">Drift monitor</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Drift monitor</h2>
           {drift.data.states
             .filter((s) => s.alertLevel !== 'none')
             .map((s) => (
@@ -53,7 +58,7 @@ export default function LoanDetailPage() {
 
       <section className="grid md:grid-cols-2 gap-4">
         <div className="card card-padded space-y-2">
-          <h2 className="text-lg font-semibold text-white">Repayment</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Repayment</h2>
           {preview.data ? (
             <>
               <Row label="Outstanding debt" value={<Money atomic={preview.data.outstandingDebtAtomic} />} />
@@ -64,15 +69,15 @@ export default function LoanDetailPage() {
           ) : (
             <div className="text-revalon-300/70">Loading preview…</div>
           )}
-          <button
-            className="btn-primary mt-4 w-full"
+          <Button
+            className="mt-4 w-full"
             disabled={l.state !== 'active' || recordRepay.isPending}
             onClick={() => {
               recordRepay.mutate({ loanId: l.loanId, txHash: '0x' + 'pending_repay'.padEnd(64, '0') });
             }}
           >
             Submit repayment (record tx)
-          </button>
+          </Button>
           <p className="text-xs text-revalon-300/70">
             In production this calls{' '}
             <span className="mono">RelayLoanManager.repayFullAndClose(loanId)</span> via wagmi
@@ -81,11 +86,11 @@ export default function LoanDetailPage() {
         </div>
 
         <div className="card card-padded space-y-3">
-          <h2 className="text-lg font-semibold text-white">Collateral</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">Collateral</h2>
           {l.collateral?.length ? (
             l.collateral.map((c, i) => (
               <div key={i} className="border-b border-revalon-line/40 pb-3 last:border-0">
-                <div className="text-white font-medium">{c.marketTitle || c.conditionId}</div>
+                <div className="text-[var(--text)] font-medium">{c.marketTitle || c.conditionId}</div>
                 <div className="mono text-xs text-revalon-300/60">{c.conditionId.slice(0, 18)}…</div>
                 <div className="grid grid-cols-2 gap-2 mt-2 text-sm">
                   <div>YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} /></div>
@@ -102,7 +107,7 @@ export default function LoanDetailPage() {
       </section>
 
       <section className="card card-padded">
-        <h2 className="text-lg font-semibold text-white mb-3">Audit & chain trail</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)] mb-3">Audit & chain trail</h2>
         <div className="grid md:grid-cols-2 gap-4 text-sm">
           <Row label="Opened tx" value={<span className="mono">{l.openedTxHash || '—'}</span>} />
           <Row label="Closed tx" value={<span className="mono">{l.closedTxHash || '—'}</span>} />
@@ -123,7 +128,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between border-b border-revalon-line/40 py-2 last:border-0">
       <span className="text-revalon-300/80 text-sm">{label}</span>
-      <span className="text-white">{value}</span>
+      <span className="text-[var(--text)]">{value}</span>
     </div>
   );
 }
@@ -132,7 +137,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="card card-padded">
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className="mt-2 text-2xl font-semibold text-white">{value}</div>
+      <div className="mt-2 text-2xl font-semibold text-[var(--text)]">{value}</div>
     </div>
   );
 }
@@ -231,7 +236,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-revalon-300/60 uppercase tracking-wider">{label}</div>
-      <div className="mono text-white mt-1">{value}</div>
+      <div className="mono text-[var(--text)] mt-1">{value}</div>
     </div>
   );
 }

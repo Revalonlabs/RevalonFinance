@@ -4,17 +4,19 @@ import { PrivyProvider, usePrivy } from '@privy-io/react-auth';
 import { WagmiProvider } from '@privy-io/wagmi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { wagmiConfig } from '@/lib/wagmi';
 import { DEFAULT_CHAIN_ID, PRIVY_APP_ID } from '@/lib/chains';
 import { getClient } from '@/lib/api';
 import { polygon, polygonAmoy } from 'wagmi/chains';
+import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 
 function ApiBootstrap({ children }: { children: React.ReactNode }) {
   const { getAccessToken, authenticated } = usePrivy();
-  useEffect(() => {
-    getClient(async () => (authenticated ? (await getAccessToken()) ?? undefined : undefined));
-  }, [authenticated, getAccessToken]);
+  // Must run during render, not in useEffect: React runs child effects (e.g. TanStack
+  // Query fetching /me/profile) before parent effects, so a deferred registration
+  // leaves the first requests without Authorization → 401.
+  getClient(async () => (authenticated ? (await getAccessToken()) ?? undefined : undefined));
   return <>{children}</>;
 }
 
@@ -40,8 +42,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       appId={PRIVY_APP_ID}
       config={{
         appearance: {
-          theme: 'dark',
+          theme: 'light',
           accentColor: '#9021f5',
+          /** Social / email first — avoids injected MetaMask dominating the modal in normal Chrome. */
           showWalletLoginFirst: false,
           logo: undefined,
         },
@@ -55,6 +58,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     >
       <QueryClientProvider client={queryClient}>
         <WagmiProvider config={wagmiConfig}>
+          <PrivyWalletAligner />
           <ApiBootstrap>{children}</ApiBootstrap>
         </WagmiProvider>
         {process.env.NODE_ENV === 'development' && <ReactQueryDevtools initialIsOpen={false} />}

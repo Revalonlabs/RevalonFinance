@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import { CircleHelp, Landmark } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { parseUSDC } from '@revalon/types';
 import { useApyHistory, useDepositToPool, useLenderPosition, usePoolStats } from '@/hooks/usePool';
@@ -9,6 +10,8 @@ import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { track } from '@/lib/analytics';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export default function EarnPage() {
   const wallet = useWalletAddress();
@@ -34,7 +37,10 @@ export default function EarnPage() {
     <div className="space-y-8">
       <header className="flex items-end justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">Earn yield</h1>
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+            <Landmark className="h-8 w-8 shrink-0 text-[var(--text-muted)]" aria-hidden />
+            Earn yield
+          </h1>
           <p className="text-revalon-300/80 mt-1 max-w-xl">
             Deposit USDC and receive <span className="mono">rlUSDC</span>. Yield comes
             from origination fees on borrower loans, with a 60/30/10 split — lenders /
@@ -42,8 +48,12 @@ export default function EarnPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/earn/positions" className="btn-ghost">My position</Link>
-          <Link href="/faucet" className="btn-primary">Get test pUSD</Link>
+          <Button variant="ghost" asChild>
+            <Link href="/earn/positions">My position</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/faucet">Get test pUSD</Link>
+          </Button>
         </div>
       </header>
 
@@ -73,7 +83,7 @@ export default function EarnPage() {
       <section className="card card-padded">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-white">Lender deposit</h2>
+            <h2 className="text-lg font-semibold text-[var(--text)]">Lender deposit</h2>
             <p className="mt-1 text-sm text-revalon-300/80 max-w-2xl">
               Step 4b lender path: approve pUSD, deposit into RelayLendingPool, and
               receive rlUSDC lender shares. Repayments and origination fees increase
@@ -89,25 +99,25 @@ export default function EarnPage() {
             <label htmlFor="earn-deposit" className="text-xs text-revalon-300/80 uppercase">
               Amount (pUSD)
             </label>
-            <input
+            <Input
               id="earn-deposit"
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
               inputMode="decimal"
-              className="mt-1 w-full mono"
+              className="mt-1 mono"
               aria-label="Deposit amount in pUSD"
             />
           </div>
-          <button
-            className="btn-primary self-end"
+          <Button
+            className="self-end"
             disabled={!wallet || BigInt(amountAtomic) <= 0n || deposit.isPending}
             onClick={() => deposit.mutate(amountAtomic)}
           >
             {deposit.isPending ? 'Depositing…' : 'Approve + deposit'}
-          </button>
-          <Link href="/borrow" className="btn-ghost self-end">
-            Borrower path
-          </Link>
+          </Button>
+          <Button variant="ghost" asChild className="self-end">
+            <Link href="/borrow">Borrower path</Link>
+          </Button>
         </div>
         {deposit.error ? (
           <div className="mt-3 text-sm text-rose-300/90">
@@ -135,7 +145,7 @@ export default function EarnPage() {
 
       <section className="card card-padded">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-white">APY (30 days)</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">APY (30 days)</h2>
           <span className="text-xs text-revalon-300/60">Hourly</span>
         </div>
         <ApyChart points={apy.data?.points || []} />
@@ -155,10 +165,10 @@ function MiniStat({
 }) {
   return (
     <div
-      className={`rounded-lg border p-3 ${highlight ? 'border-revalon-500/40 bg-revalon-500/5' : 'border-revalon-line/60 bg-black/20'}`}
+      className={`rounded-lg border p-3 ${highlight ? 'border-revalon-500/40 bg-revalon-500/5' : 'border-revalon-line/60 bg-[color-mix(in_srgb,var(--text)_5%,transparent)]'}`}
     >
       <div className="text-[11px] text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className={`mt-1 text-lg font-semibold ${highlight ? 'gradient-text' : 'text-white'}`}>
+      <div className={`mt-1 text-lg font-semibold ${highlight ? 'gradient-text' : 'text-[var(--text)]'}`}>
         {value}
       </div>
     </div>
@@ -179,12 +189,12 @@ function Stat({
       <div className="text-xs text-revalon-300/70 uppercase tracking-wider inline-flex items-center gap-1">
         {label}
         {tooltip && (
-          <span className="cursor-help text-revalon-300/50" title={tooltip} aria-label={tooltip}>
-            ⓘ
+          <span className="inline-flex cursor-help text-revalon-300/50" title={tooltip} aria-label={tooltip}>
+            <CircleHelp className="h-3.5 w-3.5" aria-hidden />
           </span>
         )}
       </div>
-      <div className="mt-2 text-xl font-semibold text-white">{value}</div>
+      <div className="mt-2 text-xl font-semibold text-[var(--text)]">{value}</div>
     </div>
   );
 }

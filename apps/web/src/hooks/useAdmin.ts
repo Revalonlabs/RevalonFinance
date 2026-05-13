@@ -4,22 +4,28 @@ import { Admin } from '@revalon/sdk';
 import type { MarketAllowlistEntry } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 
 export function useSystemStatus() {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['system-status'],
-    enabled: authenticated,
+    enabled: authenticated && hasToken,
     queryFn: () => Admin.getSystemStatus(getClient()),
+    staleTime: 20_000,
     refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
 export function useMarkets() {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['markets'],
-    enabled: authenticated,
+    enabled: authenticated && hasToken,
     queryFn: () => Admin.listMarkets(getClient()),
   });
 }
@@ -34,9 +40,10 @@ export function useUpsertMarket() {
 
 export function useAuditEvents() {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['audit-events'],
-    enabled: authenticated,
+    enabled: authenticated && hasToken,
     queryFn: () => Admin.listAuditEvents(getClient()),
     refetchInterval: 60_000,
   });
@@ -51,9 +58,10 @@ export function useShadowAnalyse() {
 
 export function useActiveDriftAlerts() {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['drift-alerts'],
-    enabled: authenticated,
+    enabled: authenticated && hasToken,
     queryFn: () => Admin.listActiveDriftAlerts(getClient()),
     refetchInterval: 30_000,
   });
@@ -61,9 +69,10 @@ export function useActiveDriftAlerts() {
 
 export function useCategoryUtilisation() {
   const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
   return useQuery({
     queryKey: ['category-utilisation'],
-    enabled: authenticated,
+    enabled: authenticated && hasToken,
     queryFn: () => Admin.listCategoryUtilisation(getClient()),
     refetchInterval: 60_000,
   });

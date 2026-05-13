@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { DM_Mono, Epilogue, Syne } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
@@ -9,8 +9,9 @@ import { GoogleTagManager } from '@next/third-parties/google';
 
 import { shouldLoadGa4, shouldLoadGtm, shouldLoadHotjar } from '@/lib/google-tags';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
-const jetbrains = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains' });
+const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue' });
+const dmMono = DM_Mono({ subsets: ['latin'], variable: '--font-dm-mono', weight: ['400', '500'] });
+const syne = Syne({ subsets: ['latin'], variable: '--font-syne', weight: ['400', '700', '800'] });
 
 const GA_ID_RAW = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? '';
 const GTM_ID_RAW = process.env.NEXT_PUBLIC_GTM_ID ?? '';
@@ -95,7 +96,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0a0712',
+  themeColor: '#faf6f0',
   width: 'device-width',
   initialScale: 1,
 };
@@ -135,16 +136,32 @@ const structuredData = {
   ],
 };
 
+const gtagInitScript = GA_ID
+  ? `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(GA_ID)});`
+  : '';
+
+const hotjarBootstrapScript = HOTJAR_ID
+  ? `(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${Number(HOTJAR_ID)},hjsv:${Number(HOTJAR_SV)}};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;a.appendChild(r);})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');`
+  : '';
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrains.variable}`}>
-      {/* Google Tag Manager — fires before <body> to avoid missing early events */}
-      {shouldLoadGtm(GTM_ID_RAW) ? <GoogleTagManager gtmId={GTM_ID_RAW.trim()} /> : null}
-      <body className="font-sans antialiased text-revalon-100">
+    <html lang="en" className={`${epilogue.variable} ${dmMono.variable} ${syne.variable}`}>
+      <body className="font-sans antialiased">
         <Script
-          id="revalon-jsonld"
-          type="application/ld+json"
+          id="revalon-theme-init"
           strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var k='revalon-theme',t=localStorage.getItem(k);document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`,
+          }}
+        />
+        {shouldLoadGtm(GTM_ID_RAW) ? <GoogleTagManager gtmId={GTM_ID_RAW.trim()} /> : null}
+        {/*
+          JSON-LD: literal <script> in the RSC layout so React never treats it as a client-updatable
+          script child (avoids React 19 “script in component” / Turbopack chunk issues with next/script).
+        */}
+        <script
+          type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
         {/* Google tag (gtag.js) — GA4 Web stream; NEXT_PUBLIC_GA_MEASUREMENT_ID */}
@@ -155,37 +172,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`}
               strategy="afterInteractive"
             />
-            <Script id="google-gtag-init" strategy="afterInteractive">
-              {`
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', '${GA_ID}');
-`}
-            </Script>
+            <Script
+              id="google-gtag-init"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{ __html: gtagInitScript }}
+            />
           </>
         ) : null}
-        {/* Contentsquare UXA — same tag as onboarding: <script src="https://t.contentsquare.net/uxa/ba7a2783a1fe0.js"> */}
         {CONTENTSQUARE_UXA_URL ? (
           <Script src={CONTENTSQUARE_UXA_URL} strategy="afterInteractive" />
         ) : null}
-        {/*
-          Hotjar — opt-in via NEXT_PUBLIC_HOTJAR_ID. Skipped entirely when the
-          env var is unset or invalid (see shouldLoadHotjar).
-        */}
-        {HOTJAR_ID ? (
-          <Script id="hotjar-init" strategy="afterInteractive">
-            {`
-(function(h,o,t,j,a,r){
-  h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};
-  h._hjSettings={hjid:${HOTJAR_ID},hjsv:${HOTJAR_SV}};
-  a=o.getElementsByTagName('head')[0];
-  r=o.createElement('script');r.async=1;
-  r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
-  a.appendChild(r);
-})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
-`}
-          </Script>
+        {HOTJAR_ID && hotjarBootstrapScript ? (
+          <Script
+            id="hotjar-init"
+            strategy="afterInteractive"
+            dangerouslySetInnerHTML={{ __html: hotjarBootstrapScript }}
+          />
         ) : null}
         <Providers>
           {GA_ID ? <Ga4RouteChangeTracker measurementId={GA_ID} /> : null}

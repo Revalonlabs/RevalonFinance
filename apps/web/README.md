@@ -34,4 +34,5 @@ pnpm --filter @revalon/web build
 
 - Global theme lives in `src/app/globals.css`.
 - Reusable shell/navigation in `src/components/Shell.tsx`.
-- Use existing utility classes (`card`, `btn-primary`, `pill-*`) for consistency.
+- Interactive controls: `@/components/ui` (shadcn-style `Button`, `Input`, `Toggle`, `Card`, `Badge`) plus `lucide-react` icons — avoid legacy `btn-primary` / raw `<button>` for new UI.
+- Layout utilities: `card`, `pill-*` in `globals.css` where still used for tables and badges.
