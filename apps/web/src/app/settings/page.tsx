@@ -292,7 +292,7 @@ export default function SettingsPage() {
                     variant="outline"
                     className="rounded-none border-0 border-l border-[var(--line)] px-4 mono"
                   >
-                    Off-white
+                    Light
                   </Toggle>
                 </div>
               </CardContent>

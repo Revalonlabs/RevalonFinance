@@ -1,5 +1,7 @@
 'use client';
+import { useEffect, useRef } from 'react';
 import { usePrivy, useWallets, useActiveWallet } from '@privy-io/react-auth';
+import { writeCachedWalletAddress } from '@/lib/wallet-cache';
 
 /**
  * Canonical EVM address for the logged-in **Privy user** (portfolio, loans, etc.).
@@ -13,20 +15,37 @@ export function useWalletAddress(): string | undefined {
   const { authenticated, ready, user } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const { wallet: active } = useActiveWallet();
+  const prevAuthenticated = useRef(authenticated);
 
-  if (!authenticated || !ready || !walletsReady) return undefined;
-
-  const primary = user?.wallet?.address?.toLowerCase();
-  if (primary) {
-    const linked = wallets.some(
-      (w) => w.type === 'ethereum' && w.address.toLowerCase() === primary,
-    );
-    if (linked) return primary;
+  let address: string | undefined;
+  if (!authenticated || !ready || !walletsReady) {
+    address = undefined;
+  } else {
+    const primary = user?.wallet?.address?.toLowerCase();
+    if (primary) {
+      const linked = wallets.some(
+        (w) => w.type === 'ethereum' && w.address.toLowerCase() === primary,
+      );
+      if (linked) address = primary;
+    }
+    if (!address && active && active.type === 'ethereum') {
+      address = active.address.toLowerCase();
+    }
+    if (!address) {
+      address = wallets.find((w) => w.type === 'ethereum')?.address?.toLowerCase();
+    }
   }
 
-  if (active && active.type === 'ethereum') {
-    return active.address.toLowerCase();
-  }
+  useEffect(() => {
+    if (address) writeCachedWalletAddress(address);
+  }, [address]);
 
-  return wallets.find((w) => w.type === 'ethereum')?.address?.toLowerCase();
+  useEffect(() => {
+    if (prevAuthenticated.current && !authenticated) {
+      writeCachedWalletAddress(undefined);
+    }
+    prevAuthenticated.current = authenticated;
+  }, [authenticated]);
+
+  return address;
 }

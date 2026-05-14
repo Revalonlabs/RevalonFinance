@@ -164,6 +164,11 @@ func registerPortfolio(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 		if _, err := d.Portfolio.PersistSnapshot(c.Request.Context(), snap); err != nil {
 			d.Log.Warn("persist snapshot", zap.Error(err))
 		}
+		if c.Request.Method == http.MethodGet {
+			c.Header("Cache-Control", "private, max-age=8, stale-while-revalidate=60")
+		} else {
+			c.Header("Cache-Control", "no-store")
+		}
 		c.JSON(http.StatusOK, snap)
 	}
 	g.GET("/portfolio/:address", getOrRefresh)
@@ -318,6 +323,7 @@ func registerPool(g *gin.RouterGroup, d Deps) {
 			httpx.AbortFromError(c, err, "pool stats failed")
 			return
 		}
+		c.Header("Cache-Control", "public, max-age=8, stale-while-revalidate=30")
 		c.JSON(http.StatusOK, out)
 	})
 	g.GET("/pool/apy-history", func(c *gin.Context) {

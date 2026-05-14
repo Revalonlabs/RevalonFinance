@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Default platform theme: warm off-white (light). Dark mode overrides via [data-theme='dark']. */
+/* Default platform theme: light. Dark mode overrides via [data-theme='dark']. */
 :root {
   color-scheme: light;
   --bg: #faf6f0;

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
 import { DM_Mono, Epilogue, Syne } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
@@ -8,6 +9,8 @@ import { Ga4RouteChangeTracker } from '@/components/Ga4RouteChangeTracker';
 import { GoogleTagManager } from '@next/third-parties/google';
 
 import { shouldLoadGa4, shouldLoadGtm, shouldLoadHotjar } from '@/lib/google-tags';
+import { REVALON_BEFORE_INTERACTIVE_BOOT } from '@/lib/revalon-before-interactive-boot';
+import { THEME_STORAGE_KEY } from '@/lib/theme-cookie';
 
 const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue' });
 const dmMono = DM_Mono({ subsets: ['latin'], variable: '--font-dm-mono', weight: ['400', '500'] });
@@ -20,6 +23,17 @@ const HOTJAR_ID_RAW = process.env.NEXT_PUBLIC_HOTJAR_ID ?? '';
 const GA_ID = shouldLoadGa4(GA_ID_RAW) ? GA_ID_RAW.trim() : '';
 const HOTJAR_ID = shouldLoadHotjar(HOTJAR_ID_RAW) ? HOTJAR_ID_RAW.trim() : '';
 const HOTJAR_SV = '6'; // Hotjar snippet version — bumped by Hotjar's docs.
+
+/** Warm browser connection to the Go API host when the app calls it directly (non-rewrite clients). */
+const API_HINT_ORIGIN = (() => {
+  const u = process.env.NEXT_PUBLIC_API_URL;
+  if (!u || !/^https?:\/\//i.test(u)) return null;
+  try {
+    return new URL(u).origin;
+  } catch {
+    return null;
+  }
+})();
 
 /**
  * GA4: gtag.js below when GA_ID validates. GTM: GoogleTagManager only if shouldLoadGtm (not GTM-XXXXXXX).
@@ -142,15 +156,32 @@ const hotjarBootstrapScript = HOTJAR_ID
   ? `(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${Number(HOTJAR_ID)},hjsv:${Number(HOTJAR_SV)}};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;a.appendChild(r);})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');`
   : '';
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const themeCookie = cookieStore.get(THEME_STORAGE_KEY)?.value;
+  const dataTheme = themeCookie === 'dark' ? 'dark' : 'light';
+
   return (
-    <html lang="en" className={`${epilogue.variable} ${dmMono.variable} ${syne.variable}`}>
+    <html
+      lang="en"
+      className={`${epilogue.variable} ${dmMono.variable} ${syne.variable}`}
+      data-theme={dataTheme}
+      suppressHydrationWarning
+    >
+      <head>
+        {API_HINT_ORIGIN ? (
+          <>
+            <link rel="dns-prefetch" href={API_HINT_ORIGIN} />
+            <link rel="preconnect" href={API_HINT_ORIGIN} crossOrigin="anonymous" />
+          </>
+        ) : null}
+      </head>
       <body className="font-sans antialiased">
         <Script
-          id="revalon-theme-init"
+          id="revalon-boot"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var k='revalon-theme',t=localStorage.getItem(k);document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`,
+            __html: REVALON_BEFORE_INTERACTIVE_BOOT,
           }}
         />
         {shouldLoadGtm(GTM_ID_RAW) ? <GoogleTagManager gtmId={GTM_ID_RAW.trim()} /> : null}

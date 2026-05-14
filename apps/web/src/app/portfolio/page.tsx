@@ -43,7 +43,7 @@ export default function PortfolioPage() {
     [loans.data?.loans],
   );
 
-  if (authenticated && wallet && portfolio.isPending) {
+  if (authenticated && wallet && !portfolio.data && portfolio.isPending) {
     return (
       <div className="mx-auto max-w-3xl">
         <Card className={surfacePremium}>
