@@ -246,7 +246,18 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 			httpx.AbortFromError(c, err, "loans list failed")
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"loans": ll})
+		pending, err := d.Loans.ListPendingOpenSubmissions(c.Request.Context(), borrower)
+		if err != nil {
+			httpx.AbortFromError(c, err, "loans pending list failed")
+			return
+		}
+		if ll == nil {
+			ll = []*loans.LoanRecord{}
+		}
+		if pending == nil {
+			pending = []loans.PendingLoanOpen{}
+		}
+		c.JSON(http.StatusOK, gin.H{"loans": ll, "pendingOpens": pending})
 	})
 	gp.GET("/:loanId", auth, func(c *gin.Context) {
 		l, err := d.Loans.Get(c.Request.Context(), c.Param("loanId"))

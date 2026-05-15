@@ -76,7 +76,7 @@ func main() {
 	rdb := buildRedis(cfg.RedisURL)
 	defer func() { _ = rdb.Close() }()
 
-	chainClient, err := contracts.Dial(rootCtx, cfg.RPCPrimary, cfg.ChainID, contracts.Addresses{
+	chainClient, err := contracts.DialWithFallback(rootCtx, cfg.RPCPrimary, cfg.RPCFallback, cfg.ChainID, contracts.Addresses{
 		CTF:                 cfg.ConditionalTokens,
 		SettlementAsset:     cfg.SettlementAsset,
 		Vault:               cfg.Vault,
@@ -270,16 +270,14 @@ func deriveKalshiKey(cfg *config.Config) []byte {
 func defaultFeeConfig() underwriting.FeeTierConfig {
 	return underwriting.FeeTierConfig{
 		Tiers: []underwriting.FeeTier{
-			// floorShare ≥ 80 %, ≤ 30 days → 100 bps
+			// Tier 1: floor share ≥ 80%, term ≤ 30d → 1.0%
 			{MinFloorShareBps: 8000, MaxTermSeconds: 30 * 86400, FeeBps: 100},
-			// floorShare ≥ 60 %, ≤ 30 days → 150 bps
-			{MinFloorShareBps: 6000, MaxTermSeconds: 30 * 86400, FeeBps: 150},
-			// any, ≤ 30 days → 200 bps
-			{MinFloorShareBps: 0, MaxTermSeconds: 30 * 86400, FeeBps: 200},
-			// any, ≤ 60 days → 250 bps
-			{MinFloorShareBps: 0, MaxTermSeconds: 60 * 86400, FeeBps: 250},
+			// Tier 2: floor share ≥ 40%, term ≤ 60d → 1.5%
+			{MinFloorShareBps: 4000, MaxTermSeconds: 60 * 86400, FeeBps: 150},
+			// Tier 3: else → 2.0%
+			{MinFloorShareBps: 0, MaxTermSeconds: 365 * 86400, FeeBps: 200},
 		},
-		KalshiPremiumBps: 50,
+		KalshiPremiumBps: 50, // +0.5%
 	}
 }
 

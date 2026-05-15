@@ -21,6 +21,14 @@ import { surfacePremium } from '@/lib/chrome';
 import { timeOfDayGreeting } from '@/lib/time-greeting';
 import { configuredChainLabel } from '@/lib/network';
 import { borrowablePoolFootnote } from '@/lib/pool-footnotes';
+import { formatUSDC } from '@revalon/types';
+import { PendingOpenBanner } from '@/components/PendingOpenBanner';
+import {
+  aggregateActiveLoans,
+  aggregateVaultCollateral,
+  sumAtomic,
+  totalPositionValueAtomic,
+} from '@/lib/portfolio-dashboard';
 
 export default function PortfolioPage() {
   const { ready, authenticated, login } = usePrivy();
@@ -38,9 +46,43 @@ export default function PortfolioPage() {
   const hasLenderPosition = !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
 
+  const loanRows = loans.data?.loans ?? [];
+  const pendingOpens = loans.data?.pendingOpens ?? [];
+  const borrowerActivity = loanRows.length > 0 || pendingOpens.length > 0;
+  const loansResolved = !hasToken || !wallet || loans.isFetched || loans.isError;
+  const showOnboarding =
+    loansResolved && !hasPositions && !hasLenderPosition && !borrowerActivity;
+
   const activeLoans = useMemo(
-    () => (loans.data?.loans ?? []).filter((l) => l.state === 'active').slice(0, 6),
-    [loans.data?.loans],
+    () => loanRows.filter((l) => l.state === 'active').slice(0, 6),
+    [loanRows],
+  );
+
+  const loanTotals = useMemo(() => aggregateActiveLoans(loanRows), [loanRows]);
+  const vaultCollateral = useMemo(() => aggregateVaultCollateral(loanRows), [loanRows]);
+  const hasActiveLoan = loanTotals.count > 0;
+  const hasVaultCollateral =
+    BigInt(vaultCollateral.floorAtomic) > 0n || BigInt(vaultCollateral.riskAtomic) > 0n;
+
+  const walletBorrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
+  const walletFloor = portfolio.data?.breakdown.floorAtomic ?? '0';
+  const walletRisk = portfolio.data?.breakdown.riskAtomic ?? '0';
+
+  const lockedFloorDisplay = hasVaultCollateral ? vaultCollateral.floorAtomic : walletFloor;
+  const lockedRiskDisplay = hasVaultCollateral ? vaultCollateral.riskAtomic : walletRisk;
+  const totalEconomicAtomic = totalPositionValueAtomic(walletFloor, walletRisk, vaultCollateral);
+
+  const vaultLegRows = useMemo(
+    () =>
+      loanRows
+        .filter((l) => l.state === 'active' || l.state === 'liquidation_planned')
+        .flatMap((l) =>
+          (l.collateral ?? []).map((leg) => ({
+            ...leg,
+            loanId: l.loanId,
+          })),
+        ),
+    [loanRows],
   );
 
   if (authenticated && wallet && !portfolio.data && portfolio.isPending) {
@@ -96,7 +138,7 @@ export default function PortfolioPage() {
     );
   }
 
-  if (!hasPositions) {
+  if (showOnboarding) {
     return (
       <div className="mx-auto max-w-4xl space-y-6">
         <Card className={surfacePremium}>
@@ -133,7 +175,8 @@ export default function PortfolioPage() {
     );
   }
 
-  const apyPct = ((stats.data?.apyBps ?? 0) / 100).toFixed(2);
+  const spotApyPct = ((stats.data?.apyBps ?? 0) / 100).toFixed(2);
+  const trailApyPct = ((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2);
   const utilPct = ((stats.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const showBackgroundSync = portfolio.isFetching && !portfolio.isPending;
   const showProfilePrompt =
@@ -200,8 +243,21 @@ export default function PortfolioPage() {
         <DashboardMetric
           icon={<CircleDollarSign className="h-4 w-4" strokeWidth={1.75} />}
           label="Borrowable now"
-          value={<Money variant="display" atomic={portfolio.data?.breakdown.borrowableNowAtomic} />}
-          sub={borrowablePoolFootnote(stats.data)}
+          value={<Money variant="display" atomic={walletBorrowable} />}
+          sub={
+            hasActiveLoan ? (
+              <span>
+                Wallet is empty —{' '}
+                <span className="text-[var(--text)]">
+                  {vaultCollateral.marketCount} market{vaultCollateral.marketCount === 1 ? '' : 's'}{' '}
+                  locked in vault
+                </span>
+                . Repay to unlock borrow capacity.
+              </span>
+            ) : (
+              borrowablePoolFootnote(stats.data)
+            )
+          }
         />
         <DashboardMetric
           icon={<HandCoins className="h-4 w-4" strokeWidth={1.75} />}
@@ -213,21 +269,34 @@ export default function PortfolioPage() {
               <Money variant="display" atomic="0" />
             )
           }
-          sub={`${apyPct}% trailing APY`}
+          sub={`${trailApyPct}% trailing (30d avg) · ${spotApyPct}% lender tier rate`}
         />
         <DashboardMetric
           icon={<Lock className="h-4 w-4" strokeWidth={1.75} />}
           label="Collateral locked"
-          value={<Money variant="display" atomic={portfolio.data?.breakdown.floorAtomic} />}
-          sub={`${portfolio.data?.legs.length ?? 0} markets · floor pairs`}
+          value={<Money variant="display" atomic={lockedFloorDisplay} />}
+          sub={
+            hasVaultCollateral
+              ? `${vaultCollateral.marketCount} markets in RelayVault · floor pairs + ${formatUSDC(lockedRiskDisplay, { decimals: 0 })} risk`
+              : `${portfolio.data?.legs.length ?? 0} markets · floor pairs`
+          }
         />
         <DashboardMetric
           icon={<Calendar className="h-4 w-4" strokeWidth={1.75} />}
-          label="System mode"
+          label={hasActiveLoan ? 'Outstanding debt' : 'System mode'}
           value={
-            <span className="text-[clamp(1.25rem,2.5vw,1.75rem)] font-semibold tracking-tight text-[var(--green)]">
-              {status.data?.mode ?? 'NORMAL'}
-            </span>
+            hasActiveLoan ? (
+              <Money variant="display" atomic={loanTotals.outstandingAtomic} />
+            ) : (
+              <span className="text-[clamp(1.25rem,2.5vw,1.75rem)] font-semibold tracking-tight text-[var(--green)]">
+                {status.data?.mode ?? 'NORMAL'}
+              </span>
+            )
+          }
+          sub={
+            hasActiveLoan
+              ? `${loanTotals.count} active loan · principal ${formatUSDC(loanTotals.principalAtomic, { decimals: 0 })}`
+              : undefined
           }
         />
       </section>
@@ -237,14 +306,17 @@ export default function PortfolioPage() {
         <Card className={surfacePremium}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
             <CardTitle className="text-lg font-semibold tracking-tight">Active loans</CardTitle>
-            {activeLoans.length > 0 ? (
+            {activeLoans.length > 0 || pendingOpens.length > 0 ? (
               <Badge variant="default" className="rounded-full font-mono text-[11px]">
-                {activeLoans.length} open
+                {[activeLoans.length > 0 ? `${activeLoans.length} open` : null, pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Badge>
             ) : null}
           </CardHeader>
           <CardContent className="px-6 pb-6 pt-0">
-            {activeLoans.length === 0 ? (
+            <PendingOpenBanner items={pendingOpens} />
+            {activeLoans.length === 0 && pendingOpens.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-6 py-12 text-center">
                 <p className="text-sm leading-relaxed text-[var(--text-muted)]">
                   No active loans — borrow against your floor pairs to see them here.
@@ -308,18 +380,13 @@ export default function PortfolioPage() {
               label="APY current"
               value={
                 <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
-                  {apyPct}%
+                  {spotApyPct}%
                 </span>
               }
             />
             <PulseStat
-              label="Borrow base"
-              value={
-                <Money
-                  variant="display"
-                  atomic={portfolio.data?.breakdown.borrowableNowAtomic ?? '0'}
-                />
-              }
+              label={hasActiveLoan ? 'Position value' : 'Borrow base'}
+              value={<Money variant="display" atomic={hasActiveLoan ? totalEconomicAtomic : walletBorrowable} />}
             />
           </CardContent>
         </Card>
@@ -370,8 +437,13 @@ export default function PortfolioPage() {
           {hasLenderPosition ? (
             <div className="grid gap-8 md:grid-cols-4 md:items-start">
               <DetailStat
-                label="Total deposited"
-                value={<Money variant="display" atomic={lender.data!.usdcDepositedAtomic} />}
+                label="Cost basis"
+                value={
+                  <Money
+                    variant="display"
+                    atomic={lender.data!.costBasisAtomic ?? lender.data!.usdcDepositedAtomic}
+                  />
+                }
               />
               <DetailStat
                 label="Current value"
@@ -416,7 +488,9 @@ export default function PortfolioPage() {
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-5">
           <CardTitle className="text-lg font-semibold tracking-tight">Position legs</CardTitle>
           <span className="font-mono text-[11px] text-[var(--text-faint)]">
-            {portfolio.data?.legs.length ?? 0} legs · policy v{portfolio.data?.policyVersion}
+            {portfolio.data?.legs.length ?? 0} in wallet
+            {vaultLegRows.length > 0 ? ` · ${vaultLegRows.length} in vault` : ''} · policy v
+            {portfolio.data?.policyVersion}
           </span>
         </CardHeader>
         <CardContent className="px-0 pb-0 pt-0">
@@ -476,7 +550,37 @@ export default function PortfolioPage() {
                     </td>
                   </tr>
                 ))}
-                {portfolio.data && portfolio.data.legs.length === 0 && (
+                {vaultLegRows.map((leg) => (
+                  <tr
+                    key={`${leg.loanId}-${leg.conditionId}`}
+                    className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
+                  >
+                    <td className="px-6 py-5">
+                      <div className="font-medium text-[var(--text)]">{leg.marketTitle || 'Loan collateral'}</div>
+                      <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
+                        <Link href={`/loans/${leg.loanId}`} className="text-[var(--blue)] hover:underline">
+                          View loan
+                        </Link>
+                      </div>
+                    </td>
+                    <td className="px-6 py-5 text-right font-mono">
+                      <Money atomic={leg.yesQtyAtomic} symbol="" decimals={2} />
+                    </td>
+                    <td className="px-6 py-5 text-right font-mono">
+                      <Money atomic={leg.noQtyAtomic} symbol="" decimals={2} />
+                    </td>
+                    <td className="px-6 py-5 text-right font-mono text-[var(--green)]">
+                      <Money atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
+                    </td>
+                    <td className="px-6 py-5 text-right font-mono">
+                      <Money atomic={leg.residualAtomic} symbol="" decimals={2} />
+                    </td>
+                    <td className="px-6 py-5 text-right">
+                      <Badge className="rounded-full">Locked in vault</Badge>
+                    </td>
+                  </tr>
+                ))}
+                {portfolio.data && portfolio.data.legs.length === 0 && vaultLegRows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="p-12 text-center">
                       <p className="text-[var(--text-muted)]">
@@ -500,12 +604,19 @@ export default function PortfolioPage() {
       <section className="reveal-section reveal-d-6 grid gap-4 md:grid-cols-3">
         <DetailStat
           label="Floor (mergeable pairs)"
-          value={<Money variant="display" atomic={portfolio.data?.breakdown.floorAtomic} />}
+          value={
+            <Money
+              variant="display"
+              atomic={sumAtomic([walletFloor, vaultCollateral.floorAtomic])}
+            />
+          }
           bordered
         />
         <DetailStat
           label="Risk (residual at mark)"
-          value={<Money variant="display" atomic={portfolio.data?.breakdown.riskAtomic} />}
+          value={
+            <Money variant="display" atomic={sumAtomic([walletRisk, vaultCollateral.riskAtomic])} />
+          }
           bordered
         />
         <DetailStat

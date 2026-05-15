@@ -43,6 +43,7 @@ export const FAUCET_STATUS = {
 
 export const POOL_STATS = {
   totalDepositsAtomic: '5000000000',
+  totalLenderAssetsAtomic: '5000000000',
   deployedCapitalAtomic: '0',
   reserveFundAtomic: '0',
   apyBps: 600,
@@ -50,6 +51,8 @@ export const POOL_STATS = {
   utilisationBps: 0,
   exchangeRate: '1.000000',
   zone: 'idle',
+  withdrawalQueueDepthAtomic: '0',
+  reserveTopupBudgetAtomic: '500000000',
 };
 
 /**
@@ -87,6 +90,6 @@ export async function installApiMocks(page: Page) {
     });
   });
   await page.route('**/api/v1/loans/**', async (route) => {
-    await route.fulfill({ status: 200, json: { loans: [] } });
+    await route.fulfill({ status: 200, json: { loans: [], pendingOpens: [] } });
   });
 }

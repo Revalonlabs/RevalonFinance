@@ -39,10 +39,19 @@ function probe() {
 }
 
 let ready = false;
+let lastLog = started;
+const logEveryMs = 10_000;
 while (Date.now() - started <= maxMs) {
   if (await probe()) {
     ready = true;
     break;
+  }
+  const now = Date.now();
+  if (now - lastLog >= logEveryMs) {
+    process.stdout.write(
+      `[wait-for-api] still waiting for ${host}:${port}${path} (${Math.round((now - started) / 1000)}s) — check: docker compose logs api\n`,
+    );
+    lastLog = now;
   }
   await new Promise((r) => setTimeout(r, intervalMs));
 }

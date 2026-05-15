@@ -2,11 +2,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWriteContract, usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
-import type { QuoteRequest, QuoteResponse } from '@revalon/types';
+import type { LoanListResponse, QuoteRequest, QuoteResponse } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { track } from '@/lib/analytics';
+import { eip1559GasOverrides } from '@/lib/eip1559-gas';
+import { formatTransactionError } from '@/lib/tx-errors';
+import { toast } from 'sonner';
 
 export function useLoans(address: string | undefined) {
   const { authenticated } = usePrivy();
@@ -15,8 +18,16 @@ export function useLoans(address: string | undefined) {
     queryKey: ['loans', address],
     enabled: !!address && authenticated && hasToken,
     queryFn: () => Loans.listLoans(getClient(), address!),
-    staleTime: 15_000,
-    refetchInterval: 60_000,
+    select: (data: LoanListResponse): LoanListResponse => ({
+      ...data,
+      loans: data.loans ?? [],
+      pendingOpens: data.pendingOpens ?? [],
+    }),
+    staleTime: 10_000,
+    refetchInterval: (query) => {
+      const pending = query.state.data?.pendingOpens?.length ?? 0;
+      return pending > 0 ? 5_000 : 45_000;
+    },
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
@@ -166,11 +177,14 @@ export function useOpenLoan() {
       })) as boolean;
 
       if (!isApproved) {
+        const gas0 = await eip1559GasOverrides(publicClient);
         const approvalHash = await writeContractAsync({
           address: CTF_ADDRESS,
           abi: erc1155ApprovalAbi,
           functionName: 'setApprovalForAll',
           args: [VAULT_ADDRESS, true],
+          maxFeePerGas: gas0.maxFeePerGas,
+          maxPriorityFeePerGas: gas0.maxPriorityFeePerGas,
         });
         await publicClient.waitForTransactionReceipt({ hash: approvalHash });
       }
@@ -193,11 +207,15 @@ export function useOpenLoan() {
         settlementAsset: quote.settlementAsset as `0x${string}`,
       };
 
+      const gas = await eip1559GasOverrides(publicClient);
+
       const txHash = await writeContractAsync({
         address: LOAN_MANAGER_ADDRESS,
         abi: loanManagerOpenAbi,
         functionName: 'openLoan',
         args: [onChainQuote, quote.signatureHex as `0x${string}`, bundle],
+        maxFeePerGas: gas.maxFeePerGas,
+        maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
       });
 
       await Loans.recordOpenSubmission(getClient(), {
@@ -213,9 +231,15 @@ export function useOpenLoan() {
 
       return txHash;
     },
-    onSuccess: () => {
+    onSuccess: (txHash) => {
       qc.invalidateQueries({ queryKey: ['loans'] });
       qc.invalidateQueries({ queryKey: ['portfolio'] });
+      toast.success('Loan submitted on-chain', {
+        description: `${txHash.slice(0, 10)}…${txHash.slice(-8)} · may take a few blocks to show in Your loans.`,
+      });
+    },
+    onError: (err) => {
+      toast.error('Could not open loan', { description: formatTransactionError(err) });
     },
   });
 

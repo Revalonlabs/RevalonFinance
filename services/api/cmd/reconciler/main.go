@@ -53,7 +53,7 @@ func main() {
 		log.Fatal("migrate", zap.Error(err))
 	}
 
-	chain, err := contracts.Dial(ctx, cfg.RPCPrimary, cfg.ChainID, contracts.Addresses{
+	chain, err := contracts.DialWithFallback(ctx, cfg.RPCPrimary, cfg.RPCFallback, cfg.ChainID, contracts.Addresses{
 		CTF:                 cfg.ConditionalTokens,
 		SettlementAsset:     cfg.SettlementAsset,
 		Vault:               cfg.Vault,

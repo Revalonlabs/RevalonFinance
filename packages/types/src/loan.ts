@@ -46,6 +46,21 @@ export interface Loan {
   policyVersion: number;
 }
 
+/** openLoan submitted; reconciler has not yet materialised a loans row (or still catching up). */
+export interface PendingLoanOpen {
+  quoteId: string;
+  txHash: string;
+  principalAtomic: AtomicAmount;
+  debtAtMaturityAtomic: AtomicAmount;
+  maturityTs: number;
+  submittedAtUnix: number;
+}
+
+export interface LoanListResponse {
+  loans: Loan[];
+  pendingOpens: PendingLoanOpen[];
+}
+
 export interface QuoteRequest {
   borrowerAddress: string;
   snapshotId: string;

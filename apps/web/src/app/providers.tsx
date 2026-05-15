@@ -14,6 +14,7 @@ import { polygon, polygonAmoy } from 'wagmi/chains';
 import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
 import { createNoopStorage } from '@/lib/noop-storage';
+import { Toaster } from 'sonner';
 
 function ApiBootstrap({ children }: { children: React.ReactNode }) {
   const { getAccessToken, authenticated } = usePrivy();
@@ -86,6 +87,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <PortfolioBootSeed />
           <PrivyWalletAligner />
           <ApiBootstrap>{children}</ApiBootstrap>
+          <Toaster richColors closeButton position="top-center" />
         </WagmiProvider>
         {process.env.NODE_ENV === 'development' && <ReactQueryDevtools initialIsOpen={false} />}
       </PersistQueryClientProvider>

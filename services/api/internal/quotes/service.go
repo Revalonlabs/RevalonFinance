@@ -25,6 +25,7 @@ import (
 
 	"github.com/revalon/api/internal/contracts"
 	"github.com/revalon/api/internal/db"
+	"github.com/revalon/api/internal/loans"
 	"github.com/revalon/api/internal/portfolio"
 	"github.com/revalon/api/internal/signer"
 	"github.com/revalon/api/internal/underwriting"
@@ -400,9 +401,51 @@ func (s *Service) MarkConsumed(ctx context.Context, quoteID, txHash string) erro
 func (s *Service) FindByDigest(ctx context.Context, digestHex string) (string, error) {
 	var quoteID string
 	err := s.db.QueryRow(ctx,
-		`SELECT quote_id FROM quotes WHERE digest_hex = $1 AND state='pending' LIMIT 1`,
+		`SELECT quote_id::text FROM quotes WHERE digest_hex = $1 ORDER BY created_at DESC LIMIT 1`,
 		strings.ToLower(digestHex)).Scan(&quoteID)
 	return quoteID, err
+}
+
+// CollateralLegsForQuote maps the quote's snapshot legs into loan_collateral rows.
+func (s *Service) CollateralLegsForQuote(ctx context.Context, quoteID string) ([]loans.CollateralLeg, string, error) {
+	var snapshotID, collateralHash string
+	err := s.db.QueryRow(ctx,
+		`SELECT snapshot_id::text, collateral_hash FROM quotes WHERE quote_id = $1`,
+		quoteID).Scan(&snapshotID, &collateralHash)
+	if err != nil {
+		return nil, "", err
+	}
+	snap, err := s.portfolio.LoadSnapshot(ctx, snapshotID)
+	if err != nil {
+		return nil, "", err
+	}
+	legs := make([]loans.CollateralLeg, 0, len(snap.Legs))
+	for _, l := range snap.Legs {
+		if !l.IsAllowlisted {
+			continue
+		}
+		yes, _ := money.FromAtomicString(l.YesBalanceAtomic)
+		no, _ := money.FromAtomicString(l.NoBalanceAtomic)
+		decomposed := underwriting.DecomposeLeg(underwriting.PositionLeg{
+			ConditionID: l.ConditionID,
+			YesAtomic:   yes,
+			NoAtomic:    no,
+			Source:      underwriting.PositionSource(l.Source),
+		})
+		legs = append(legs, loans.CollateralLeg{
+			ConditionID:      l.ConditionID,
+			MarketTitle:      l.MarketTitle,
+			YesTokenID:       l.YesTokenID,
+			NoTokenID:        l.NoTokenID,
+			YesQtyAtomic:     l.YesBalanceAtomic,
+			NoQtyAtomic:      l.NoBalanceAtomic,
+			FloorPairsAtomic: decomposed.Floor.AtomicString(),
+			ResidualAtomic:   decomposed.Risk.AtomicString(),
+			ResidualSide:     decomposed.ResidualSide,
+			Source:           l.Source,
+		})
+	}
+	return legs, collateralHash, nil
 }
 
 // ───────────────  helpers  ───────────────

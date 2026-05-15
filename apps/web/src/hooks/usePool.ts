@@ -1,11 +1,14 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useWriteContract } from 'wagmi';
+import { useWriteContract, usePublicClient } from 'wagmi';
 import { Pool } from '@revalon/sdk';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { track } from '@/lib/analytics';
+import { eip1559GasOverrides } from '@/lib/eip1559-gas';
+import { formatTransactionError } from '@/lib/tx-errors';
+import { toast } from 'sonner';
 
 const SETTLEMENT_ASSET_ADDRESS = (process.env.NEXT_PUBLIC_SETTLEMENT_ASSET_ADDRESS ??
   '0xFF255E06eFc490B4364becc964A3f70F14409F3d') as `0x${string}`;
@@ -69,28 +72,36 @@ export function useLenderPosition(address: string | undefined) {
 
 export function useDepositToPool(address: string | undefined) {
   const qc = useQueryClient();
+  const publicClient = usePublicClient();
   const { writeContractAsync, isPending: isWalletPending, error: walletError } = useWriteContract();
 
   const mutation = useMutation({
     mutationFn: async (usdcAtomic: string) => {
       if (!address) throw new Error('Connect a wallet before depositing');
+      if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
       const amount = BigInt(usdcAtomic);
       if (amount <= 0n) throw new Error('Deposit amount must be greater than zero');
 
       track.depositInitiated({ amountUsdc: usdcAtomic });
 
+      const gasApprove = await eip1559GasOverrides(publicClient);
       await writeContractAsync({
         abi: erc20ApproveAbi,
         address: SETTLEMENT_ASSET_ADDRESS,
         functionName: 'approve',
         args: [LENDING_POOL_ADDRESS, amount],
+        maxFeePerGas: gasApprove.maxFeePerGas,
+        maxPriorityFeePerGas: gasApprove.maxPriorityFeePerGas,
       });
 
+      const gasDeposit = await eip1559GasOverrides(publicClient);
       const txHash = await writeContractAsync({
         abi: lendingPoolAbi,
         address: LENDING_POOL_ADDRESS,
         functionName: 'deposit',
         args: [amount],
+        maxFeePerGas: gasDeposit.maxFeePerGas,
+        maxPriorityFeePerGas: gasDeposit.maxPriorityFeePerGas,
       });
 
       await Pool.recordDepositSubmission(getClient(), {
@@ -103,6 +114,12 @@ export function useDepositToPool(address: string | undefined) {
       track.depositSubmitted({ amountUsdc: usdcAtomic, txHash });
       qc.invalidateQueries({ queryKey: ['pool-stats'] });
       qc.invalidateQueries({ queryKey: ['lender-position', address] });
+      toast.success('Deposit submitted', {
+        description: `${txHash.slice(0, 10)}…${txHash.slice(-8)}`,
+      });
+    },
+    onError: (err) => {
+      toast.error('Deposit failed', { description: formatTransactionError(err) });
     },
   });
 

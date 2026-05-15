@@ -22,16 +22,11 @@ import { chromeContentMax } from '@/lib/chrome';
 
 type NavLink = { label: string; href: string; external?: boolean };
 
-const NAV_PRIMARY: NavLink[] = [
+const NAV_ITEMS: NavLink[] = [
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/borrow', label: 'Borrow' },
   { href: '/earn', label: 'Earn' },
-  { href: '/rewards', label: 'Rewards' },
-];
-
-const NAV_MORE: NavLink[] = [
   { href: REVALON_MARKETS_URL, label: 'Markets', external: true },
-  { href: '/loans', label: 'Loans' },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -104,7 +99,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, login, logout } = usePrivy();
   const { primary: accountLabel, isMonospace: accountLabelMono } = useAccountDisplayLabel();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const moreMenu = useHoverDropdownMenu();
   const accountMenu = useHoverDropdownMenu();
 
   useEffect(() => {
@@ -134,8 +128,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
               priority
               className="h-7 w-7 rounded-full border border-[color-mix(in_srgb,var(--text)_10%,transparent)] shadow-[0_1px_0_0_var(--portfolio-inset)]"
             />
-            <span className="text-[17px] font-bold leading-none tracking-tight [font-family:var(--font-syne),var(--font-epilogue),system-ui,sans-serif]">
-              Revalon
+            <span className="min-w-0 truncate text-[15px] font-semibold leading-none tracking-tight sm:text-[17px] [font-family:var(--font-syne),var(--font-epilogue),system-ui,sans-serif]">
+              Revalon Finance
             </span>
           </Link>
 
@@ -143,53 +137,27 @@ export function Shell({ children }: { children: React.ReactNode }) {
             className="hidden items-center gap-0.5 md:flex md:flex-1 md:justify-center lg:gap-1"
             aria-label="Main"
           >
-            {NAV_PRIMARY.map((n) => {
-              const active = isActive(pathname, n.href);
+            {NAV_ITEMS.map((n) => {
+              const active = !n.external && isActive(pathname, n.href);
+              if (n.external) {
+                return (
+                  <a
+                    key={n.href}
+                    href={n.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={navPillClass(false)}
+                  >
+                    {n.label}
+                  </a>
+                );
+              }
               return (
                 <Link key={n.href} href={n.href} className={navPillClass(active)}>
                   {n.label}
                 </Link>
               );
             })}
-            <DropdownMenu modal={false} open={moreMenu.open} onOpenChange={moreMenu.onOpenChange}>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className={clsx(
-                    'flex items-center gap-0.5 rounded-full px-3 py-1.5 text-sm font-medium tracking-tight text-[var(--text-muted)] outline-none transition-colors hover:text-[var(--text)]',
-                  )}
-                  {...moreMenu.triggerHoverProps}
-                >
-                  More
-                  <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                sideOffset={2}
-                className="min-w-[10.5rem]"
-                {...moreMenu.contentHoverProps}
-              >
-                {NAV_MORE.map((n) =>
-                  n.external ? (
-                    <DropdownMenuItem key={n.href} asChild>
-                      <a href={n.href} target="_blank" rel="noopener noreferrer">
-                        {n.label}
-                      </a>
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem key={n.href} asChild>
-                      <Link
-                        href={n.href}
-                        className={isActive(pathname, n.href) ? 'text-[var(--text)]' : ''}
-                      >
-                        {n.label}
-                      </Link>
-                    </DropdownMenuItem>
-                  ),
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
           </nav>
 
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -212,7 +180,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <SheetTitle className="text-base">Menu</SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col py-2" aria-label="Mobile">
-                {[...NAV_PRIMARY, ...NAV_MORE, { href: '/settings', label: 'Settings' }].map((n) =>
+                {[...NAV_ITEMS, { href: '/settings', label: 'Settings' }].map((n) =>
                   n.external ? (
                     <a
                       key={n.href}

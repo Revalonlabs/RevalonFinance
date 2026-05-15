@@ -1,8 +1,8 @@
-import type { Loan, RepayPreview } from '@revalon/types';
+import type { Loan, LoanListResponse, RepayPreview } from '@revalon/types';
 import type { RevalonClient } from './client';
 
 export function listLoans(client: RevalonClient, borrower: string) {
-  return client.get<{ loans: Loan[] }>(`/api/v1/loans?borrower=${borrower.toLowerCase()}`);
+  return client.get<LoanListResponse>(`/api/v1/loans?borrower=${borrower.toLowerCase()}`);
 }
 
 export function getLoan(client: RevalonClient, loanId: string) {

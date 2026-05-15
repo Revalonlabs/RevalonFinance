@@ -42,8 +42,12 @@ type Addresses struct {
 	LendingPool         string
 }
 
-// Dial connects to the RPC URL and verifies the chain ID.
+// Dial connects to the RPC URL and verifies the chain ID (with retries).
 func Dial(ctx context.Context, rpcURL string, expectedChainID int64, addrs Addresses) (*Client, error) {
+	return DialWithFallback(ctx, rpcURL, "", expectedChainID, addrs)
+}
+
+func dialOnce(ctx context.Context, rpcURL string, expectedChainID int64, addrs Addresses) (*Client, error) {
 	if rpcURL == "" {
 		return nil, errors.New("contracts: empty rpcURL")
 	}

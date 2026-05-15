@@ -19,7 +19,9 @@ import (
 )
 
 type PoolStats struct {
-	TotalDepositsAtomic        string `json:"totalDepositsAtomic"`
+	TotalDepositsAtomic string `json:"totalDepositsAtomic"`
+	// TotalLenderAssetsAtomic is NAV backing rlUSDC (deployedCapital / this = utilisation).
+	TotalLenderAssetsAtomic    string `json:"totalLenderAssetsAtomic"`
 	DeployedCapitalAtomic      string `json:"deployedCapitalAtomic"`
 	ReserveFundAtomic          string `json:"reserveFundAtomic"`
 	ExchangeRate               string `json:"exchangeRate"`
@@ -34,7 +36,10 @@ type PoolStats struct {
 type LenderPosition struct {
 	Address                string `json:"address"`
 	RlUsdcBalanceAtomic    string `json:"rlUsdcBalanceAtomic"`
-	UsdcDepositedAtomic    string `json:"usdcDepositedAtomic"`
+	/** Net USDC paid in via indexed deposits minus withdrawals (event ledger). */
+	UsdcDepositedAtomic string `json:"usdcDepositedAtomic"`
+	/** USDC cost basis for the current rlUSDC balance at the weighted entry rate. */
+	CostBasisAtomic string `json:"costBasisAtomic"`
 	CurrentUsdcValueAtomic string `json:"currentUsdcValueAtomic"`
 	YieldEarnedAtomic      string `json:"yieldEarnedAtomic"`
 	ExchangeRate           string `json:"exchangeRate"`
@@ -62,7 +67,9 @@ func (s *Service) SyncFromChain(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	zone := classifyZone(state.UtilisationBps.Int64())
+	utilBps := utilisationBpsFromBigInts(state.DeployedCapital, state.TotalLenderAssets)
+	zone := classifyZone(int64(utilBps))
+	apyBps := poolApyBpsForUtilisation(int64(utilBps))
 	_, err = s.db.Exec(ctx, `
         UPDATE pool_state SET
           total_deposits_atomic   = $1::numeric,
@@ -73,6 +80,7 @@ func (s *Service) SyncFromChain(ctx context.Context) error {
           exchange_rate_e18       = $6::numeric,
           utilisation_bps         = $7,
           zone                    = $8,
+          apy_bps                 = $9,
           last_updated_at         = now()
         WHERE id = 1`,
 		state.DepositsCumulative.String(),
@@ -81,8 +89,9 @@ func (s *Service) SyncFromChain(ctx context.Context) error {
 		state.ReserveFundBalance.String(),
 		state.TotalSupply.String(),
 		state.ExchangeRate.String(),
-		state.UtilisationBps.Int64(),
+		utilBps,
 		zone,
+		apyBps,
 	)
 	return err
 }
@@ -92,15 +101,20 @@ func (s *Service) Stats(ctx context.Context) (*PoolStats, error) {
 	row := s.db.QueryRow(ctx, `
         SELECT total_deposits_atomic::text, deployed_capital_atomic::text,
                reserve_fund_atomic::text, exchange_rate_e18::text,
-               apy_bps, utilisation_bps, zone
+               total_lender_assets_atomic::text
           FROM pool_state WHERE id = 1`)
 	out := &PoolStats{}
-	var rateE18 string
+	var rateE18, totalLender string
 	if err := row.Scan(&out.TotalDepositsAtomic, &out.DeployedCapitalAtomic,
-		&out.ReserveFundAtomic, &rateE18, &out.ApyBps, &out.UtilisationBps, &out.Zone); err != nil {
+		&out.ReserveFundAtomic, &rateE18, &totalLender); err != nil {
 		return nil, err
 	}
 	out.ExchangeRate = formatRateE18(rateE18)
+	out.TotalLenderAssetsAtomic = totalLender
+
+	out.UtilisationBps = utilisationBpsFromAtomics(out.DeployedCapitalAtomic, totalLender)
+	out.Zone = classifyZone(int64(out.UtilisationBps))
+	out.ApyBps = poolApyBpsForUtilisation(int64(out.UtilisationBps))
 
 	// trailing30d APY from pool_apy_points
 	var apy30 int
@@ -108,6 +122,9 @@ func (s *Service) Stats(ctx context.Context) (*PoolStats, error) {
         SELECT COALESCE(AVG(apy_bps), 0)::int
           FROM pool_apy_points
          WHERE ts >= $1`, time.Now().Add(-30*24*time.Hour).Unix()).Scan(&apy30)
+	if apy30 == 0 && out.ApyBps > 0 {
+		apy30 = out.ApyBps
+	}
 	out.Trailing30dApyBps = apy30
 	out.WithdrawalQueueDepthAtomic = "0"
 	out.ReserveTopupBudgetAtomic = money.FromInt(500).AtomicString()
@@ -130,33 +147,34 @@ func (s *Service) Position(ctx context.Context, address string) (*LenderPosition
 		return nil, err
 	}
 	rateE18 := state.ExchangeRate
-	// usdcValue = rl * rate / 1e18
-	value := new(big.Int).Mul(rl, rateE18)
-	value.Quo(value, big.NewInt(1).Exp(big.NewInt(10), big.NewInt(18), nil))
 
-	// Read DB-tracked deposits/withdrawals for yield earned approx.
-	var deposited, withdrawn string
+	// Deposit ledger: net USDC in and rl minted from indexed Deposited/Withdrawn events.
+	var deposited, withdrawn, trackedRl string
 	err = s.db.QueryRow(ctx, `
         SELECT COALESCE(usdc_deposited_atomic::text, '0'),
-               COALESCE(usdc_withdrawn_atomic::text, '0')
-          FROM lender_positions WHERE address = $1`, addr).Scan(&deposited, &withdrawn)
+               COALESCE(usdc_withdrawn_atomic::text, '0'),
+               COALESCE(rl_usdc_balance_atomic::text, '0')
+          FROM lender_positions WHERE address = $1`, addr).Scan(&deposited, &withdrawn, &trackedRl)
 	if err != nil && !db.IsNoRows(err) {
 		return nil, err
 	}
 	dep := mustAtomic(deposited)
 	wd := mustAtomic(withdrawn)
-	currentValue := money.FromBigInt(value)
-	yieldEarned := currentValue.Add(wd).Sub(dep)
-	if yieldEarned.IsNegative() {
-		yieldEarned = money.Zero()
+	netDeposited := dep.Sub(wd)
+	if netDeposited.IsNegative() {
+		netDeposited = money.Zero()
 	}
+	trackedRlMinted := mustAtomic(trackedRl).BigInt()
+
+	valueBI, costBasisBI, yieldBI := computeLenderYield(rl, rateE18, netDeposited.BigInt(), trackedRlMinted)
 
 	return &LenderPosition{
 		Address:                addr,
 		RlUsdcBalanceAtomic:    rl.String(),
-		UsdcDepositedAtomic:    dep.AtomicString(),
-		CurrentUsdcValueAtomic: currentValue.AtomicString(),
-		YieldEarnedAtomic:      yieldEarned.AtomicString(),
+		UsdcDepositedAtomic:    netDeposited.AtomicString(),
+		CostBasisAtomic:        money.FromBigInt(costBasisBI).AtomicString(),
+		CurrentUsdcValueAtomic: money.FromBigInt(valueBI).AtomicString(),
+		YieldEarnedAtomic:      money.FromBigInt(yieldBI).AtomicString(),
 		ExchangeRate:           formatRateE18(rateE18.String()),
 		LastUpdatedAt:          time.Now().Unix(),
 	}, nil
@@ -222,24 +240,52 @@ func (s *Service) AppendApyPoint(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// APY estimate: fee per loan × loans per year × utilisation / TVL.
-	// Simplified for v1 — protocol top-ups stabilise floor at 600 bps. Replace
-	// with a proper accrual model in V1 hardening.
-	apy := 600
-	if state.UtilisationBps != nil && state.UtilisationBps.Int64() > 3000 {
-		apy = 800
-	}
-	if state.UtilisationBps != nil && state.UtilisationBps.Int64() > 7500 {
-		apy = 1200
-	}
+	utilBps := utilisationBpsFromBigInts(state.DeployedCapital, state.TotalLenderAssets)
+	apy := poolApyBpsForUtilisation(int64(utilBps))
 
 	_, err = s.db.Exec(ctx, `
         INSERT INTO pool_apy_points (ts, apy_bps, exchange_rate_e18, utilisation_bps, total_assets_atomic)
         VALUES ($1, $2, $3::numeric, $4, $5::numeric)
         ON CONFLICT (ts) DO NOTHING`,
 		time.Now().Unix(), apy, state.ExchangeRate.String(),
-		state.UtilisationBps.Int64(), state.TotalLenderAssets.String())
+		int64(utilBps), state.TotalLenderAssets.String())
 	return err
+}
+
+func utilisationBpsFromBigInts(deployed, total *big.Int) int {
+	if deployed == nil || total == nil || total.Sign() == 0 {
+		return 0
+	}
+	x := new(big.Int).Mul(deployed, big.NewInt(10000))
+	x.Quo(x, total)
+	if x.Cmp(big.NewInt(10000)) > 0 {
+		return 10000
+	}
+	return int(x.Int64())
+}
+
+func utilisationBpsFromAtomics(deployedAtomic, totalLenderAtomic string) int {
+	d := new(big.Int)
+	t := new(big.Int)
+	if _, ok := d.SetString(strings.TrimSpace(deployedAtomic), 10); !ok {
+		return 0
+	}
+	if _, ok := t.SetString(strings.TrimSpace(totalLenderAtomic), 10); !ok {
+		return 0
+	}
+	return utilisationBpsFromBigInts(d, t)
+}
+
+// poolApyBpsForUtilisation matches the v1 tiered lender APY model used in AppendApyPoint.
+func poolApyBpsForUtilisation(utilBps int64) int {
+	switch {
+	case utilBps > 7500:
+		return 1200
+	case utilBps > 3000:
+		return 800
+	default:
+		return 600
+	}
 }
 
 // classifyZone maps utilisation bps to the zone label per system design §6.5.

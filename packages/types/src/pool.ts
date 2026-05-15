@@ -2,6 +2,8 @@ import type { AtomicAmount } from './money';
 
 export interface PoolStats {
   totalDepositsAtomic: AtomicAmount;
+  /** NAV backing rlUSDC — denominator for utilisation (matches on-chain). */
+  totalLenderAssetsAtomic: AtomicAmount;
   deployedCapitalAtomic: AtomicAmount;
   reserveFundAtomic: AtomicAmount;
   /** rlUSDC / USDC, scaled by 1e18 in contract — exposed as decimal string. */
@@ -18,7 +20,10 @@ export interface PoolStats {
 export interface LenderPosition {
   address: string;
   rlUsdcBalanceAtomic: AtomicAmount;
+  /** Net USDC from indexed deposit/withdraw events (ledger). */
   usdcDepositedAtomic: AtomicAmount;
+  /** USDC cost basis for current rlUSDC at weighted entry exchange rate. */
+  costBasisAtomic: AtomicAmount;
   currentUsdcValueAtomic: AtomicAmount;
   yieldEarnedAtomic: AtomicAmount;
   /** Current exchange rate at read time. */

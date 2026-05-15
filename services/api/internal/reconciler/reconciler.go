@@ -45,13 +45,15 @@ const (
 var maxBlocksPerPoll = defaultMaxBlocksPerPoll
 
 type Reconciler struct {
-	chain         *contracts.Client
-	loans         *loans.Store
-	quotes        *quotes.Service
-	pool          *lendingpool.Service
-	liquidation   *liquidation.Service
-	log           *zap.Logger
-	confirmations uint64
+	chain            *contracts.Client
+	loans            *loans.Store
+	quotes           *quotes.Service
+	pool             *lendingpool.Service
+	liquidation      *liquidation.Service
+	log              *zap.Logger
+	confirmations    uint64
+	bootstrapFromEnv uint64
+	lookbackBlocks   uint64
 }
 
 func New(
@@ -71,7 +73,7 @@ func New(
 			maxBlocksPerPoll = n
 		}
 	}
-	return &Reconciler{
+	rec := &Reconciler{
 		chain:         chain,
 		loans:         loanStore,
 		quotes:        quoteSvc,
@@ -79,7 +81,19 @@ func New(
 		liquidation:   liqSvc,
 		log:           log,
 		confirmations: confirmations,
+		lookbackBlocks: 200_000,
 	}
+	if v := os.Getenv("RECONCILER_START_BLOCK"); v != "" {
+		if n, err := strconv.ParseUint(v, 10, 64); err == nil {
+			rec.bootstrapFromEnv = n
+		}
+	}
+	if v := os.Getenv("RECONCILER_LOOKBACK_BLOCKS"); v != "" {
+		if n, err := strconv.ParseUint(v, 10, 64); err == nil && n > 0 {
+			rec.lookbackBlocks = n
+		}
+	}
+	return rec
 }
 
 // Run blocks until ctx is done. Polls every `pollInterval`.
@@ -122,6 +136,13 @@ func (r *Reconciler) tick(ctx context.Context) error {
 	}
 	// Refresh pool snapshot (cheap).
 	_ = r.pool.SyncFromChain(ctx)
+	// Replay openLoan txs that predated reconciler bootstrap (fixes stuck "confirming").
+	if err := r.backfillPendingOpenSubmissions(ctx); err != nil {
+		r.log.Warn("reconciler: backfill pending opens", zap.Error(err))
+	}
+	if err := r.rehydrateLoansMissingCollateral(ctx); err != nil {
+		r.log.Warn("reconciler: rehydrate collateral", zap.Error(err))
+	}
 	return nil
 }
 
@@ -134,9 +155,32 @@ func (r *Reconciler) processLogs(ctx context.Context, name string, addr common.A
 	if addr == (common.Address{}) {
 		return nil
 	}
-	last, err := r.loans.LastEventBlock(ctx, name, head-1)
+	last, err := r.loans.LastEventBlock(ctx, name, 0)
 	if err != nil {
 		return err
+	}
+	hasState, err := r.loans.HasReconcilerState(ctx, name)
+	if err != nil {
+		return err
+	}
+	if !hasState {
+		start := r.bootstrapStartBlock(ctx, head)
+		if start > 0 {
+			last = start - 1
+		} else {
+			last = 0
+		}
+		r.log.Info("reconciler: bootstrap scan",
+			zap.String("contract", name),
+			zap.Uint64("fromBlock", start),
+			zap.Uint64("head", head),
+		)
+	} else if last == 0 && head > 0 {
+		// Legacy rows may have been seeded at 0; still walk history once.
+		last = r.bootstrapStartBlock(ctx, head)
+		if last > 0 {
+			last--
+		}
 	}
 	if last >= head {
 		return nil
@@ -160,11 +204,11 @@ func (r *Reconciler) processLogs(ctx context.Context, name string, addr common.A
 		}
 		for _, lg := range logs {
 			if err := r.dispatch(ctx, name, lg); err != nil {
-				r.log.Warn("dispatch",
-					zap.String("contract", name),
-					zap.String("tx", lg.TxHash.Hex()),
-					zap.Error(err))
-				continue
+				// Do not advance reconciler_state for this chunk — a failed dispatch
+				// (e.g. UpsertLoan error) must be retried next tick; advancing would
+				// permanently skip the log (seen on Amoy when LoanOpened lagged UI).
+				return fmt.Errorf("reconciler: dispatch %s block %d tx %s idx %d: %w",
+					name, lg.BlockNumber, lg.TxHash.Hex(), lg.Index, err)
 			}
 		}
 		if err := r.loans.SetLastEventBlock(ctx, name, to); err != nil {
@@ -227,49 +271,81 @@ func (r *Reconciler) onLoanOpened(ctx context.Context, lg types.Log) error {
 	if err := abi.UnpackIntoInterface(&b, "LoanOpened", lg.Data); err != nil {
 		return err
 	}
-	loanID := lg.Topics[1].Hex()
-	borrower := common.BytesToAddress(lg.Topics[2][12:]).Hex()
-	quoteHashHex := lg.Topics[3].Hex()
+	loanID := strings.ToLower(lg.Topics[1].Hex())
+	borrower := strings.ToLower(common.BytesToAddress(lg.Topics[2][12:]).Hex())
+	quoteHashHex := strings.ToLower(lg.Topics[3].Hex())
+
+	openedAt := time.Now().Unix()
+	if header, err := r.chain.HeaderByNumber(ctx, big.NewInt(int64(lg.BlockNumber))); err == nil && header != nil {
+		openedAt = int64(header.Time)
+	}
 
 	rec := &loans.LoanRecord{
 		LoanID:                loanID,
-		BorrowerAddress:       strings.ToLower(borrower),
+		BorrowerAddress:       borrower,
 		State:                 "active",
 		PrincipalAtomic:       b.Principal.String(),
 		FeeAtomic:             b.Fee.String(),
 		DebtAtMaturityAtomic:  b.DebtAtMaturity.String(),
 		OutstandingDebtAtomic: b.DebtAtMaturity.String(),
 		SettlementAsset:       strings.ToLower(r.chain.SettlementAsset.Hex()),
-		OpenedAt:              time.Now().Unix(),
+		OpenedAt:              openedAt,
 		MaturityTs:            int64(b.MaturityTs),
 		HealthFactor:          "1.50000000",
-		CollateralHash:        "",
+		CollateralHash:        "0x0000000000000000000000000000000000000000000000000000000000000000",
 		PolicyVersion:         b.PolicyVersion,
-		OpenedTxHash:          ptrStr(lg.TxHash.Hex()),
+		OpenedTxHash:          ptrStr(strings.ToLower(lg.TxHash.Hex())),
 	}
 
-	if err := r.loans.UpsertLoan(ctx, rec); err != nil {
+	quoteID := ""
+	if id, err := r.quotes.FindByDigest(ctx, quoteHashHex); err == nil && id != "" {
+		quoteID = id
+		if legs, hash, err := r.quotes.CollateralLegsForQuote(ctx, quoteID); err == nil {
+			rec.CollateralHash = hash
+			if len(legs) > 0 {
+				_ = r.loans.UpsertCollateral(ctx, loanID, legs)
+			}
+		}
+	}
+
+	if err := r.loans.UpsertLoan(ctx, rec, int64(lg.BlockNumber), quoteID); err != nil {
 		return err
 	}
-	// Match quote by digest (collateralHash + quoteHash). The signed digest is unique.
-	if quoteID, err := r.quotes.FindByDigest(ctx, quoteHashHex); err == nil && quoteID != "" {
+	if quoteID != "" {
 		_ = r.quotes.MarkConsumed(ctx, quoteID, lg.TxHash.Hex())
+	}
+	// Fee is encoded in the quote and due at repay; on-chain split runs in repayFullAndClose → accrueYield.
+	if err := r.loans.RecordOriginationFeeDeferred(ctx, loanID, b.Fee.String()); err != nil {
+		r.log.Warn("loan fee ledger", zap.String("loanId", loanID), zap.Error(err))
 	}
 	_ = r.loans.AppendEvent(ctx, loanID, "LoanOpened", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"principal":      b.Principal.String(),
 		"fee":            b.Fee.String(),
 		"debtAtMaturity": b.DebtAtMaturity.String(),
-		"borrower":       strings.ToLower(borrower),
+		"borrower":       borrower,
+		"quoteId":        quoteID,
 	})
 	return nil
 }
 
 func (r *Reconciler) onLoanRepaid(ctx context.Context, lg types.Log) error {
 	loanID := lg.Topics[1].Hex()
+	type body struct {
+		TotalRepaid *big.Int
+		Fee         *big.Int
+	}
+	var b body
+	if err := contracts.LoanManagerABI.UnpackIntoInterface(&b, "LoanRepaid", lg.Data); err != nil {
+		return err
+	}
 	if err := r.loans.MarkRepaid(ctx, loanID, lg.TxHash.Hex(), lg.BlockNumber); err != nil {
 		return err
 	}
-	return r.loans.AppendEvent(ctx, loanID, "LoanRepaid", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{})
+	_ = r.loans.MarkOriginationFeeCollected(ctx, loanID, lg.TxHash.Hex())
+	return r.loans.AppendEvent(ctx, loanID, "LoanRepaid", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"totalRepaid": b.TotalRepaid.String(),
+		"fee":         b.Fee.String(),
+	})
 }
 
 func (r *Reconciler) onLiquidationPlanned(ctx context.Context, lg types.Log) error {
@@ -316,6 +392,23 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			"usdcIn":       b.UsdcIn.String(),
 			"rlUsdcOut":    b.RlUsdcOut.String(),
 			"exchangeRate": b.ExchangeRate.String(),
+		})
+	}
+	if y, ok := abi.Events["YieldAccrued"]; ok && lg.Topics[0] == y.ID {
+		var b struct {
+			FeeIn      *big.Int
+			ToLenders  *big.Int
+			ToTreasury *big.Int
+			ToReserve  *big.Int
+		}
+		if err := abi.UnpackIntoInterface(&b, "YieldAccrued", lg.Data); err != nil {
+			return err
+		}
+		return r.loans.AppendEvent(ctx, "", "YieldAccrued", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+			"feeIn":      b.FeeIn.String(),
+			"toLenders":  b.ToLenders.String(),
+			"toTreasury": b.ToTreasury.String(),
+			"toReserve":  b.ToReserve.String(),
 		})
 	}
 	if wd, ok := abi.Events["Withdrawn"]; ok && lg.Topics[0] == wd.ID {

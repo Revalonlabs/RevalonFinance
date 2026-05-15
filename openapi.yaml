@@ -130,6 +130,10 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Loan'
+                  pendingOpens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PendingLoanOpen'
         '401':
           $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans/{loanId}:
@@ -609,10 +613,29 @@ components:
       type: object
       additionalProperties: true
       description: Loan schema is sourced from services/api/internal/loans and @revalon/types
+    PendingLoanOpen:
+      type: object
+      properties:
+        quoteId:
+          type: string
+        txHash:
+          type: string
+        principalAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        debtAtMaturityAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        maturityTs:
+          type: integer
+          format: int64
+        submittedAtUnix:
+          type: integer
+          format: int64
     PoolStats:
       type: object
       properties:
         totalDepositsAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        totalLenderAssetsAtomic:
           $ref: '#/components/schemas/AtomicAmount'
         deployedCapitalAtomic:
           $ref: '#/components/schemas/AtomicAmount'
