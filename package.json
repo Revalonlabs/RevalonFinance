@@ -16,6 +16,7 @@
     "build": "pnpm turbo build",
     "lint": "pnpm turbo lint",
     "format": "prettier --write . --ignore-unknown",
+    "format:write": "pnpm format",
     "format:check": "prettier --check . --ignore-unknown",
     "typecheck": "pnpm turbo typecheck",
     "test": "pnpm --filter @revalon/contracts test && cd services/api && go test ./...",
