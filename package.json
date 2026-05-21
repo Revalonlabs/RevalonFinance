@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "description": "Revalon Finance — Floor-aware lending for Polymarket & Kalshi prediction markets.",
   "scripts": {
-    "dev": "pnpm dev:clean && docker compose up -d redis api && node scripts/wait-for-api.mjs && concurrently -k -n docker,web -c blue,magenta --restart-tries 0 \"docker compose logs -f --tail=30 api redis\" \"pnpm --filter @revalon/web dev\"",
+    "dev": "pnpm dev:clean && docker compose up -d redis api && node scripts/wait-for-api.mjs && pnpm --filter @revalon/web dev",
+    "dev:logs": "docker compose logs -f --tail=50 api redis",
     "dev:legacy": "pnpm dev:clean && concurrently -k -n docker,web -c blue,magenta --restart-tries 0 \"docker compose up\" \"pnpm --filter @revalon/web dev\"",
     "dev:clean": "docker compose --profile web down --remove-orphans",
     "dev:docker": "docker compose --profile web up",

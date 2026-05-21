@@ -74,7 +74,7 @@ services:
       - .env
     environment:
       # Browser hits localhost:8080 (port-forwarded API)
-      - NEXT_PUBLIC_API_URL=http://localhost:8080
+      - NEXT_PUBLIC_API_URL=http://127.0.0.1:8080
       # Next.js server-side rewrites run inside the container; use docker DNS
       - API_INTERNAL_URL=http://api:8080
       # Next 16 defaults `next dev` to Turbopack; inside Docker (+ bind mounts)

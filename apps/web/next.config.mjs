@@ -9,7 +9,7 @@ const nextConfig = {
   // Use API_INTERNAL_URL for Docker / SSR; fall back to NEXT_PUBLIC_API_URL for bare-metal dev.
   async rewrites() {
     const apiUrl =
-      process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+      process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8080';
     return [
       {
         source: '/api/v1/:path*',
@@ -34,7 +34,7 @@ const nextConfig = {
 
   // Next.js 16 defaults `next build` to Turbopack; this app relies on the
   // webpack `resolve.fallback` stubs above for Wagmi/Privy. Production builds
-  // use `next build --webpack` (see package.json). Dev uses `next dev --turbopack`.
+  // use `next build --webpack` (see package.json). Dev defaults to `next dev --webpack`; use `pnpm dev:turbo` for Turbopack.
   turbopack: {},
 };
 

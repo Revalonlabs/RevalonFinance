@@ -9,6 +9,8 @@ import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { HexDisplay, isHexIdentifier } from '@/components/HexDisplay';
+import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import type { LoanState } from '@revalon/types';
@@ -56,7 +58,7 @@ export default function LoanDetailPage() {
             </span>
             Loan detail
           </h1>
-          <p className="break-all font-mono text-[13px] text-[var(--text-muted)]">{l.loanId}</p>
+          <HexDisplay value={l.loanId} head={10} tail={8} className="text-[var(--text-faint)]" />
           <Button variant="ghost" className="h-9 w-fit rounded-full px-4 text-sm" asChild>
             <Link href="/loans">← All loans</Link>
           </Button>
@@ -138,15 +140,23 @@ export default function LoanDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4 px-6 pb-6 pt-4">
             {l.collateral?.length ? (
-              l.collateral.map((c, i) => (
+              l.collateral.map((c, i) => {
+                const title = c.marketTitle?.trim();
+                const showTitle = !!title && !isHexIdentifier(title);
+                return (
                 <div
-                  key={i}
+                  key={c.conditionId || i}
                   className="border-b border-[var(--line)] pb-4 last:border-0 last:pb-0"
                 >
-                  <div className="font-medium text-[var(--text)]">{c.marketTitle || c.conditionId}</div>
-                  <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
-                    {c.conditionId.slice(0, 18)}…
-                  </div>
+                  {showTitle ? (
+                    <p className="text-sm font-medium leading-snug text-[var(--text)]">{title}</p>
+                  ) : null}
+                  <HexDisplay
+                    value={c.conditionId}
+                    head={8}
+                    tail={6}
+                    className={showTitle ? 'mt-1' : undefined}
+                  />
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-[var(--text-muted)]">
                     <div>
                       YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} />
@@ -162,7 +172,8 @@ export default function LoanDetailPage() {
                     </div>
                   </div>
                 </div>
-              ))
+              );
+              })
             ) : (
               <p className="text-sm text-[var(--text-muted)]">No collateral materialised yet.</p>
             )}
@@ -175,15 +186,33 @@ export default function LoanDetailPage() {
           <CardTitle className="text-lg font-semibold tracking-tight">Audit & chain trail</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 px-6 pb-6 pt-4 md:grid-cols-2">
-          <Row label="Opened tx" value={<span className="font-mono text-xs">{l.openedTxHash || '—'}</span>} />
-          <Row label="Closed tx" value={<span className="font-mono text-xs">{l.closedTxHash || '—'}</span>} />
+          <Row
+            label="Opened tx"
+            value={
+              l.openedTxHash ? (
+                <TxLink hash={l.openedTxHash} className="text-[13px]" />
+              ) : (
+                '—'
+              )
+            }
+          />
+          <Row
+            label="Closed tx"
+            value={
+              l.closedTxHash ? (
+                <TxLink hash={l.closedTxHash} className="text-[13px]" />
+              ) : (
+                '—'
+              )
+            }
+          />
           <Row label="Maturity" value={new Date(l.maturityTs * 1000).toLocaleString()} />
           <Row
             label="Closed at"
             value={l.closedAt ? new Date(l.closedAt * 1000).toLocaleString() : '—'}
           />
           <Row label="Policy version" value={<span className="font-mono">{l.policyVersion}</span>} />
-          <Row label="Collateral hash" value={<span className="break-all font-mono text-xs">{l.collateralHash}</span>} />
+          <Row label="Collateral hash" value={<HexDisplay value={l.collateralHash} head={8} tail={8} />} />
         </CardContent>
       </Card>
     </div>
@@ -290,9 +319,7 @@ function DriftDetail({
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="truncate font-mono text-xs text-[var(--text-muted)]" title={state.conditionId}>
-          {state.conditionId.slice(0, 22)}…
-        </div>
+        <HexDisplay value={state.conditionId} head={8} tail={6} copy={false} />
         <DriftBadge level={state.alertLevel} />
       </div>
       <div>

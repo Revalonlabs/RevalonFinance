@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { PendingOpenBanner } from '@/components/PendingOpenBanner';
+import { HexDisplay } from '@/components/HexDisplay';
 
 export default function LoansPage() {
   const wallet = useWalletAddress();
@@ -33,7 +34,11 @@ export default function LoansPage() {
         </h1>
         <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--text-muted)]">
           Active and historical loans for{' '}
-          <span className="font-mono text-[13px] text-[var(--text)]">{wallet || '— connect wallet —'}</span>
+          {wallet ? (
+            <HexDisplay value={wallet} head={6} tail={4} className="text-[var(--text)]" />
+          ) : (
+            <span>— connect wallet —</span>
+          )}
           .
         </p>
       </section>
@@ -76,9 +81,7 @@ export default function LoansPage() {
                     className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]"
                   >
                     <td className="px-6 py-5">
-                      <div className="font-mono text-[13px] font-medium text-[var(--text)]">
-                        {loan.loanId.slice(0, 12)}…
-                      </div>
+                      <HexDisplay value={loan.loanId} head={8} tail={6} className="font-medium text-[var(--text)]" />
                       <div className="mt-1 text-[11px] text-[var(--text-faint)]">
                         Opened {new Date(loan.openedAt * 1000).toLocaleDateString()}
                       </div>
