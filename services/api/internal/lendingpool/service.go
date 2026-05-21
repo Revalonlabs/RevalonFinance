@@ -34,12 +34,12 @@ type PoolStats struct {
 }
 
 type LenderPosition struct {
-	Address                string `json:"address"`
-	RlUsdcBalanceAtomic    string `json:"rlUsdcBalanceAtomic"`
+	Address             string `json:"address"`
+	RlUsdcBalanceAtomic string `json:"rlUsdcBalanceAtomic"`
 	/** Net USDC paid in via indexed deposits minus withdrawals (event ledger). */
 	UsdcDepositedAtomic string `json:"usdcDepositedAtomic"`
 	/** USDC cost basis for the current rlUSDC balance at the weighted entry rate. */
-	CostBasisAtomic string `json:"costBasisAtomic"`
+	CostBasisAtomic        string `json:"costBasisAtomic"`
 	CurrentUsdcValueAtomic string `json:"currentUsdcValueAtomic"`
 	YieldEarnedAtomic      string `json:"yieldEarnedAtomic"`
 	ExchangeRate           string `json:"exchangeRate"`

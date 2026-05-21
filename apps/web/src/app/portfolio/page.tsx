@@ -661,8 +661,13 @@ function DashboardMetric({
   label: string;
   value: React.ReactNode;
   /** Optional — omit when there is nothing factual to add under the headline figure */
-  sub?: string;
+  sub?: React.ReactNode;
 }) {
+  const subClass =
+    typeof sub === 'string'
+      ? 'text-[13px] font-medium tracking-tight text-[var(--green)]'
+      : 'text-[13px] leading-relaxed text-[var(--text-muted)]';
+
   return (
     <Card className={surfacePremium}>
       <CardContent className="p-6">
@@ -673,9 +678,7 @@ function DashboardMetric({
           <div className="min-w-0 flex-1 space-y-2">
             <p className="eyebrow leading-none">{label}</p>
             <div className="min-h-[2.5rem]">{value}</div>
-            {sub ? (
-              <p className="text-[13px] font-medium tracking-tight text-[var(--green)]">{sub}</p>
-            ) : null}
+            {sub ? <p className={subClass}>{sub}</p> : null}
           </div>
         </div>
       </CardContent>

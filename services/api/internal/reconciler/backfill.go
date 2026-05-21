@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/revalon/api/internal/contracts"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/revalon/api/internal/contracts"
 	"go.uber.org/zap"
 )
 

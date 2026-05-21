@@ -74,13 +74,13 @@ func New(
 		}
 	}
 	rec := &Reconciler{
-		chain:         chain,
-		loans:         loanStore,
-		quotes:        quoteSvc,
-		pool:          poolSvc,
-		liquidation:   liqSvc,
-		log:           log,
-		confirmations: confirmations,
+		chain:          chain,
+		loans:          loanStore,
+		quotes:         quoteSvc,
+		pool:           poolSvc,
+		liquidation:    liqSvc,
+		log:            log,
+		confirmations:  confirmations,
 		lookbackBlocks: 200_000,
 	}
 	if v := os.Getenv("RECONCILER_START_BLOCK"); v != "" {
