@@ -4,14 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import {
-  CircleHelp,
-  FileSignature,
-  Gauge,
-  HandCoins,
-  RefreshCw,
-  Sparkles,
-} from 'lucide-react';
+import { CircleHelp, FileSignature, Gauge, HandCoins, RefreshCw, Sparkles } from 'lucide-react';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useLoans, useOpenLoan } from '@/hooks/useLoans';
 import { usePoolStats } from '@/hooks/usePool';
@@ -167,7 +160,10 @@ export default function BorrowPage() {
               <div>
                 <p className="eyebrow">Zone</p>
                 <div className="mt-1">
-                  <Badge variant="default" className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]">
+                  <Badge
+                    variant="default"
+                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]"
+                  >
                     {poolZoneLabel(pool.data?.zone)}
                   </Badge>
                 </div>
@@ -327,7 +323,7 @@ export default function BorrowPage() {
                   <div className="mt-2 flex flex-wrap items-baseline gap-2">
                     <Money variant="display" atomic={quote.principalAtomic} />
                     <span className="text-sm text-[var(--text-muted)]">
-                      · {Math.round((quote.maturityTs * 1000 - Date.now()) / 86400000)}-day path
+                      · {Math.round(termSecs / 86400)}-day term
                     </span>
                   </div>
                 </div>
@@ -336,7 +332,10 @@ export default function BorrowPage() {
                   value={<span className="font-mono text-xs">{quote.quoteId}</span>}
                 />
                 <Row label="Origination fee" value={<Money atomic={quote.feeAtomic} />} />
-                <Row label="Debt at maturity" value={<Money atomic={quote.debtAtMaturityAtomic} />} />
+                <Row
+                  label="Debt at maturity"
+                  value={<Money atomic={quote.debtAtMaturityAtomic} />}
+                />
                 <Row
                   label="Maturity"
                   value={
@@ -381,7 +380,10 @@ export default function BorrowPage() {
                       <span className="font-mono">
                         {((quote.effectiveLtvBps ?? 0) / 100).toFixed(2)}%
                       </span>
-                      <Badge variant="default" className="rounded-full border-[var(--line)] bg-[var(--surface)] text-[10px] font-medium">
+                      <Badge
+                        variant="default"
+                        className="rounded-full border-[var(--line)] bg-[var(--surface)] text-[10px] font-medium"
+                      >
                         Dynamic
                       </Badge>
                     </span>
@@ -407,7 +409,8 @@ export default function BorrowPage() {
                               {c.conditionId.slice(0, 14)}…
                             </span>
                             <span className="shrink-0 font-mono text-[var(--text)]">
-                              {(c.floorLtvBps / 100).toFixed(1)}% / {(c.riskLtvBps / 100).toFixed(1)}%
+                              {(c.floorLtvBps / 100).toFixed(1)}% /{' '}
+                              {(c.riskLtvBps / 100).toFixed(1)}%
                             </span>
                             <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-faint)]">
                               {c.fallbackUsed ? (
@@ -433,15 +436,22 @@ export default function BorrowPage() {
                         <TxLink hash={submittedTx} variant="pill" label="Polygonscan" />
                       </div>
                       <p className="text-xs text-[var(--text-muted)]">
-                        Reconciler ingests <span className="font-mono">LoanOpened</span> within a few
-                        blocks — it will appear under{' '}
-                        <Link href="/loans" className="font-medium underline-offset-4 hover:underline">
+                        Reconciler ingests <span className="font-mono">LoanOpened</span> within a
+                        few blocks — it will appear under{' '}
+                        <Link
+                          href="/loans"
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
                           Your loans
                         </Link>
                         .
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" className="rounded-full" onClick={() => router.push('/loans')}>
+                        <Button
+                          type="button"
+                          className="rounded-full"
+                          onClick={() => router.push('/loans')}
+                        >
                           View loans
                         </Button>
                         <Button
@@ -484,15 +494,19 @@ export default function BorrowPage() {
                   {!submittedTx ? (
                     <p className="text-xs leading-relaxed text-[var(--text-faint)]">
                       One-time vault approval (if needed), then{' '}
-                      <span className="font-mono">RelayLoanManager.openLoan</span> verifies the EIP-712
-                      signature, pulls collateral, and credits settlement asset to your wallet.
+                      <span className="font-mono">RelayLoanManager.openLoan</span> verifies the
+                      EIP-712 signature, pulls collateral, and credits settlement asset to your
+                      wallet.
                     </p>
                   ) : null}
                 </div>
               </>
             ) : (
               <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-5 py-10 text-center">
-                <FileSignature className="mx-auto mb-3 h-8 w-8 text-[var(--text-faint)]" aria-hidden />
+                <FileSignature
+                  className="mx-auto mb-3 h-8 w-8 text-[var(--text-faint)]"
+                  aria-hidden
+                />
                 <p className="text-sm leading-relaxed text-[var(--text-muted)]">
                   Quotes are signed by the policy signer (KMS in production). Each quote binds your
                   snapshot, principal, fee, and maturity into a single-use EIP-712 message.

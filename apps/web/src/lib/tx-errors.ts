@@ -14,11 +14,19 @@ export function formatTransactionError(err: unknown): string {
 
   const m = raw.toLowerCase();
 
-  if (m.includes('user rejected') || m.includes('user denied') || m.includes('rejected the request')) {
+  if (
+    m.includes('user rejected') ||
+    m.includes('user denied') ||
+    m.includes('rejected the request')
+  ) {
     return 'You cancelled the request in your wallet.';
   }
 
-  if (m.includes('gas price below minimum') || m.includes('gas tip cap') || m.includes('maxpriorityfeepergas')) {
+  if (
+    m.includes('gas price below minimum') ||
+    m.includes('gas tip cap') ||
+    m.includes('maxpriorityfeepergas')
+  ) {
     const minMatch = raw.match(/minimum needed (\d+)/i);
     const tipMatch = raw.match(/gas tip cap (\d+)/i);
     const minGwei = minMatch?.[1] ? Number(minMatch[1]) / 1e9 : undefined;

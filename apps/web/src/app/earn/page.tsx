@@ -64,10 +64,11 @@ export default function EarnPage() {
             Earn yield
           </h1>
           <p className="text-[15px] leading-relaxed text-[var(--text-muted)]">
-            Deposit USDC into <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span>{' '}
-            and receive <span className="font-mono text-[13px]">rlUSDC</span>. Yield comes from borrower
-            origination fees — 60% lenders, 30% treasury, 10% reserve — accreting through the exchange
-            rate.
+            Deposit USDC into{' '}
+            <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span> and
+            receive <span className="font-mono text-[13px]">rlUSDC</span>. Yield comes from borrower
+            origination fees — 60% lenders, 30% treasury, 10% reserve — accreting through the
+            exchange rate.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -144,7 +145,10 @@ export default function EarnPage() {
           icon={<Sparkles className="h-4 w-4" strokeWidth={1.75} />}
           label="Zone"
           value={
-            <Badge variant="default" className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]">
+            <Badge
+              variant="default"
+              className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]"
+            >
               {poolZoneLabel(stats.data?.zone)}
             </Badge>
           }
@@ -160,7 +164,8 @@ export default function EarnPage() {
                 Deposit
               </CardTitle>
               <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
-                Approve settlement asset, mint rlUSDC, and let the pool route liquidity to borrowers.
+                Approve settlement asset, mint rlUSDC, and let the pool route liquidity to
+                borrowers.
               </p>
             </div>
             <span className="font-mono text-[11px] text-[var(--text-faint)]">
@@ -194,10 +199,9 @@ export default function EarnPage() {
 
             <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4 font-mono text-[13px] text-[var(--text-muted)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
               <p>
-                You deposit{' '}
-                <span className="text-[var(--text)]">{amountInput || '0'} USDC</span> · You receive{' '}
-                <span className="text-[var(--text)]">{amountInput || '0'} rlUSDC</span> (1:1 at current
-                rate).
+                You deposit <span className="text-[var(--text)]">{amountInput || '0'} USDC</span> ·
+                You receive <span className="text-[var(--text)]">{amountInput || '0'} rlUSDC</span>{' '}
+                (1:1 at current rate).
               </p>
             </div>
 
@@ -216,7 +220,11 @@ export default function EarnPage() {
                   'Approve + deposit'
                 )}
               </Button>
-              <Button variant="ghost" className="h-11 rounded-full border border-[var(--line)] px-6" asChild>
+              <Button
+                variant="ghost"
+                className="h-11 rounded-full border border-[var(--line)] px-6"
+                asChild
+              >
                 <Link href="/borrow">Borrower path</Link>
               </Button>
             </div>
@@ -238,14 +246,21 @@ export default function EarnPage() {
               <div className="grid gap-3 border-t border-[var(--line)] pt-6 sm:grid-cols-3">
                 <MiniStat
                   label="Cost basis"
-                  value={<Money atomic={position.data.costBasisAtomic ?? position.data.usdcDepositedAtomic} />}
+                  value={
+                    <Money
+                      atomic={position.data.costBasisAtomic ?? position.data.usdcDepositedAtomic}
+                    />
+                  }
                 />
                 <MiniStat
                   label="Current value"
                   value={<Money accent atomic={position.data.currentUsdcValueAtomic} />}
                   highlight
                 />
-                <MiniStat label="Yield earned" value={<Money atomic={position.data.yieldEarnedAtomic} />} />
+                <MiniStat
+                  label="Yield earned"
+                  value={<Money atomic={position.data.yieldEarnedAtomic} />}
+                />
               </div>
             ) : null}
           </CardContent>
@@ -259,7 +274,8 @@ export default function EarnPage() {
             </CardTitle>
             {hasPosition && position.data ? (
               <p className="text-sm text-[var(--text-muted)]">
-                Exchange rate <span className="font-mono text-[var(--text)]">{position.data.exchangeRate}</span>
+                Exchange rate{' '}
+                <span className="font-mono text-[var(--text)]">{position.data.exchangeRate}</span>
               </p>
             ) : (
               <p className="text-sm text-[var(--text-muted)]">
@@ -272,7 +288,11 @@ export default function EarnPage() {
               <div className="grid gap-6 sm:grid-cols-2">
                 <div className="space-y-1">
                   <p className="eyebrow">rlUSDC</p>
-                  <Money variant="display" atomic={position.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />
+                  <Money
+                    variant="display"
+                    atomic={position.data.rlUsdcBalanceAtomic}
+                    symbol="rlUSDC"
+                  />
                 </div>
                 <div className="space-y-1">
                   <p className="eyebrow">Current value</p>
@@ -350,7 +370,11 @@ function MetricTile({
             <p className="eyebrow inline-flex items-center gap-1 leading-none">
               {label}
               {tooltip ? (
-                <span className="cursor-help text-[var(--text-faint)]" title={tooltip} aria-label={tooltip}>
+                <span
+                  className="cursor-help text-[var(--text-faint)]"
+                  title={tooltip}
+                  aria-label={tooltip}
+                >
                   <CircleHelp className="h-3.5 w-3.5" aria-hidden />
                 </span>
               ) : null}
@@ -416,7 +440,10 @@ function ApyChart({ points }: { points: { ts: number; apyBps: number }[] }) {
           <stop offset="100%" stopColor="var(--green)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${path} L ${xs[xs.length - 1]} ${h - 8} L ${xs[0]} ${h - 8} Z`} fill="url(#earn-apy-fill)" />
+      <path
+        d={`${path} L ${xs[xs.length - 1]} ${h - 8} L ${xs[0]} ${h - 8} Z`}
+        fill="url(#earn-apy-fill)"
+      />
       <path d={path} stroke="var(--green)" strokeWidth="2" fill="none" />
     </svg>
   );

@@ -15,7 +15,8 @@ export function PortfolioBootSeed() {
 
   useLayoutEffect(() => {
     if (!wallet) return;
-    const boot = typeof window !== 'undefined' ? window.__REVALON_BOOT__?.prefetchedPortfolio : undefined;
+    const boot =
+      typeof window !== 'undefined' ? window.__REVALON_BOOT__?.prefetchedPortfolio : undefined;
     if (!boot || boot.address !== wallet || !boot.data) return;
     const key = ['portfolio', wallet] as const;
     if (!qc.getQueryData(key)) {

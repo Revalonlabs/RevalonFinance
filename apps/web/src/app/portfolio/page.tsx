@@ -46,12 +46,11 @@ export default function PortfolioPage() {
   const hasLenderPosition = !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
 
-  const loanRows = loans.data?.loans ?? [];
-  const pendingOpens = loans.data?.pendingOpens ?? [];
+  const loanRows = useMemo(() => loans.data?.loans ?? [], [loans.data?.loans]);
+  const pendingOpens = useMemo(() => loans.data?.pendingOpens ?? [], [loans.data?.pendingOpens]);
   const borrowerActivity = loanRows.length > 0 || pendingOpens.length > 0;
   const loansResolved = !hasToken || !wallet || loans.isFetched || loans.isError;
-  const showOnboarding =
-    loansResolved && !hasPositions && !hasLenderPosition && !borrowerActivity;
+  const showOnboarding = loansResolved && !hasPositions && !hasLenderPosition && !borrowerActivity;
 
   const activeLoans = useMemo(
     () => loanRows.filter((l) => l.state === 'active').slice(0, 6),
@@ -308,7 +307,10 @@ export default function PortfolioPage() {
             <CardTitle className="text-lg font-semibold tracking-tight">Active loans</CardTitle>
             {activeLoans.length > 0 || pendingOpens.length > 0 ? (
               <Badge variant="default" className="rounded-full font-mono text-[11px]">
-                {[activeLoans.length > 0 ? `${activeLoans.length} open` : null, pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null]
+                {[
+                  activeLoans.length > 0 ? `${activeLoans.length} open` : null,
+                  pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null,
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </Badge>
@@ -386,7 +388,12 @@ export default function PortfolioPage() {
             />
             <PulseStat
               label={hasActiveLoan ? 'Position value' : 'Borrow base'}
-              value={<Money variant="display" atomic={hasActiveLoan ? totalEconomicAtomic : walletBorrowable} />}
+              value={
+                <Money
+                  variant="display"
+                  atomic={hasActiveLoan ? totalEconomicAtomic : walletBorrowable}
+                />
+              }
             />
           </CardContent>
         </Card>
@@ -556,9 +563,14 @@ export default function PortfolioPage() {
                     className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
                   >
                     <td className="px-6 py-5">
-                      <div className="font-medium text-[var(--text)]">{leg.marketTitle || 'Loan collateral'}</div>
+                      <div className="font-medium text-[var(--text)]">
+                        {leg.marketTitle || 'Loan collateral'}
+                      </div>
                       <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
-                        <Link href={`/loans/${leg.loanId}`} className="text-[var(--blue)] hover:underline">
+                        <Link
+                          href={`/loans/${leg.loanId}`}
+                          className="text-[var(--blue)] hover:underline"
+                        >
                           View loan
                         </Link>
                       </div>
@@ -580,20 +592,22 @@ export default function PortfolioPage() {
                     </td>
                   </tr>
                 ))}
-                {portfolio.data && portfolio.data.legs.length === 0 && vaultLegRows.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="p-12 text-center">
-                      <p className="text-[var(--text-muted)]">
-                        No Polymarket positions found for this wallet.
-                      </p>
-                      <div className="mt-5 flex flex-wrap justify-center gap-3">
-                        <Link href="/faucet">
-                          <Button className="rounded-full">Get test positions →</Button>
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
-                )}
+                {portfolio.data &&
+                  portfolio.data.legs.length === 0 &&
+                  vaultLegRows.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-12 text-center">
+                        <p className="text-[var(--text-muted)]">
+                          No Polymarket positions found for this wallet.
+                        </p>
+                        <div className="mt-5 flex flex-wrap justify-center gap-3">
+                          <Link href="/faucet">
+                            <Button className="rounded-full">Get test positions →</Button>
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
               </tbody>
             </table>
           </div>

@@ -22,21 +22,14 @@ type HexDisplayProps = {
 /**
  * Compact monospace display for condition IDs, loan IDs, hashes — never full-width break-all hex.
  */
-export function HexDisplay({
-  value,
-  head = 8,
-  tail = 6,
-  copy = true,
-  className,
-}: HexDisplayProps) {
+export function HexDisplay({ value, head = 8, tail = 6, copy = true, className }: HexDisplayProps) {
   const [copied, setCopied] = useState(false);
 
   if (!value) {
     return <span className={clsx('text-[var(--text-faint)]', className)}>—</span>;
   }
 
-  const display =
-    value.length > head + tail + 4 ? shortHash(value, head, tail) : value;
+  const display = value.length > head + tail + 4 ? shortHash(value, head, tail) : value;
 
   const onCopy = async () => {
     try {

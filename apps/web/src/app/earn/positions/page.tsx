@@ -28,23 +28,30 @@ export default function EarnPositionsPage() {
         </p>
       </section>
 
-      {pos.isLoading ? (
-        <p className="text-sm text-[var(--text-muted)]">Loading position…</p>
-      ) : null}
+      {pos.isLoading ? <p className="text-sm text-[var(--text-muted)]">Loading position…</p> : null}
       {pos.error ? (
         <p className="text-sm text-rose-300">Failed: {(pos.error as Error).message}</p>
       ) : null}
 
       {pos.data ? (
         <section className="reveal-section reveal-d-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Stat label="rlUSDC balance" value={<Money atomic={pos.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />} />
+          <Stat
+            label="rlUSDC balance"
+            value={<Money atomic={pos.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />}
+          />
           <Stat
             label="Cost basis"
             value={<Money atomic={pos.data.costBasisAtomic ?? pos.data.usdcDepositedAtomic} />}
           />
-          <Stat label="Current value" value={<Money accent atomic={pos.data.currentUsdcValueAtomic} />} />
+          <Stat
+            label="Current value"
+            value={<Money accent atomic={pos.data.currentUsdcValueAtomic} />}
+          />
           <Stat label="Yield earned" value={<Money atomic={pos.data.yieldEarnedAtomic} />} />
-          <Stat label="Exchange rate" value={<span className="font-mono">{pos.data.exchangeRate}</span>} />
+          <Stat
+            label="Exchange rate"
+            value={<span className="font-mono">{pos.data.exchangeRate}</span>}
+          />
           <Stat
             label="Last updated"
             value={

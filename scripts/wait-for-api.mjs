@@ -22,13 +22,10 @@ const started = Date.now();
 
 function probe() {
   return new Promise((resolve) => {
-    const req = http.request(
-      { host, port, path, method: 'GET', timeout: 2500 },
-      (res) => {
-        res.resume();
-        resolve(res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 500);
-      },
-    );
+    const req = http.request({ host, port, path, method: 'GET', timeout: 2500 }, (res) => {
+      res.resume();
+      resolve(res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 500);
+    });
     req.on('error', () => resolve(false));
     req.on('timeout', () => {
       req.destroy();

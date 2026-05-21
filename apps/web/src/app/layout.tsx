@@ -179,7 +179,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Theme + portfolio prefetch — literal <script> in RSC head so React never treats it as a
           client-updatable Script child (avoids React 19 / Turbopack hydration warnings for next/script).
         */}
-        <script id="revalon-boot" dangerouslySetInnerHTML={{ __html: REVALON_BEFORE_INTERACTIVE_BOOT }} />
+        <script
+          id="revalon-boot"
+          dangerouslySetInnerHTML={{ __html: REVALON_BEFORE_INTERACTIVE_BOOT }}
+        />
       </head>
       <body className="font-sans antialiased">
         {shouldLoadGtm(GTM_ID_RAW) ? <GoogleTagManager gtmId={GTM_ID_RAW.trim()} /> : null}

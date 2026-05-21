@@ -47,8 +47,16 @@ export default function LoansPage() {
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
           <CardTitle className="text-lg font-semibold tracking-tight">Loan book</CardTitle>
           {loanRows.length > 0 || pendingOpens.length > 0 ? (
-            <Badge variant="default" className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]">
-              {[loanRows.length > 0 ? `${loanRows.length} loan${loanRows.length === 1 ? '' : 's'}` : null, pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null]
+            <Badge
+              variant="default"
+              className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]"
+            >
+              {[
+                loanRows.length > 0
+                  ? `${loanRows.length} loan${loanRows.length === 1 ? '' : 's'}`
+                  : null,
+                pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </Badge>
@@ -81,7 +89,12 @@ export default function LoansPage() {
                     className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]"
                   >
                     <td className="px-6 py-5">
-                      <HexDisplay value={loan.loanId} head={8} tail={6} className="font-medium text-[var(--text)]" />
+                      <HexDisplay
+                        value={loan.loanId}
+                        head={8}
+                        tail={6}
+                        className="font-medium text-[var(--text)]"
+                      />
                       <div className="mt-1 text-[11px] text-[var(--text-faint)]">
                         Opened {new Date(loan.openedAt * 1000).toLocaleDateString()}
                       </div>
@@ -98,7 +111,9 @@ export default function LoansPage() {
                     <td className="px-6 py-5 text-right font-mono text-[13px] text-[var(--text-muted)]">
                       {new Date(loan.maturityTs * 1000).toLocaleDateString()}
                     </td>
-                    <td className={`px-6 py-5 text-right font-mono text-[13px] ${healthColor(loan.healthFactor)}`}>
+                    <td
+                      className={`px-6 py-5 text-right font-mono text-[13px] ${healthColor(loan.healthFactor)}`}
+                    >
                       {loan.healthFactor}
                     </td>
                     <td className="px-6 py-5 text-right">
@@ -114,7 +129,9 @@ export default function LoansPage() {
                 {showEmptyBook ? (
                   <tr>
                     <td colSpan={8} className="px-6 py-16 text-center">
-                      <p className="text-[var(--text-muted)]">No loans yet — your borrow journey starts here.</p>
+                      <p className="text-[var(--text-muted)]">
+                        No loans yet — your borrow journey starts here.
+                      </p>
                       <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <Button className="rounded-full px-7" asChild>
                           <Link href="/borrow">Request a quote</Link>

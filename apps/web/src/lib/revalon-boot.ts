@@ -16,7 +16,9 @@ declare global {
 }
 
 /** Speculative GET /portfolio/:addr — same-origin, valid only when `address` matches. */
-export function readBootstrappedPortfolio(address: string | undefined): PortfolioSnapshot | undefined {
+export function readBootstrappedPortfolio(
+  address: string | undefined,
+): PortfolioSnapshot | undefined {
   if (typeof window === 'undefined' || !address) return undefined;
   const p = window.__REVALON_BOOT__?.prefetchedPortfolio;
   if (!p || p.address !== address.toLowerCase()) return undefined;
@@ -25,7 +27,9 @@ export function readBootstrappedPortfolio(address: string | undefined): Portfoli
   return p.data;
 }
 
-export function readBootstrappedPortfolioUpdatedAt(address: string | undefined): number | undefined {
+export function readBootstrappedPortfolioUpdatedAt(
+  address: string | undefined,
+): number | undefined {
   if (typeof window === 'undefined' || !address) return undefined;
   const p = window.__REVALON_BOOT__?.prefetchedPortfolio;
   if (!p || p.address !== address.toLowerCase()) return undefined;
