@@ -86,7 +86,8 @@ const mintTestPositionsAbi = [
   },
 ] as const;
 
-export function useMintCtfPositions() {
+export function useMintCtfPositions(walletAddress: string | undefined) {
+  const qc = useQueryClient();
   const { writeContractAsync, isPending, error } = useWriteContract();
   return {
     isPending,
@@ -106,6 +107,10 @@ export function useMintCtfPositions() {
         condition_id_prefix: params.conditionId.slice(0, 10),
         tx_hash: hash,
       });
+      if (walletAddress) {
+        qc.invalidateQueries({ queryKey: ['portfolio', walletAddress] });
+        qc.invalidateQueries({ queryKey: ['faucet', 'status', walletAddress] });
+      }
       return hash;
     },
   };

@@ -12,6 +12,7 @@ import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useLoans } from '@/hooks/useLoans';
+import { useFaucetStatus } from '@/hooks/useFaucet';
 import { useSystemStatus } from '@/hooks/useAdmin';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ export default function PortfolioPage() {
   const hasToken = useHasUsableAccessToken();
 
   const portfolio = usePortfolio(wallet);
+  const faucetStatus = useFaucetStatus(wallet);
   const lender = useLenderPosition(wallet);
   const stats = usePoolStats();
   const status = useSystemStatus();
@@ -45,6 +47,9 @@ export default function PortfolioPage() {
 
   const hasLenderPosition = !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
+  const hasStablecoins =
+    BigInt(faucetStatus.data?.balancePusdAtomic ?? '0') > 0n ||
+    BigInt(faucetStatus.data?.balanceUsdcAtomic ?? '0') > 0n;
 
   const loanRows = useMemo(() => loans.data?.loans ?? [], [loans.data?.loans]);
   const pendingOpens = useMemo(() => loans.data?.pendingOpens ?? [], [loans.data?.pendingOpens]);
@@ -138,37 +143,59 @@ export default function PortfolioPage() {
   }
 
   if (showOnboarding) {
+    const step1Done = hasStablecoins;
+    const step2Done = hasPositions;
     return (
       <div className="mx-auto max-w-4xl space-y-6">
         <Card className={surfacePremium}>
           <CardHeader className="space-y-2 pb-2">
             <p className="eyebrow">Onboarding</p>
             <CardTitle className="text-2xl font-semibold tracking-tight md:text-3xl">
-              Your wallet is connected. Let&apos;s unlock borrow capacity.
+              {step1Done && !step2Done
+                ? 'Stablecoins claimed — mint mock positions next.'
+                : 'Your wallet is connected. Let\u2019s unlock borrow capacity.'}
             </CardTitle>
             <p className="text-[15px] text-[var(--text-muted)]">
-              One-time flow: Faucet → load portfolio → borrow. Positions sync automatically in the
-              background.
+              {step1Done && !step2Done
+                ? 'pUSD and USDC do not appear as portfolio legs. On the faucet, mint YES/NO for at least one allowlisted market, then refresh portfolio here.'
+                : 'One-time flow: Faucet stablecoins → mint CTF positions → load portfolio → borrow.'}
             </p>
           </CardHeader>
           <CardContent className="grid gap-3 pt-2 md:grid-cols-3">
             <Link href="/faucet">
-              <Button className="h-11 w-full rounded-full">1. Get test positions</Button>
+              <Button
+                className="h-11 w-full rounded-full"
+                variant={step1Done ? 'secondary' : 'default'}
+              >
+                {step1Done ? '1. Stablecoins ✓' : '1. Get test stablecoins'}
+              </Button>
+            </Link>
+            <Link href={step1Done ? '/faucet#step-2' : '/faucet'}>
+              <Button
+                className="h-11 w-full rounded-full"
+                variant={step2Done ? 'secondary' : step1Done ? 'default' : 'secondary'}
+              >
+                {step2Done ? '2. Positions ✓' : '2. Mint mock positions'}
+              </Button>
             </Link>
             <Button
-              variant="secondary"
+              variant="ghost"
               className="h-11 w-full rounded-full"
               disabled={!wallet || portfolio.isFetching}
               onClick={() => wallet && void portfolio.refetch()}
             >
-              {portfolio.isFetching ? 'Loading…' : '2. Load portfolio now'}
+              {portfolio.isFetching ? 'Refreshing…' : '3. Refresh portfolio'}
             </Button>
-            <Link href="/borrow">
-              <Button variant="ghost" className="h-11 w-full rounded-full">
-                3. Request signed quote
-              </Button>
-            </Link>
           </CardContent>
+          {step2Done ? (
+            <CardContent className="pt-0">
+              <Link href="/borrow">
+                <Button variant="ghost" className="h-11 w-full rounded-full">
+                  Request signed quote →
+                </Button>
+              </Link>
+            </CardContent>
+          ) : null}
         </Card>
       </div>
     );

@@ -1,0 +1,15 @@
+node_modules/
+.pnpm-store/
+.next/
+out/
+.turbo/
+dist/
+artifacts/
+cache/
+cache_forge/
+typechain/
+typechain-types/
+coverage/
+services/api/tmp/
+services/api/bin/
+*.log

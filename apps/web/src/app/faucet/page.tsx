@@ -17,6 +17,28 @@ import { Button } from '@/components/ui/button';
 
 const POL_DECIMALS = 18;
 
+function polClaimNote(receipt: {
+  polDripped?: boolean;
+  polWei?: string;
+  polSkipReason?: string;
+}): string {
+  if (receipt.polDripped && receipt.polWei && receipt.polWei !== '0') {
+    return ' including a POL gas top-up.';
+  }
+  switch (receipt.polSkipReason) {
+    case 'already_sufficient':
+      return ' POL top-up skipped — your wallet already has enough gas for minting.';
+    case 'deployer_low':
+      return ' POL top-up skipped — faucet deployer is low on POL (ask an admin to fund it).';
+    case 'disabled':
+      return ' POL drip is disabled on this environment.';
+    case 'send_failed':
+      return ' POL top-up failed to broadcast — try again or fund POL from another source.';
+    default:
+      return '.';
+  }
+}
+
 function formatPol(wei: string | undefined): string {
   if (!wei || wei === '0') return '0.000';
   try {
@@ -52,7 +74,7 @@ export default function FaucetPage() {
   const markets = useFaucetMarkets();
   const status = useFaucetStatus(wallet);
   const claim = useClaimFaucet();
-  const mintCtf = useMintCtfPositions();
+  const mintCtf = useMintCtfPositions(wallet);
 
   const [mintedMarkets, setMintedMarkets] = useState<Record<string, string>>({});
 
@@ -184,8 +206,9 @@ export default function FaucetPage() {
         {claim.data && (
           <div className="rounded-lg border border-revalon-line/70 bg-revalon-card/50 p-4 space-y-2">
             <div className="text-sm text-emerald-300">
-              pUSD + USDC sent — {claim.data.txHashes.length} transactions confirmed
-              {claim.data.polWei !== '0' ? ' including POL gas top-up.' : '.'}
+              pUSD + USDC sent — {claim.data.txHashes.length} transaction
+              {claim.data.txHashes.length === 1 ? '' : 's'} confirmed
+              {polClaimNote(claim.data)}
             </div>
             <div className="flex flex-wrap gap-2">
               {claim.data.txHashes.map((tx) => (
@@ -205,7 +228,7 @@ export default function FaucetPage() {
       </section>
 
       {/* ── Per-market CTF claim panel ──────────────────────────────── */}
-      <section className="card card-padded space-y-5">
+      <section id="step-2" className="card card-padded space-y-5 scroll-mt-8">
         <div>
           <h2 className="text-xl font-semibold text-[var(--text)]">
             Step 2 — Mint mock Polymarket positions

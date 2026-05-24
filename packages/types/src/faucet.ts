@@ -58,6 +58,12 @@ export interface FaucetClaimReceipt {
   pusdAtomic: AtomicAmount;
   usdcAtomic: AtomicAmount;
   polWei: string;
+  /** True when a native POL transfer was broadcast this claim. */
+  polDripped: boolean;
+  /**
+   * When polDripped is false: already_sufficient | deployer_low | disabled | send_failed | empty
+   */
+  polSkipReason?: string;
   marketsCount: number;
   claimedAt: number;
   nextClaimAt: number;

@@ -49,14 +49,16 @@ type StatusResponse struct {
 
 // ClaimReceipt is what POST /api/v1/faucet/claim returns.
 type ClaimReceipt struct {
-	Address      string   `json:"address"`
-	TxHashes     []string `json:"txHashes"`
-	PusdAtomic   string   `json:"pusdAtomic"`
-	UsdcAtomic   string   `json:"usdcAtomic"`
-	PolWei       string   `json:"polWei"`
-	MarketsCount int      `json:"marketsCount"`
-	ClaimedAt    int64    `json:"claimedAt"`
-	NextClaimAt  int64    `json:"nextClaimAt"`
+	Address       string   `json:"address"`
+	TxHashes      []string `json:"txHashes"`
+	PusdAtomic    string   `json:"pusdAtomic"`
+	UsdcAtomic    string   `json:"usdcAtomic"`
+	PolWei        string   `json:"polWei"`
+	PolDripped    bool     `json:"polDripped"`
+	PolSkipReason string   `json:"polSkipReason,omitempty"`
+	MarketsCount  int      `json:"marketsCount"`
+	ClaimedAt     int64    `json:"claimedAt"`
+	NextClaimAt   int64    `json:"nextClaimAt"`
 }
 
 // claimAmounts is the resolved set of testnet drip amounts for one claim.

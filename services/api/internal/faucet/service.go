@@ -270,33 +270,40 @@ func (s *Service) Claim(ctx context.Context, addr string, requestIP string) (*Cl
 	}
 	txHashes = append(txHashes, usdcHash.Hex())
 
-	// 4. POL drip — only if recipient is below the top-up threshold AND we have funds.
+	// 4. POL drip — only if recipient is below the top-up threshold AND deployer can fund it.
 	polWei := "0"
-	if !s.polDripDisabled && s.amounts.polDrip.Sign() > 0 {
-		shouldDrip := true
-		if s.amounts.polMinTopup.Sign() > 0 {
-			if cur, err := s.wallet.BalanceOf(pCtx, user); err == nil {
-				if cur.Cmp(s.amounts.polMinTopup) >= 0 {
-					shouldDrip = false
-				}
-			}
+	polDripped := false
+	polSkipReason := ""
+	if s.polDripDisabled {
+		polSkipReason = "disabled"
+	} else if s.amounts.polDrip.Sign() <= 0 {
+		polSkipReason = "empty"
+	} else if s.amounts.polMinTopup.Sign() > 0 {
+		if cur, err := s.wallet.BalanceOf(pCtx, user); err == nil && cur.Cmp(s.amounts.polMinTopup) >= 0 {
+			polSkipReason = "already_sufficient"
 		}
-		if shouldDrip {
-			if deployerBal, err := s.wallet.BalanceOf(pCtx, s.wallet.Address()); err == nil {
-				// Reserve at least 5x the drip for our own gas; refuse to drip if too low.
-				reserve := new(big.Int).Mul(s.amounts.polDrip, big.NewInt(5))
-				if deployerBal.Cmp(reserve) < 0 {
-					s.log.Warn("faucet: deployer POL too low — skipping drip",
-						zap.String("balance_wei", deployerBal.String()),
-						zap.String("wanted_drip_wei", s.amounts.polDrip.String()))
+	}
+	if polSkipReason == "" {
+		deployerBal, err := s.wallet.BalanceOf(pCtx, s.wallet.Address())
+		if err != nil {
+			polSkipReason = "deployer_low"
+			s.log.Warn("faucet: deployer balance read failed", zap.Error(err))
+		} else {
+			reserve := new(big.Int).Mul(s.amounts.polDrip, big.NewInt(5))
+			if deployerBal.Cmp(reserve) < 0 {
+				polSkipReason = "deployer_low"
+				s.log.Warn("faucet: deployer POL too low — skipping drip",
+					zap.String("balance_wei", deployerBal.String()),
+					zap.String("wanted_drip_wei", s.amounts.polDrip.String()))
+			} else {
+				polHash, err := s.wallet.SendNative(pCtx, user, s.amounts.polDrip)
+				if err != nil {
+					polSkipReason = "send_failed"
+					s.log.Warn("faucet: POL drip failed", zap.Error(err))
 				} else {
-					polHash, err := s.wallet.SendNative(pCtx, user, s.amounts.polDrip)
-					if err != nil {
-						s.log.Warn("faucet: POL drip failed", zap.Error(err))
-					} else {
-						txHashes = append(txHashes, polHash.Hex())
-						polWei = s.amounts.polDrip.String()
-					}
+					txHashes = append(txHashes, polHash.Hex())
+					polWei = s.amounts.polDrip.String()
+					polDripped = true
 				}
 			}
 		}
@@ -328,14 +335,16 @@ func (s *Service) Claim(ctx context.Context, addr string, requestIP string) (*Cl
 	}
 
 	return &ClaimReceipt{
-		Address:      addr,
-		TxHashes:     txHashes,
-		PusdAtomic:   s.amounts.pUSD.String(),
-		UsdcAtomic:   s.amounts.usdc.String(),
-		PolWei:       polWei,
-		MarketsCount: len(marketIDs),
-		ClaimedAt:    now.Unix(),
-		NextClaimAt:  now.Add(cooldownTTL(s.cooldownSecs)).Unix(),
+		Address:       addr,
+		TxHashes:      txHashes,
+		PusdAtomic:    s.amounts.pUSD.String(),
+		UsdcAtomic:    s.amounts.usdc.String(),
+		PolWei:        polWei,
+		PolDripped:    polDripped,
+		PolSkipReason: polSkipReason,
+		MarketsCount:  len(marketIDs),
+		ClaimedAt:     now.Unix(),
+		NextClaimAt:   now.Add(cooldownTTL(s.cooldownSecs)).Unix(),
 	}, nil
 }
 

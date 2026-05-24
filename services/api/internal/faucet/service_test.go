@@ -243,8 +243,11 @@ func TestClaim_HappyPath(t *testing.T) {
 		t.Errorf("UsdcAtomic = %s, want %s", got, want)
 	}
 	// pol drip should fire (user balance starts at 0 < 0.1 POL threshold).
-	if receipt.PolWei == "0" {
-		t.Errorf("expected POL drip, got 0")
+	if !receipt.PolDripped || receipt.PolWei == "0" {
+		t.Errorf("expected POL drip, got polDripped=%v polWei=%s", receipt.PolDripped, receipt.PolWei)
+	}
+	if receipt.PolSkipReason != "" {
+		t.Errorf("PolSkipReason = %q, want empty", receipt.PolSkipReason)
 	}
 	if got := receipt.MarketsCount; got != 2 {
 		t.Errorf("MarketsCount = %d, want 2", got)
@@ -264,6 +267,39 @@ func TestClaim_HappyPath(t *testing.T) {
 	if len(w.nativeCalls) != 1 {
 		t.Errorf("nativeCalls = %d, want 1", len(w.nativeCalls))
 	}
+}
+
+func TestClaim_SkipPolWhenBalanceSufficient(t *testing.T) {
+	svc, _, w, _ := newTestService(t)
+	user := common.HexToAddress("0x000000000000000000000000000000000000bbbb")
+	w.mu.Lock()
+	w.userBalances[user] = mustBigInt("500000000000000000") // 0.5 POL >= 0.1 min topup
+	w.mu.Unlock()
+
+	receipt, err := svc.Claim(context.Background(), user.Hex(), "1.2.3.4")
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if receipt.PolDripped {
+		t.Errorf("PolDripped = true, want false")
+	}
+	if receipt.PolSkipReason != "already_sufficient" {
+		t.Errorf("PolSkipReason = %q, want already_sufficient", receipt.PolSkipReason)
+	}
+	if len(receipt.TxHashes) != 2 {
+		t.Errorf("TxHashes len = %d, want 2 (pUSD + USDC only)", len(receipt.TxHashes))
+	}
+	if len(w.nativeCalls) != 0 {
+		t.Errorf("nativeCalls = %d, want 0", len(w.nativeCalls))
+	}
+}
+
+func mustBigInt(s string) *big.Int {
+	n, ok := new(big.Int).SetString(s, 10)
+	if !ok {
+		panic("bad big int: " + s)
+	}
+	return n
 }
 
 // ─── Cooldown ──────────────────────────────────────────────────────────
