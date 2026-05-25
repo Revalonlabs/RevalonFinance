@@ -37,52 +37,82 @@ export interface UseEnsureSignerResult {
   /** Lowercase target — useful for rendering. */
   target: string;
   /**
-   * Resolves the wallet that will sign for `target` and makes it active in
-   * wagmi. Rejects if no linked wallet matches (caller should prompt the
-   * user to link the right wallet in Privy).
+   * Resolves the render-time `target` and makes it active in wagmi. Rejects
+   * if no linked wallet matches (caller should prompt the user to link the
+   * right wallet in Privy).
    */
   ensure: () => Promise<ConnectedWallet>;
+  /**
+   * Imperative variant: resolves *any* address at submit time, ignoring the
+   * render-time `target`. Use this inside mutation bodies where the true
+   * required signer (e.g. `quote.borrower`) isn't known until the user
+   * presses the CTA. This is what guards against "I bound the hook to wallet
+   * A but the freshly-signed quote attests wallet B" race conditions.
+   */
+  resolve: (addr: string) => Promise<ConnectedWallet>;
 }
 
 export function useEnsureSigner(targetAddress: string | undefined): UseEnsureSignerResult {
   const { wallets } = useWallets();
-  const { wallet: active, setActiveWallet } = useActiveWallet();
+  const { wallet: rawActive, setActiveWallet } = useActiveWallet();
 
   const target = (targetAddress ?? '').trim().toLowerCase();
+
+  // Narrow `useActiveWallet().wallet` to the EVM variant. The Solana wallet
+  // shape doesn't have `chainId` / `getEthereumProvider`, so we just drop it —
+  // the repay/open flows are EVM-only.
+  const active = useMemo<ConnectedWallet | undefined>(() => {
+    if (!rawActive) return undefined;
+    return rawActive.type === 'ethereum' ? (rawActive as ConnectedWallet) : undefined;
+  }, [rawActive]);
 
   const available = useMemo(
     () => wallets.filter((w) => w.type === 'ethereum' && !!w.address),
     [wallets],
   );
 
-  const matches = !!target && !!active && active.address?.toLowerCase() === target;
+  const matches = !!target && !!active && active.address.toLowerCase() === target;
+
+  const resolve = useCallback(
+    async (addr: string): Promise<ConnectedWallet> => {
+      const wanted = (addr ?? '').trim().toLowerCase();
+      if (!wanted) {
+        throw new Error('useEnsureSigner.resolve: address is empty');
+      }
+      if (active && active.address.toLowerCase() === wanted) {
+        return active;
+      }
+      const match = available.find((w) => w.address.toLowerCase() === wanted);
+      if (!match) {
+        const linked = available.map((w) => w.address).join(', ');
+        throw new Error(
+          `This action must be signed from ${shorten(wanted)}. ` +
+            `That wallet isn't linked to your Privy account ` +
+            (linked
+              ? `(linked: ${linked}). Connect it via your wallet menu and retry.`
+              : `(no wallets linked). Connect that wallet via your wallet menu and retry.`),
+        );
+      }
+      setActiveWallet(match);
+      // wagmi can take a tick to flush its internal connector switch. Yield
+      // once so the very next `useWriteContract` call observes the new
+      // connector. (Without this, the first tx after a switch occasionally
+      // signs with the *previous* wallet because wagmi's connector ref is
+      // updated in a microtask.)
+      await new Promise((r) => setTimeout(r, 0));
+      return match;
+    },
+    [active, available, setActiveWallet],
+  );
 
   const ensure = useCallback(async (): Promise<ConnectedWallet> => {
     if (!target) {
       throw new Error('useEnsureSigner: target address is empty');
     }
-    if (active?.type === 'ethereum' && active.address.toLowerCase() === target) {
-      return active;
-    }
-    const match = available.find((w) => w.address.toLowerCase() === target);
-    if (!match) {
-      const linked = available.map((w) => w.address).join(', ');
-      throw new Error(
-        `This action must be signed from ${shorten(target)}. ` +
-          `That wallet isn't linked to your Privy account ` +
-          (linked
-            ? `(linked: ${linked}). Connect it in your wallet menu and retry.`
-            : `(no wallets linked). Connect that wallet in your wallet menu and retry.`),
-      );
-    }
-    await setActiveWallet(match);
-    // wagmi can take a tick to flush its internal connector switch. Yield once
-    // so the very next `useWriteContract` call observes the new connector.
-    await new Promise((r) => setTimeout(r, 0));
-    return match;
-  }, [active, available, setActiveWallet, target]);
+    return resolve(target);
+  }, [resolve, target]);
 
-  return { active, available, matches, target, ensure };
+  return { active, available, matches, target, ensure, resolve };
 }
 
 function shorten(addr: string): string {

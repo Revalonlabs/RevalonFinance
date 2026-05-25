@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useConnectWallet } from '@privy-io/react-auth';
 import { useRepayLoan, useRepayPreview } from '@/hooks/useLoans';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,7 +17,8 @@ import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import type { RepayPreview } from '@revalon/types';
-import { Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Loader2, ShieldCheck, AlertTriangle, Wallet } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface Props {
   loanId: string;
@@ -26,7 +28,11 @@ interface Props {
 
 export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
   const preview = useRepayPreview(open ? loanId : undefined);
-  const repay = useRepayLoan(loanId);
+  // Pass borrowerAddress so the hook can pre-resolve the required Privy
+  // wallet and the modal can render the wrong-wallet banner before the
+  // user clicks Repay (avoids burning a transaction that would revert
+  // with `LM: !borrower`).
+  const repay = useRepayLoan(loanId, preview.data?.borrowerAddress);
 
   // Close the modal automatically a few seconds after success.
   useEffect(() => {
@@ -39,6 +45,12 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
   const data = preview.data;
   const blocked = !data?.repayable;
   const insufficient = !!data && !data.hasSufficientBalance;
+  const wrongWallet = !!data?.borrowerAddress && !repay.signer.matches;
+  // Privy's connect-wallet modal — used by the banner when the loan's
+  // borrower wallet isn't in the current session's connected wallets list
+  // (e.g. MetaMask was linked at open time but the user has since signed
+  // back in via email and the extension never reconnected).
+  const { connectWallet } = useConnectWallet();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,6 +104,26 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
               </p>
             ) : null}
 
+            {wrongWallet && !blocked ? (
+              <WrongWalletBanner
+                required={data.borrowerAddress}
+                active={repay.signer.active?.address}
+                canSwitch={repay.signer.available.some(
+                  (w) => w.address.toLowerCase() === data.borrowerAddress.toLowerCase(),
+                )}
+                onSwitch={async () => {
+                  try {
+                    await repay.signer.ensure();
+                  } catch (e) {
+                    toast.error('Could not switch wallet', {
+                      description: e instanceof Error ? e.message : String(e),
+                    });
+                  }
+                }}
+                onConnect={() => connectWallet()}
+              />
+            ) : null}
+
             {blocked ? (
               <p className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-100">
                 {data.blockedReason ?? 'Loan is not in a repayable state.'}
@@ -120,7 +152,7 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
           </DialogClose>
           <Button
             className="h-10 rounded-full"
-            disabled={!data || blocked || insufficient || repay.isPending}
+            disabled={!data || blocked || insufficient || wrongWallet || repay.isPending}
             onClick={() => repay.repay()}
           >
             {repay.isPending ? (
@@ -128,6 +160,8 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
                 <Loader2 className="h-4 w-4 animate-spin" />
                 {repay.step === 'approve' ? 'Approving…' : 'Repaying…'}
               </span>
+            ) : wrongWallet ? (
+              'Switch wallet to continue'
             ) : data?.needsApproval ? (
               'Approve & repay'
             ) : (
@@ -218,6 +252,68 @@ function StepIndicator({
       ))}
     </ol>
   );
+}
+
+function WrongWalletBanner({
+  required,
+  active,
+  canSwitch,
+  onSwitch,
+  onConnect,
+}: {
+  required: string;
+  active?: string;
+  canSwitch: boolean;
+  onSwitch: () => void;
+  onConnect: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+      <p className="flex items-center gap-2 font-medium">
+        <Wallet className="h-3.5 w-3.5" />
+        Wrong wallet active
+      </p>
+      <p className="mt-1 leading-relaxed">
+        This loan was opened by <span className="font-mono">{shortAddr(required)}</span>
+        {active ? (
+          <>
+            {' '}
+            — but your active wallet is <span className="font-mono">{shortAddr(active)}</span>.
+          </>
+        ) : (
+          <>. No EVM wallet is currently active.</>
+        )}{' '}
+        {canSwitch
+          ? 'Switch to the borrower wallet to repay.'
+          : `Connect ${shortAddr(required)} to your Privy session and retry.`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {canSwitch ? (
+          <button
+            type="button"
+            onClick={onSwitch}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-400/10 px-3 py-1 text-[11px] font-medium text-amber-50 hover:bg-amber-400/20"
+          >
+            Switch to {shortAddr(required)}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onConnect}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-400/10 px-3 py-1 text-[11px] font-medium text-amber-50 hover:bg-amber-400/20"
+          >
+            Connect {shortAddr(required)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function shortAddr(addr: string): string {
+  if (!addr) return '';
+  if (addr.length < 10) return addr;
+  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
 
 function formatCountdown(secs: number) {

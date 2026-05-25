@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWriteContract, usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
@@ -6,6 +7,7 @@ import type { LoanListResponse, QuoteRequest, QuoteResponse } from '@revalon/typ
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
+import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 import { track } from '@/lib/analytics';
 import { eip1559GasOverrides } from '@/lib/eip1559-gas';
 import { formatTransactionError } from '@/lib/tx-errors';
@@ -157,10 +159,17 @@ const loanManagerOpenAbi = [
  * Returns the openLoan tx hash (the second one). Records the submission with
  * the API so the reconciler can match the LoanOpened event to the quoteId.
  */
-export function useOpenLoan() {
+export function useOpenLoan(target?: string) {
   const qc = useQueryClient();
   const publicClient = usePublicClient();
   const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
+  // openLoan guard #4 (`msg.sender == q.borrower`) and the implicit
+  // ERC-1155 transferFrom on CTF both require the active wagmi wallet to
+  // be the same address recorded in the signed quote. We bind the hook to
+  // an optional `target` so consumers that already know the borrower can
+  // render a wrong-wallet warning preemptively; the mutation also re-pins
+  // to `quote.borrower` at submit time so we never rely on stale UI state.
+  const ensureSigner = useEnsureSigner(target);
 
   const mutation = useMutation({
     mutationFn: async (vars: { quote: QuoteResponse; borrower: string }) => {
@@ -168,6 +177,17 @@ export function useOpenLoan() {
       if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
 
       const borrowerAddr = borrower as `0x${string}`;
+
+      // Bind wagmi to the quote's borrower address BEFORE any tx. We always
+      // re-pin against `quote.borrower` here (not the render-time `target`)
+      // so the active connector matches what the policy signer attested to.
+      // This is the imperative escape-hatch — even if a caller forgot to
+      // wire `target` for the render-time banner, the actual signer is
+      // still enforced. The CTF approval (setApprovalForAll) MUST come from
+      // this same wallet, otherwise the vault would receive operator rights
+      // from the wrong address and the subsequent openLoan would pull from
+      // the wrong CTF balance.
+      await ensureSigner.resolve(quote.borrower);
 
       const isApproved = (await publicClient.readContract({
         address: CTF_ADDRESS,
@@ -247,6 +267,8 @@ export function useOpenLoan() {
     ...mutation,
     isPending: mutation.isPending || walletBusy,
     error: mutation.error ?? walletErr,
+    /** Wrong-wallet diagnostics for the borrow UI. Undefined when no `target` was bound. */
+    signer: target ? ensureSigner : undefined,
   };
 }
 
@@ -317,15 +339,44 @@ export interface UseRepayLoanResult {
   isPending: boolean;
   error: unknown;
   txHash?: string;
+  /**
+   * Wrong-wallet diagnostics for the RepayLoanModal. The hook resolves the
+   * loan's required signer from the latest repay-preview so the UI can show
+   * which Privy-linked wallet (MetaMask, embedded, etc.) needs to be active
+   * before the user hits Repay.
+   */
+  signer: ReturnType<typeof useEnsureSigner>;
 }
 
-export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
+/**
+ * `useRepayLoan` walks the borrower through approve → repay → record. The
+ * wallet that signs both txs MUST be the loan's borrower address — the
+ * LoanManager's `repayFullAndClose` reverts with `LM: !borrower` otherwise.
+ *
+ * Privy + wagmi default to whichever wallet PrivyWalletAligner marked active
+ * for the session (typically `user.wallet.address`). For users with multiple
+ * linked wallets (MetaMask + embedded, MetaMask + Rabby, etc.) that primary
+ * is NOT necessarily the loan's borrower. `useEnsureSigner(preview.borrowerAddress)`
+ * switches wagmi to the matching connected wallet before signing, or throws
+ * a precise error the UI can surface as a "Switch to 0x… in MetaMask" hint.
+ *
+ * `previewBorrower` is supplied by the modal so the wrong-wallet banner can
+ * render before the user clicks the CTA. The mutation re-validates against
+ * the fresh on-chain preview at submit time to defend against stale state.
+ */
+export function useRepayLoan(
+  loanId: string | undefined,
+  previewBorrower?: string,
+): UseRepayLoanResult {
   const qc = useQueryClient();
   const publicClient = usePublicClient();
   const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
   const recordSubmission = useRecordRepaySubmission();
+  const ensureSigner = useEnsureSigner(previewBorrower);
 
-  let currentStep: RepayStep = 'idle';
+  // Step indicator state — drives the modal's progress UI. Each tx phase
+  // triggers a re-render so the modal can swap the label / spinner.
+  const [step, setStep] = useState<RepayStep>('idle');
 
   const mutation = useMutation({
     mutationFn: async (): Promise<string> => {
@@ -339,14 +390,24 @@ export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
         throw new Error(preview.blockedReason || 'Loan is not repayable.');
       }
 
+      // 2) Re-pin the active wagmi wallet to the loan's borrower. We always
+      //    trust the freshly fetched preview here over the render-time
+      //    `previewBorrower` (via `.resolve`, the imperative variant) so
+      //    the UI can never silently sign with the wrong wallet even if the
+      //    modal forgot to pass `previewBorrower` or the cached preview
+      //    drifted. The on-chain preview is treated as authoritative.
+      if (preview.borrowerAddress) {
+        await ensureSigner.resolve(preview.borrowerAddress);
+      }
+
       const settlement = preview.settlementAsset as `0x${string}`;
       const loanManager = preview.loanManagerAddress as `0x${string}`;
       const required = BigInt(preview.requiredAllowanceAtomic);
 
-      // 2) Approve if allowance < required. We approve exactly the required
+      // 3) Approve if allowance < required. We approve exactly the required
       //    amount (not max-uint) to keep the on-chain footprint conservative.
       if (preview.needsApproval) {
-        currentStep = 'approve';
+        setStep('approve');
         const gas = await eip1559GasOverrides(publicClient);
         const approveTx = await writeContractAsync({
           address: settlement,
@@ -359,8 +420,8 @@ export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
         await publicClient.waitForTransactionReceipt({ hash: approveTx });
       }
 
-      // 3) repayFullAndClose
-      currentStep = 'repay';
+      // 4) repayFullAndClose
+      setStep('repay');
       const gas2 = await eip1559GasOverrides(publicClient);
       const repayTx = await writeContractAsync({
         address: loanManager,
@@ -371,15 +432,15 @@ export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
         maxPriorityFeePerGas: gas2.maxPriorityFeePerGas,
       });
 
-      // 4) Record submission (best-effort; chain truth still wins via reconciler).
-      currentStep = 'recording';
+      // 5) Record submission (best-effort; chain truth still wins via reconciler).
+      setStep('recording');
       try {
         await recordSubmission.mutateAsync({ loanId, txHash: repayTx });
       } catch {
         // ignore — reconciler still picks it up from the LoanRepaid event
       }
 
-      currentStep = 'done';
+      setStep('done');
       track.loanSubmitted({
         quoteId: '', // not a quote-driven flow; reused event hook
         principalUsdc: preview.outstandingDebtAtomic,
@@ -401,9 +462,10 @@ export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
 
   return {
     repay: () => mutation.mutateAsync(),
-    step: currentStep,
+    step,
     isPending: mutation.isPending || walletBusy,
     error: mutation.error ?? walletErr,
     txHash: mutation.data,
+    signer: ensureSigner,
   };
 }
