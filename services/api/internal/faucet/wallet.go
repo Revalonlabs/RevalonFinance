@@ -176,6 +176,28 @@ func (w *Wallet) sendRaw(ctx context.Context, opts callOpts) (common.Hash, error
 	return signed.Hash(), nil
 }
 
+// SendCall is a public, ABI-aware wrapper around `sendRaw` so callers outside
+// the faucet package (e.g. the keeper) can submit signed transactions using
+// the same wallet semantics (mutex-serialised nonces, EIP-155 signing, 20%
+// gas-price bump, 25% gas-limit margin). Pass `gasLimit=0` to auto-estimate.
+//
+// This intentionally does NOT poll for receipts — callers that need a tx hash
+// only (fire-and-forget keeper jobs) avoid the latency, and callers that
+// need a receipt can use chain.TransactionReceipt themselves.
+func (w *Wallet) SendCall(
+	ctx context.Context,
+	to common.Address,
+	abiObj abi.ABI,
+	method string,
+	args ...any,
+) (common.Hash, error) {
+	data, err := abiObj.Pack(method, args...)
+	if err != nil {
+		return common.Hash{}, fmt.Errorf("faucet: pack %s: %w", method, err)
+	}
+	return w.sendRaw(ctx, callOpts{to: to, data: data})
+}
+
 // MintERC20 calls `mint(to, amount)` on a MockPUSD/MockUSDC and returns the tx hash.
 func (w *Wallet) MintERC20(ctx context.Context, token, to common.Address, amount *big.Int) (common.Hash, error) {
 	data, err := contracts.MintableERC20ABI.Pack("mint", to, amount)

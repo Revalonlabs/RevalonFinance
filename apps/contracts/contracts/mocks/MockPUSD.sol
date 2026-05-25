@@ -15,7 +15,14 @@ contract MockPUSD is ERC20, Ownable {
 
   mapping(address => uint256) public lastFaucetAt;
 
+  /// @notice Allowlist of contracts allowed to mint backing collateral. Set by
+  /// the owner; production deployments grant this to the MockCTF so faucet
+  /// positions land in the CTF with matching collateral (so merge/redeem can
+  /// pay out on testnet without manually pre-funding the CTF).
+  mapping(address => bool) public minters;
+
   event FaucetDrip(address indexed to, uint256 amount);
+  event MinterUpdated(address indexed minter, bool allowed);
 
   constructor(address initialOwner) ERC20('Revalon Test pUSD', 'tpUSD') Ownable(initialOwner) {}
 
@@ -24,6 +31,21 @@ contract MockPUSD is ERC20, Ownable {
   }
 
   function mint(address to, uint256 amount) external onlyOwner {
+    _mint(to, amount);
+  }
+
+  /**
+   * Owner-grantable mint capability. Used to allow MockCTF to back its
+   * faucet-issued test positions with real collateral so the merge / redeem
+   * paths return funds correctly on testnet.
+   */
+  function setMinter(address minter, bool allowed) external onlyOwner {
+    minters[minter] = allowed;
+    emit MinterUpdated(minter, allowed);
+  }
+
+  function mintByAllowed(address to, uint256 amount) external {
+    require(minters[msg.sender], 'MockPUSD: not minter');
     _mint(to, amount);
   }
 

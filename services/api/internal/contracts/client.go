@@ -230,3 +230,69 @@ func (c *Client) PoolBalanceOf(ctx context.Context, addr common.Address) (*big.I
 	}
 	return out[0].(*big.Int), nil
 }
+
+// ERC20BalanceOf returns the ERC20 balance of `owner` for the given token.
+// Returns zero when the chain client is nil/unconfigured so the API stays
+// graceful in pure-DB environments (CI, unit tests, demo).
+func (c *Client) ERC20BalanceOf(ctx context.Context, token, owner common.Address) (*big.Int, error) {
+	if c == nil || c.Client == nil || token == (common.Address{}) {
+		return new(big.Int), nil
+	}
+	out, err := c.CallView(ctx, ERC20ABI, token, "balanceOf", owner)
+	if err != nil {
+		return nil, fmt.Errorf("erc20 balanceOf: %w", err)
+	}
+	return out[0].(*big.Int), nil
+}
+
+// ERC20Allowance returns the (owner, spender) allowance for the token.
+func (c *Client) ERC20Allowance(ctx context.Context, token, owner, spender common.Address) (*big.Int, error) {
+	if c == nil || c.Client == nil || token == (common.Address{}) {
+		return new(big.Int), nil
+	}
+	out, err := c.CallView(ctx, ERC20ABI, token, "allowance", owner, spender)
+	if err != nil {
+		return nil, fmt.Errorf("erc20 allowance: %w", err)
+	}
+	return out[0].(*big.Int), nil
+}
+
+// CTFPayoutDenominator returns 0 until UMA has resolved the market and the
+// sum of payouts thereafter. The liquidation planner uses this to decide
+// merge-only vs redeem paths (see RelayLiquidationExecutor.executeRedeem).
+func (c *Client) CTFPayoutDenominator(ctx context.Context, conditionID [32]byte) (*big.Int, error) {
+	if c == nil || c.Client == nil || c.CTF == (common.Address{}) {
+		return new(big.Int), nil
+	}
+	out, err := c.CallView(ctx, ConditionalTokensABI, c.CTF, "payoutDenominator", conditionID)
+	if err != nil {
+		return nil, fmt.Errorf("ctf payoutDenominator: %w", err)
+	}
+	return out[0].(*big.Int), nil
+}
+
+// CTFPayoutNumerator returns payouts[index] for a resolved condition.
+// Used by the executor planner to map indexSet → winning side.
+func (c *Client) CTFPayoutNumerator(ctx context.Context, conditionID [32]byte, index *big.Int) (*big.Int, error) {
+	if c == nil || c.Client == nil || c.CTF == (common.Address{}) {
+		return new(big.Int), nil
+	}
+	out, err := c.CallView(ctx, ConditionalTokensABI, c.CTF, "payoutNumerators", conditionID, index)
+	if err != nil {
+		return nil, fmt.Errorf("ctf payoutNumerators: %w", err)
+	}
+	return out[0].(*big.Int), nil
+}
+
+// LoanManagerGracePeriod reads the configured grace window (seconds).
+func (c *Client) LoanManagerGracePeriod(ctx context.Context) (*big.Int, error) {
+	if c == nil || c.Client == nil || c.LoanManager == (common.Address{}) {
+		return new(big.Int), nil
+	}
+	out, err := c.CallView(ctx, LoanManagerABI, c.LoanManager, "gracePeriod")
+	if err != nil {
+		return nil, fmt.Errorf("lm gracePeriod: %w", err)
+	}
+	// uint48 decodes as *big.Int.
+	return out[0].(*big.Int), nil
+}

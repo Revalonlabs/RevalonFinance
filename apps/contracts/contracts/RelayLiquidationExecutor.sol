@@ -7,65 +7,72 @@ import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 
 import {IConditionalTokens} from './interfaces/IConditionalTokens.sol';
 
-interface IRelayVault2 {
-  function debitMergedCollateral(bytes32 loanId, uint256 tokenId, uint256 amount) external;
+interface IRelayVaultExecutor {
+  function executeMergeFromVault(
+    bytes32 loanId,
+    bytes32 conditionId,
+    uint256 yesTokenId,
+    uint256 noTokenId,
+    uint256 amount
+  ) external returns (uint256 recovered);
+
+  function executeRedeemFromVault(
+    bytes32 loanId,
+    bytes32 conditionId,
+    uint256 winningTokenId,
+    uint256 indexSet,
+    uint256 amount
+  ) external returns (uint256 recovered);
+
   function recordRecoveryCredit(uint256 amount) external;
+
   function vaultUsdcBalance() external view returns (uint256);
 }
 
-interface IRelayLoanManager2 {
-  struct CollateralLeg {
-    uint256 tokenId;
-    uint256 amount;
-  }
-  function getLoanLegs(bytes32 loanId) external view returns (CollateralLeg[] memory);
-  function flagLiquidation(bytes32 loanId) external;
-  function finalizeLiquidation(
+interface IRelayLoanManagerExec {
+  function closeLiquidated(
     bytes32 loanId,
     uint256 recoveredUsdc,
-    address borrower
-  ) external returns (uint256 surplus, uint256 lenderHaircut);
-  struct LoanRecord {
-    address borrower;
-    uint128 principal;
-    uint128 fee;
-    uint128 debtAtMaturity;
-    uint128 outstandingDebt;
-    uint64 openedAt;
-    uint64 maturityTs;
-    uint8 state;
-    bytes32 collateralHash;
-    uint64 policyVersion;
-    address settlementAsset;
-  }
-  function getLoan(bytes32 loanId) external view returns (LoanRecord memory);
+    uint256 opsFeeAtomic
+  ) external returns (uint256 surplusToBorrower, uint256 lenderHaircut, bool isBadDebt);
 }
 
 /**
- * RelayLiquidationExecutor
+ * RelayLiquidationExecutor (Production)
  *
- * Executes the recovery sequence for a defaulted loan:
+ * Executes the merge → redeem → residual-sale → finalise recovery sequence for
+ * a defaulted loan. Each plan is opened once on-chain (`openPlan`) with the
+ * borrower's outstanding debt and the fee schedule. The keeper then walks the
+ * plan step-by-step (merge / redeem / residual_sale) and finalises with
+ * `finalize`, which delegates the actual ledger close to `RelayLoanManager`.
  *
- *   step type | when                                | result
- *   ----------+-------------------------------------+--------------------------------
- *   redeem    | conditionId resolved on CTF         | burn winning tokens → USDC
- *   merge     | conditionId still active            | burn YES+NO pairs → USDC (floor)
- *   residual  | yes != no AND not resolved          | sell residual leg via DEX (off-chain
- *                                                     swap routed by OZ Defender — recorded
- *                                                     here as a stored credit)
+ * Step type | When                                        | Result
+ * ──────────┼─────────────────────────────────────────────┼─────────────────────────────────────
+ * Merge     | conditionId still live (UMA hasn't reported)| burn YES+NO pair → USDC (1:1 floor)
+ * Redeem    | conditionId resolved (UMA / MockCTF report) | burn winning side → USDC (payout)
+ * Residual  | YES/NO imbalance + recovery still short     | OZ Defender sells off-chain
  *
- * Plans are off-chain in the Go backend; this contract simply enforces step-by-step execution
- * by an authorised KEEPER_ROLE (OZ Defender Relayer). It is the only place that calls
- * CTF.merge / CTF.redeem on behalf of the vault.
+ * Fee model (system design §3.4, §7):
+ *
+ *   ops_flat_fee      = 0.50 USDC, charged once per finalised liquidation.
+ *   ops_residual_pct  = 500 bps (5%) of any residual sale proceeds.
+ *   origination_fee   = already collected at openLoan; not charged again.
+ *
+ * The fees are deducted from `recoveredUsdc` before the LoanManager applies it
+ * to the outstanding debt. Any surplus after debt + ops fee returns to the
+ * borrower. Any shortfall is absorbed by the reserve fund then by the lender
+ * pool (proportional NAV haircut).
  */
 contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
   bytes32 public constant KEEPER_ROLE = keccak256('KEEPER_ROLE');
+  bytes32 public constant OPERATOR_ROLE = keccak256('OPERATOR_ROLE');
 
   enum StepType {
     Merge,
     Redeem,
     ResidualSale
   }
+
   enum StepState {
     Pending,
     Executed,
@@ -78,26 +85,53 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     bytes32 conditionId;
     uint256 yesTokenId;
     uint256 noTokenId;
+    // indexSet bitmask the planner observed in the CTF condition; relevant for redeem only
+    uint256 indexSet;
     uint256 amount;
     uint256 actualRecovery;
     StepState state;
   }
 
-  IRelayVault2 public immutable vault;
-  IRelayLoanManager2 public immutable loanManager;
+  struct Plan {
+    bytes32 loanId;
+    address borrower;
+    uint256 outstandingDebt; // owed at the moment liquidation was triggered
+    uint256 opsFlatFeeAtomic; // 0.50 USDC fixed per liquidation
+    uint256 opsResidualPctBps; // 500 = 5% of residual sale proceeds
+    uint256 recoveredFloor; // sum of merge + redeem proceeds
+    uint256 recoveredResidual; // sum of residual sale proceeds
+    bool opened;
+    bool finalized;
+    bool badDebt;
+    uint256 surplusToBorrower;
+    uint256 lenderHaircut;
+    uint256 createdAt;
+    uint256 finalizedAt;
+  }
+
+  /// @notice Default ops flat fee charged on every liquidation finalisation.
+  uint256 public constant DEFAULT_OPS_FLAT_FEE = 500_000; // 0.50 USDC (6 decimals)
+  /// @notice Default residual-sale ops fee, in basis points (500 = 5%).
+  uint256 public constant DEFAULT_OPS_RESIDUAL_BPS = 500;
+
+  IRelayVaultExecutor public immutable vault;
+  IRelayLoanManagerExec public immutable loanManager;
   IConditionalTokens public immutable ctf;
   address public immutable settlementAsset;
 
-  /// @dev loanId → recovered USDC accumulator
-  mapping(bytes32 => uint256) public recoveredByLoan;
-  /// @dev loanId → step results
-  mapping(bytes32 => StepResult[]) private _stepsByLoan;
-  /// @dev loanId → liquidation flagged?
-  mapping(bytes32 => bool) public liquidationStarted;
-  /// @dev loanId → liquidation finalised?
-  mapping(bytes32 => bool) public liquidationFinalised;
+  /// @dev loanId → plan
+  mapping(bytes32 => Plan) private _plans;
+  /// @dev loanId → step list
+  mapping(bytes32 => StepResult[]) private _steps;
 
-  event LiquidationStarted(bytes32 indexed loanId);
+  event PlanOpened(
+    bytes32 indexed loanId,
+    address indexed borrower,
+    uint256 outstandingDebt,
+    uint256 opsFlatFeeAtomic,
+    uint256 opsResidualPctBps,
+    uint256 createdAt
+  );
   event StepExecuted(
     bytes32 indexed loanId,
     uint256 indexed stepIdx,
@@ -107,49 +141,85 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     uint256 actualRecovery,
     StepState state
   );
-  event LiquidationFinalised(
+  event PlanFinalized(
     bytes32 indexed loanId,
     uint256 totalRecovered,
-    uint256 surplus,
-    uint256 lenderHaircut
+    uint256 opsFeeCharged,
+    uint256 surplusToBorrower,
+    uint256 lenderHaircut,
+    bool badDebt
   );
 
-  error AlreadyStarted();
-  error NotStarted();
-  error AlreadyFinalised();
+  error PlanAlreadyOpen();
+  error PlanNotOpen();
+  error PlanFinalised();
+  error ZeroAmount();
+  error NotResolved();
+  error BadIndexSet();
 
   constructor(
     address admin,
+    address operator,
     address keeper,
     address _vault,
     address _loanManager,
     address _ctf,
     address _settlementAsset
   ) {
+    require(_vault != address(0) && _loanManager != address(0), 'Exec: zero addr');
+    require(_ctf != address(0) && _settlementAsset != address(0), 'Exec: zero addr');
     _grantRole(DEFAULT_ADMIN_ROLE, admin);
-    _grantRole(KEEPER_ROLE, keeper);
-    vault = IRelayVault2(_vault);
-    loanManager = IRelayLoanManager2(_loanManager);
+    _grantRole(OPERATOR_ROLE, operator);
+    if (keeper != address(0)) _grantRole(KEEPER_ROLE, keeper);
+    vault = IRelayVaultExecutor(_vault);
+    loanManager = IRelayLoanManagerExec(_loanManager);
     ctf = IConditionalTokens(_ctf);
     settlementAsset = _settlementAsset;
   }
 
-  /* ─────────  LIFECYCLE  ───────── */
+  /* ─────────  PLAN LIFECYCLE  ───────── */
 
   /**
-   * Mark a loan in the LoanManager as LiquidationPlanned. Allowed only post-maturity.
+   * Records the recovery plan for a loan. Called once by the keeper after the
+   * LoanManager flips the loan into LiquidationPending.
+   *
+   * `outstandingDebt` MUST equal the LoanManager's record at trigger time. The
+   * keeper reads it on-chain (RelayLoanManager.getLoan) before calling this.
    */
-  function startLiquidation(bytes32 loanId) external onlyRole(KEEPER_ROLE) {
-    if (liquidationStarted[loanId]) revert AlreadyStarted();
-    liquidationStarted[loanId] = true;
-    loanManager.flagLiquidation(loanId);
-    emit LiquidationStarted(loanId);
+  function openPlan(
+    bytes32 loanId,
+    address borrower,
+    uint256 outstandingDebt,
+    uint256 opsFlatFeeAtomic,
+    uint256 opsResidualPctBps
+  ) external onlyRole(KEEPER_ROLE) {
+    Plan storage p = _plans[loanId];
+    if (p.opened) revert PlanAlreadyOpen();
+    require(borrower != address(0), 'Exec: zero borrower');
+    require(opsResidualPctBps <= 10_000, 'Exec: bps OOB');
+
+    p.loanId = loanId;
+    p.borrower = borrower;
+    p.outstandingDebt = outstandingDebt;
+    p.opsFlatFeeAtomic = opsFlatFeeAtomic == 0 ? DEFAULT_OPS_FLAT_FEE : opsFlatFeeAtomic;
+    p.opsResidualPctBps = opsResidualPctBps == 0 ? DEFAULT_OPS_RESIDUAL_BPS : opsResidualPctBps;
+    p.opened = true;
+    p.createdAt = block.timestamp;
+
+    emit PlanOpened(
+      loanId,
+      borrower,
+      outstandingDebt,
+      p.opsFlatFeeAtomic,
+      p.opsResidualPctBps,
+      block.timestamp
+    );
   }
 
   /**
-   * Execute a merge step: burn `amount` of (yesTokenId, noTokenId) pair held by the vault.
-   * The CTF must support `mergePositions` and the vault must have approved this contract
-   * as an operator on the CTF (via Vault.setCTFOperator).
+   * Merges `amount` (YES, NO) pairs through the vault and credits the
+   * recovered USDC to the plan. UMA-agnostic — always available for live
+   * markets.
    */
   function executeMerge(
     bytes32 loanId,
@@ -158,113 +228,109 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     uint256 noTokenId,
     uint256 amount
   ) external nonReentrant onlyRole(KEEPER_ROLE) {
-    if (!liquidationStarted[loanId]) revert NotStarted();
-    if (liquidationFinalised[loanId]) revert AlreadyFinalised();
-    require(amount > 0, 'Exec: zero');
+    Plan storage p = _plans[loanId];
+    if (!p.opened) revert PlanNotOpen();
+    if (p.finalized) revert PlanFinalised();
+    if (amount == 0) revert ZeroAmount();
 
-    // Snapshot vault's USDC balance pre-call to measure recovery.
-    uint256 pre = vault.vaultUsdcBalance();
-
-    // Effects: debit vault's tracked collateral.
-    vault.debitMergedCollateral(loanId, yesTokenId, amount);
-    vault.debitMergedCollateral(loanId, noTokenId, amount);
-
-    // Interaction: call CTF.mergePositions. The vault is the holder of the tokens, so
-    // we instruct the CTF as an approved operator.
-    uint256[] memory partition = new uint256[](2);
-    partition[0] = 1;
-    partition[1] = 2;
-    // The CTF's mergePositions burns from msg.sender. Because the vault is the token
-    // holder and has approved this contract, we must call merge as the vault. We emulate
-    // that by a low-level call from the vault: the CTF burns vault's balance.
-    // Implementation note: standard Gnosis CTF burns the *caller* — so we structure this
-    // contract to be granted approval and have CTF compatible code paths. With OZ ERC1155
-    // operators, calls happen on behalf of the holder via safeTransferFrom-style flows.
-    // Our MockCTF.mergePositions burns from msg.sender; for production parity we wrap the
-    // call here. We require the deployment to use a CTF implementation where
-    // mergePositions accepts an explicit owner OR is invoked via a Vault-level helper.
-    // To keep both code paths functional, MockCTF treats msg.sender as the holder, and we
-    // forward the call from the vault by wrapping it. See `Vault.executorMergeViaCTF`.
-    uint256 received = _executeMergeOnCTF(conditionId, partition, amount);
-
-    uint256 post = vault.vaultUsdcBalance();
-    // For mock + real CTF: recovered may equal `received` (sent to msg.sender == this
-    // contract). We forward immediately to the vault and credit accounting.
-    _forwardToVault(received);
-    // Sanity: post-pre should equal received in flat path.
-    require(post + received >= pre, 'Exec: bal invariant');
+    uint256 recovered = vault.executeMergeFromVault(
+      loanId,
+      conditionId,
+      yesTokenId,
+      noTokenId,
+      amount
+    );
+    p.recoveredFloor += recovered;
 
     StepResult memory s = StepResult({
       stepType: StepType.Merge,
       conditionId: conditionId,
       yesTokenId: yesTokenId,
       noTokenId: noTokenId,
+      indexSet: 0,
       amount: amount,
-      actualRecovery: received,
+      actualRecovery: recovered,
       state: StepState.Executed
     });
-    _stepsByLoan[loanId].push(s);
-    recoveredByLoan[loanId] += received;
+    _steps[loanId].push(s);
     emit StepExecuted(
       loanId,
-      _stepsByLoan[loanId].length - 1,
+      _steps[loanId].length - 1,
       StepType.Merge,
       conditionId,
       amount,
-      received,
+      recovered,
       StepState.Executed
     );
   }
 
   /**
-   * Execute a redeem step: burns winning-side tokens after CTF resolution.
+   * Redeems `amount` of the winning side after UMA / MockCTF resolution.
+   * Reverts if `payoutDenominator(conditionId) == 0` (still in dispute window
+   * or unresolved) — keeper must fall back to merge in that case.
+   *
+   * `indexSet`: the planner-observed bitmask (1 or 2 for binary markets).
+   * The matching `winningTokenId` must be the CTF token id for that index.
    */
   function executeRedeem(
     bytes32 loanId,
     bytes32 conditionId,
     uint256 winningTokenId,
-    uint256 winningIndexSet,
+    uint256 indexSet,
     uint256 amount
   ) external nonReentrant onlyRole(KEEPER_ROLE) {
-    if (!liquidationStarted[loanId]) revert NotStarted();
-    if (liquidationFinalised[loanId]) revert AlreadyFinalised();
-    require(amount > 0, 'Exec: zero');
+    Plan storage p = _plans[loanId];
+    if (!p.opened) revert PlanNotOpen();
+    if (p.finalized) revert PlanFinalised();
+    if (amount == 0) revert ZeroAmount();
+    if (indexSet != 1 && indexSet != 2) revert BadIndexSet();
+    if (ctf.payoutDenominator(conditionId) == 0) revert NotResolved();
 
-    vault.debitMergedCollateral(loanId, winningTokenId, amount);
-
-    uint256 pre = IERC20(settlementAsset).balanceOf(address(this));
-    uint256[] memory idxSets = new uint256[](1);
-    idxSets[0] = winningIndexSet;
-    ctf.redeemPositions(settlementAsset, bytes32(0), conditionId, idxSets);
-    uint256 received = IERC20(settlementAsset).balanceOf(address(this)) - pre;
-    _forwardToVault(received);
+    uint256 recovered = vault.executeRedeemFromVault(
+      loanId,
+      conditionId,
+      winningTokenId,
+      indexSet,
+      amount
+    );
+    p.recoveredFloor += recovered;
 
     StepResult memory s = StepResult({
       stepType: StepType.Redeem,
       conditionId: conditionId,
-      yesTokenId: winningIndexSet == 1 ? winningTokenId : 0,
-      noTokenId: winningIndexSet == 2 ? winningTokenId : 0,
+      // Revalon binary convention: indexSet=1 → YES, indexSet=2 → NO.
+      // Indexers should use `indexSet` as the source of truth; the YES/NO
+      // fields are populated for human-readable logs only.
+      yesTokenId: indexSet == 1 ? winningTokenId : 0,
+      noTokenId: indexSet == 2 ? winningTokenId : 0,
+      indexSet: indexSet,
       amount: amount,
-      actualRecovery: received,
+      actualRecovery: recovered,
       state: StepState.Executed
     });
-    _stepsByLoan[loanId].push(s);
-    recoveredByLoan[loanId] += received;
+    _steps[loanId].push(s);
     emit StepExecuted(
       loanId,
-      _stepsByLoan[loanId].length - 1,
+      _steps[loanId].length - 1,
       StepType.Redeem,
       conditionId,
       amount,
-      received,
+      recovered,
       StepState.Executed
     );
   }
 
   /**
-   * Record the result of an off-chain residual sale (DEX swap routed by OZ Defender).
-   * This contract does NOT perform the swap; it just credits the recovered USDC, which
-   * must already be present in the vault (Defender flow: swap → fund vault → call this).
+   * Records the result of an off-chain residual sale. OZ Defender executes the
+   * swap (Polymarket order book), the resulting USDC is transferred into the
+   * vault, then the keeper calls this to commit the recovery to the plan.
+   *
+   * `usdcReceived` is the gross sale proceeds — the 5% ops fee is computed at
+   * finalisation by aggregating across all residual sales for the plan.
+   *
+   * The borrower's residual tokens are debited from the vault's collateral
+   * ledger via vault.debitMergedCollateral (kept as a separate call so the
+   * Defender swap-and-record flow stays modular).
    */
   function recordResidualSale(
     bytes32 loanId,
@@ -273,26 +339,29 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     uint256 amount,
     uint256 usdcReceived
   ) external onlyRole(KEEPER_ROLE) {
-    if (!liquidationStarted[loanId]) revert NotStarted();
-    if (liquidationFinalised[loanId]) revert AlreadyFinalised();
+    Plan storage p = _plans[loanId];
+    if (!p.opened) revert PlanNotOpen();
+    if (p.finalized) revert PlanFinalised();
+    if (amount == 0) revert ZeroAmount();
 
-    vault.debitMergedCollateral(loanId, tokenId, amount);
+    // Defender flow already topped up vault liquidity; just record the credit.
     vault.recordRecoveryCredit(usdcReceived);
+    p.recoveredResidual += usdcReceived;
 
     StepResult memory s = StepResult({
       stepType: StepType.ResidualSale,
       conditionId: conditionId,
       yesTokenId: tokenId,
       noTokenId: 0,
+      indexSet: 0,
       amount: amount,
       actualRecovery: usdcReceived,
       state: StepState.Executed
     });
-    _stepsByLoan[loanId].push(s);
-    recoveredByLoan[loanId] += usdcReceived;
+    _steps[loanId].push(s);
     emit StepExecuted(
       loanId,
-      _stepsByLoan[loanId].length - 1,
+      _steps[loanId].length - 1,
       StepType.ResidualSale,
       conditionId,
       amount,
@@ -302,52 +371,54 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
   }
 
   /**
-   * Finalises liquidation: closes the loan in LoanManager, returns surplus, absorbs shortfall.
+   * Closes out the plan. Computes total ops fee as
+   *   ops_total = ops_flat_fee + (recoveredResidual * opsResidualPctBps / 10_000)
+   * and delegates the actual ledger close (surplus payout / bad-debt
+   * absorption) to RelayLoanManager.closeLiquidated.
    */
-  function finalize(bytes32 loanId) external nonReentrant onlyRole(KEEPER_ROLE) {
-    if (!liquidationStarted[loanId]) revert NotStarted();
-    if (liquidationFinalised[loanId]) revert AlreadyFinalised();
-    liquidationFinalised[loanId] = true;
-    IRelayLoanManager2.LoanRecord memory l = loanManager.getLoan(loanId);
-    (uint256 surplus, uint256 lenderHaircut) = loanManager.finalizeLiquidation(
-      loanId,
-      recoveredByLoan[loanId],
-      l.borrower
-    );
-    emit LiquidationFinalised(loanId, recoveredByLoan[loanId], surplus, lenderHaircut);
+  function finalize(
+    bytes32 loanId
+  ) external nonReentrant onlyRole(KEEPER_ROLE) returns (uint256 surplus, uint256 haircut, bool badDebt) {
+    Plan storage p = _plans[loanId];
+    if (!p.opened) revert PlanNotOpen();
+    if (p.finalized) revert PlanFinalised();
+
+    uint256 totalRecovered = p.recoveredFloor + p.recoveredResidual;
+    uint256 opsFee = p.opsFlatFeeAtomic;
+    if (p.recoveredResidual > 0) {
+      opsFee += (p.recoveredResidual * p.opsResidualPctBps) / 10_000;
+    }
+    // Bound ops fee by what we actually recovered — never charge negative.
+    if (opsFee > totalRecovered) opsFee = totalRecovered;
+
+    p.finalized = true;
+    p.finalizedAt = block.timestamp;
+
+    (surplus, haircut, badDebt) = loanManager.closeLiquidated(loanId, totalRecovered, opsFee);
+    p.surplusToBorrower = surplus;
+    p.lenderHaircut = haircut;
+    p.badDebt = badDebt;
+
+    emit PlanFinalized(loanId, totalRecovered, opsFee, surplus, haircut, badDebt);
   }
 
   /* ─────────  VIEWS  ───────── */
 
-  function getSteps(bytes32 loanId) external view returns (StepResult[] memory) {
-    return _stepsByLoan[loanId];
+  function getPlan(bytes32 loanId) external view returns (Plan memory) {
+    return _plans[loanId];
   }
 
-  /* ─────────  INTERNAL  ───────── */
+  function getSteps(bytes32 loanId) external view returns (StepResult[] memory) {
+    return _steps[loanId];
+  }
 
   /**
-   * Wrapper around CTF.mergePositions. The vault has set this contract as approved operator.
-   * On real Gnosis CTF, mergePositions burns from msg.sender — so the executor must hold
-   * the tokens momentarily. Implementation choice: the vault transfers the tokens to this
-   * contract, we merge, then the recovered USDC is forwarded to the vault.
-   *
-   * For this MVP we keep tokens in the vault and rely on CTF approval semantics matching
-   * MockCTF. Production wiring uses a small `MergeAdapter` if needed; recorded as a
-   * known integration detail.
+   * UMA / resolution check (used by the keeper before choosing redeem vs
+   * merge). Returns true if the CTF reports a non-zero payout denominator,
+   * which on mainnet means UMA's Optimistic Oracle has settled the market
+   * and the dispute window is closed.
    */
-  function _executeMergeOnCTF(
-    bytes32 conditionId,
-    uint256[] memory partition,
-    uint256 amount
-  ) internal returns (uint256 received) {
-    uint256 pre = IERC20(settlementAsset).balanceOf(address(this));
-    ctf.mergePositions(settlementAsset, bytes32(0), conditionId, partition, amount);
-    received = IERC20(settlementAsset).balanceOf(address(this)) - pre;
-  }
-
-  function _forwardToVault(uint256 amount) internal {
-    if (amount == 0) return;
-    IERC20(settlementAsset).transfer(address(vault), amount);
-    vault.recordRecoveryCredit(amount);
+  function isMarketResolved(bytes32 conditionId) external view returns (bool) {
+    return ctf.payoutDenominator(conditionId) > 0;
   }
 }

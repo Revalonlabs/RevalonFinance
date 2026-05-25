@@ -40,6 +40,20 @@ interface IRelayLendingPool {
  * disburses USDC to the borrower, and records the loan. Repayment closes the loan and
  * routes the fee through the LendingPool.accrueYield split.
  *
+ * Loan lifecycle:
+ *
+ *   Active ──repayFullAndClose──► Repaid
+ *      │
+ *      └─(maturityTs)─► Overdue ──repayFullAndClose──► Repaid
+ *                           │
+ *                           └─(gracePeriodEnds)─► LiquidationPending
+ *                                                       │
+ *                                                       └─closeLiquidated─► Liquidated
+ *
+ *   Repay is permitted in BOTH Active and Overdue states (no late fee in v1).
+ *   Only the keeper (KEEPER_ROLE) can transition Active→Overdue and Overdue→Pending.
+ *   Only the executor (EXECUTOR_ROLE) can finalise a liquidation.
+ *
  * The 7 mandatory openLoan guards (system design §5.2):
  *   1.  q.expiresAt > block.timestamp                  (quote not expired)
  *   2.  consumedQuoteHash[hash] == false               (quote not consumed)
@@ -56,6 +70,10 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
   using ECDSA for bytes32;
 
   bytes32 public constant ADMIN_ROLE = keccak256('ADMIN_ROLE');
+  /// @notice Keeper role: may flip Active→Overdue and Overdue→LiquidationPending.
+  bytes32 public constant KEEPER_ROLE = keccak256('KEEPER_ROLE');
+  /// @notice Executor role: may finalise a liquidation. Granted to RelayLiquidationExecutor.
+  bytes32 public constant EXECUTOR_ROLE = keccak256('EXECUTOR_ROLE');
 
   /// EIP-712 typed-data type hashes
   bytes32 public constant QUOTE_TYPEHASH =
@@ -63,12 +81,20 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
       'Quote(address borrower,uint256 principal,uint256 fee,uint256 debtAtMaturity,uint64 maturityTs,uint64 expiresAt,bytes32 collateralHash,uint64 policyVersion,bytes32 nonce,address settlementAsset)'
     );
 
+  /// @notice Default 48 hour grace window between maturity and liquidation. The
+  /// constructor accepts an override so testnet deployments can shorten it for
+  /// rapid demo cycles. Stored mutable so governance can update it once a
+  /// timelock proposal lands; the constructor seeds the immutable default.
+  uint48 public constant DEFAULT_GRACE_PERIOD = 48 hours;
+  uint48 public gracePeriod;
+
   enum LoanState {
-    None,
-    Active,
-    Repaid,
-    LiquidationPlanned,
-    Liquidated
+    None, // 0 — unused
+    Active, // 1 — open, before maturity
+    Repaid, // 2 — closed via repayFullAndClose
+    Overdue, // 3 — matured but within grace period
+    LiquidationPending, // 4 — grace expired, executor scheduled
+    Liquidated // 5 — closed by executor (closeLiquidated)
   }
 
   struct Quote {
@@ -101,12 +127,19 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     bytes32 collateralHash;
     uint64 policyVersion;
     address settlementAsset;
+    /// @notice Wall-clock at which the loan flipped Active→Overdue (set by markOverdue).
+    uint48 gracePeriodEndsAt;
+    /// @notice True when liquidation closed without fully recovering the debt.
+    bool badDebt;
   }
 
   IRelayVault public immutable vault;
   RelayPolicyRegistry public immutable policyRegistry;
   IRelayLendingPool public immutable lendingPool;
   address public immutable conditionalTokens;
+  /// @notice Where ops-fee proceeds from liquidations go (also receives the
+  /// treasury share of repaid fees through LendingPool.accrueYield).
+  address public treasury;
 
   /// @dev quoteHash → consumed flag
   mapping(bytes32 => bool) public consumedQuoteHash;
@@ -139,12 +172,21 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     uint256 totalRepaid,
     uint256 fee
   );
-  event LiquidationPlanned(bytes32 indexed loanId);
+  /// @notice Emitted when a matured loan enters the 48h grace window.
+  event LoanOverdue(bytes32 indexed loanId, uint64 maturedAt, uint48 gracePeriodEndsAt);
+  /// @notice Emitted when grace expires and the executor is cleared to start recovery.
+  event LiquidationTriggered(bytes32 indexed loanId, uint256 triggeredAt);
+  /// @notice Emitted from closeLiquidated after the executor finalises recovery.
   event LoanClosedByLiquidation(
     bytes32 indexed loanId,
     uint256 recoveredUsdc,
-    uint256 surplusToBorrower
+    uint256 opsFeeAtomic,
+    uint256 surplusToBorrower,
+    uint256 lenderHaircut,
+    bool badDebt
   );
+  event GracePeriodUpdated(uint48 oldValue, uint48 newValue);
+  event TreasuryUpdated(address indexed previousTreasury, address indexed newTreasury);
 
   error QuoteExpired();
   error QuoteAlreadyUsed();
@@ -157,11 +199,20 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
   error PolicyVersionMismatch();
   error PrincipalOutOfRange();
   error TermOutOfRange();
-  error LoanNotActive();
+  error LoanNotRepayable();
   error WrongAsset();
+  error NotMatured();
+  error NotOverdue();
+  error GraceStillActive();
+  error BadState();
 
   modifier onlyExecutor() {
-    require(hasRole(ADMIN_ROLE, msg.sender), 'LM: !executor');
+    require(hasRole(EXECUTOR_ROLE, msg.sender) || hasRole(ADMIN_ROLE, msg.sender), 'LM: !executor');
+    _;
+  }
+
+  modifier onlyKeeper() {
+    require(hasRole(KEEPER_ROLE, msg.sender) || hasRole(ADMIN_ROLE, msg.sender), 'LM: !keeper');
     _;
   }
 
@@ -170,18 +221,41 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     address _vault,
     address _registry,
     address _pool,
-    address _ctf
+    address _ctf,
+    address _treasury,
+    uint48 _gracePeriod
   ) EIP712('RevalonLoanManager', '1') {
     require(
       _vault != address(0) && _registry != address(0) && _pool != address(0),
       'LM: zero addr'
     );
+    require(_treasury != address(0), 'LM: zero treasury');
     _grantRole(DEFAULT_ADMIN_ROLE, admin);
     _grantRole(ADMIN_ROLE, admin);
     vault = IRelayVault(_vault);
     policyRegistry = RelayPolicyRegistry(_registry);
     lendingPool = IRelayLendingPool(_pool);
     conditionalTokens = _ctf;
+    treasury = _treasury;
+    gracePeriod = _gracePeriod == 0 ? DEFAULT_GRACE_PERIOD : _gracePeriod;
+  }
+
+  /* ───────────────────  GOVERNANCE  ─────────────────── */
+
+  /**
+   * Updates the grace window. Mainnet should pin this to 48h; testnet can
+   * lower it (e.g. 10 minutes) for accelerated liquidation demos.
+   */
+  function setGracePeriod(uint48 newValue) external onlyRole(ADMIN_ROLE) {
+    require(newValue > 0 && newValue <= 30 days, 'LM: grace OOB');
+    emit GracePeriodUpdated(gracePeriod, newValue);
+    gracePeriod = newValue;
+  }
+
+  function setTreasury(address newTreasury) external onlyRole(ADMIN_ROLE) {
+    require(newTreasury != address(0), 'LM: zero treasury');
+    emit TreasuryUpdated(treasury, newTreasury);
+    treasury = newTreasury;
   }
 
   /* ───────────────────  OPEN LOAN  ─────────────────── */
@@ -207,8 +281,6 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     if (q.borrower != msg.sender) revert WrongBorrower();
     // Policy version matches active
     if (q.policyVersion != policyRegistry.policyVersion()) revert PolicyVersionMismatch();
-    // Settlement asset must match policy's expected asset (vault's settlement asset).
-    // (We can't read vault.settlementAsset() in interface; trust the deployment wiring.)
 
     // Term & principal sanity (we trust signed quote but this is cheap defence-in-depth).
     if (q.principal < policyRegistry.minLoanPrincipal()) revert PrincipalOutOfRange();
@@ -258,7 +330,9 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
       state: LoanState.Active,
       collateralHash: q.collateralHash,
       policyVersion: q.policyVersion,
-      settlementAsset: q.settlementAsset
+      settlementAsset: q.settlementAsset,
+      gracePeriodEndsAt: 0,
+      badDebt: false
     });
     outstandingByBorrower[q.borrower] = newOutstanding;
     globalOutstanding += q.principal;
@@ -293,11 +367,17 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
   /* ───────────────────  REPAY LOAN  ─────────────────── */
 
   /**
-   * Borrower pays back the full outstanding debt (principal + fee) and reclaims collateral.
+   * Borrower pays back the full outstanding debt (principal + origination fee)
+   * and reclaims collateral. Accepted from BOTH `Active` and `Overdue` states —
+   * the grace period exists precisely so borrowers can repay penalty-free for
+   * 48 hours past maturity (system design §2.4).
+   *
+   * Liquidation-pending loans MUST go through the executor — repay is locked
+   * once the keeper has begun the recovery sequence.
    */
   function repayFullAndClose(bytes32 loanId) external nonReentrant {
     LoanRecord storage l = _loans[loanId];
-    if (l.state != LoanState.Active) revert LoanNotActive();
+    if (l.state != LoanState.Active && l.state != LoanState.Overdue) revert LoanNotRepayable();
     require(l.borrower == msg.sender, 'LM: !borrower');
 
     uint256 totalRepay = uint256(l.outstandingDebt);
@@ -329,54 +409,148 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     emit LoanRepaid(loanId, msg.sender, totalRepay, fee);
   }
 
-  /* ───────────────────  LIQUIDATION HOOKS  ─────────────────── */
+  /* ───────────────────  KEEPER TRANSITIONS  ─────────────────── */
 
-  function flagLiquidation(bytes32 loanId) external onlyExecutor {
+  /**
+   * Flips an active loan whose maturity has passed into Overdue. Borrower
+   * still has `gracePeriod` to repay penalty-free; only after that the
+   * executor may be cleared via `triggerLiquidation`.
+   *
+   * Idempotent — calling twice for the same loanId silently no-ops if already
+   * Overdue (so the keeper job stays simple even with retries).
+   */
+  function markOverdue(bytes32 loanId) external onlyKeeper {
     LoanRecord storage l = _loans[loanId];
-    if (l.state != LoanState.Active) revert LoanNotActive();
-    require(block.timestamp >= l.maturityTs, 'LM: not matured');
-    l.state = LoanState.LiquidationPlanned;
-    emit LiquidationPlanned(loanId);
+    if (l.state == LoanState.Overdue || l.state == LoanState.LiquidationPending) {
+      return; // already past Active; nothing to do
+    }
+    if (l.state != LoanState.Active) revert BadState();
+    if (block.timestamp <= l.maturityTs) revert NotMatured();
+
+    l.state = LoanState.Overdue;
+    l.gracePeriodEndsAt = uint48(uint256(l.maturityTs) + gracePeriod);
+    emit LoanOverdue(loanId, l.maturityTs, l.gracePeriodEndsAt);
   }
 
   /**
-   * Closes a loan after liquidation execution. `recoveredUsdc` is the total USDC produced
-   * by the liquidation recovery sequence. Surplus over outstanding debt is returned to
-   * borrower; shortfall is absorbed by reserve / lender NAV via LendingPool.absorbBadDebt.
+   * Confirms that the grace window has expired and authorises the executor to
+   * begin recovery. The executor MUST observe `LiquidationPending` (or its own
+   * post-trigger state in DB) before invoking any merge/redeem/sell step.
+   *
+   * Idempotent.
    */
-  function finalizeLiquidation(
+  function triggerLiquidation(bytes32 loanId) external onlyKeeper {
+    LoanRecord storage l = _loans[loanId];
+    if (l.state == LoanState.LiquidationPending) return;
+    if (l.state != LoanState.Overdue) revert NotOverdue();
+    if (block.timestamp <= l.gracePeriodEndsAt) revert GraceStillActive();
+
+    l.state = LoanState.LiquidationPending;
+    emit LiquidationTriggered(loanId, block.timestamp);
+  }
+
+  /**
+   * Convenience for monitoring & debug — does NOT advance state.
+   */
+  function isGraceExpired(bytes32 loanId) external view returns (bool) {
+    LoanRecord storage l = _loans[loanId];
+    if (l.state != LoanState.Overdue) return false;
+    return block.timestamp > l.gracePeriodEndsAt;
+  }
+
+  /* ───────────────────  LIQUIDATION CLOSE  ─────────────────── */
+
+  /**
+   * Closes a loan after the executor has finished its recovery sequence.
+   * Called by RelayLiquidationExecutor (which holds EXECUTOR_ROLE).
+   *
+   * Fee waterfall (system design §3.2 + §7):
+   *
+   *   recoveredUsdc lives in the vault's `liquidityReserve` (the executor's
+   *   merge/redeem/residual-sale steps recorded credits there).
+   *
+   *   1. Treasury takes `opsFeeAtomic` first (0.50 USDC flat + 5% of any
+   *      residual sale proceeds). Bounded by `recoveredUsdc` — if the recovery
+   *      didn't even cover the ops fee, treasury gets whatever was recovered.
+   *   2. Remaining `available` is applied to outstanding debt. If `available
+   *      >= owed`, the surplus returns to the borrower. The fee component of
+   *      the recovered USDC (anything above principal) is run through
+   *      `lendingPool.accrueYield` — the 60/30/10 split.
+   *   3. If `available < owed`, the shortfall is absorbed via
+   *      `lendingPool.absorbBadDebt`: reserve fund first, then proportional
+   *      lender NAV haircut.
+   *
+   * Surplus is paid out from the vault to the borrower wallet (no automatic
+   * return of ERC-1155 collateral — at this point the underlying positions
+   * have already been merged / redeemed / sold).
+   */
+  function closeLiquidated(
     bytes32 loanId,
     uint256 recoveredUsdc,
-    address borrower
-  ) external onlyExecutor nonReentrant returns (uint256 surplus, uint256 lenderHaircut) {
+    uint256 opsFeeAtomic
+  )
+    external
+    onlyExecutor
+    nonReentrant
+    returns (uint256 surplusToBorrower, uint256 lenderHaircut, bool isBadDebt)
+  {
     LoanRecord storage l = _loans[loanId];
-    require(
-      l.state == LoanState.LiquidationPlanned || l.state == LoanState.Active,
-      'LM: bad state'
-    );
-    require(l.borrower == borrower, 'LM: borrower mismatch');
-
-    uint256 owed = l.outstandingDebt;
-    // Effects
-    l.state = LoanState.Liquidated;
-    l.outstandingDebt = 0;
-    outstandingByBorrower[l.borrower] -= l.principal;
-    globalOutstanding -= l.principal;
-
-    if (recoveredUsdc >= owed) {
-      surplus = recoveredUsdc - owed;
-      // Lender accrual = fee component
-      uint256 feeRecovered = recoveredUsdc - l.principal; // includes fee + any extra interest
-      if (feeRecovered > 0) lendingPool.accrueYield(feeRecovered);
-      if (surplus > 0) {
-        vault.payOut(borrower, surplus, loanId, 'liquidation_surplus');
-      }
-    } else {
-      uint256 shortfall = owed - recoveredUsdc;
-      lenderHaircut = lendingPool.absorbBadDebt(shortfall);
+    if (
+      l.state != LoanState.LiquidationPending &&
+      l.state != LoanState.Overdue &&
+      l.state != LoanState.Active
+    ) {
+      revert BadState();
     }
-    lendingPool.notifyDeployment(-int256(uint256(l.principal)));
-    emit LoanClosedByLiquidation(loanId, recoveredUsdc, surplus);
+
+    address borrower = l.borrower;
+    uint256 owed = uint256(l.outstandingDebt);
+    uint256 principal = uint256(l.principal);
+
+    // Effects — close the loan before any external value movement.
+    l.outstandingDebt = 0;
+    l.state = LoanState.Liquidated;
+    outstandingByBorrower[borrower] -= principal;
+    globalOutstanding -= principal;
+
+    // (1) Ops fee → treasury. Bounded by what was recovered.
+    uint256 paidOpsFee = opsFeeAtomic;
+    if (paidOpsFee > recoveredUsdc) paidOpsFee = recoveredUsdc;
+    if (paidOpsFee > 0) {
+      vault.payOut(treasury, paidOpsFee, loanId, 'liquidation_ops_fee');
+    }
+    uint256 available = recoveredUsdc - paidOpsFee;
+
+    if (available >= owed) {
+      // (2) Lenders whole. Fee component of recovered USDC fuels the
+      // 60/30/10 split through accrueYield.
+      surplusToBorrower = available - owed;
+      uint256 feeRecovered = owed > principal ? owed - principal : 0;
+      if (feeRecovered > 0) {
+        lendingPool.accrueYield(feeRecovered);
+      }
+      if (surplusToBorrower > 0) {
+        vault.payOut(borrower, surplusToBorrower, loanId, 'liquidation_surplus');
+      }
+      isBadDebt = false;
+    } else {
+      // (3) Shortfall. Reserve fund first, then proportional lender haircut.
+      uint256 shortfall = owed - available;
+      lenderHaircut = lendingPool.absorbBadDebt(shortfall);
+      l.badDebt = true;
+      isBadDebt = true;
+    }
+
+    lendingPool.notifyDeployment(-int256(principal));
+
+    emit LoanClosedByLiquidation(
+      loanId,
+      recoveredUsdc,
+      paidOpsFee,
+      surplusToBorrower,
+      lenderHaircut,
+      isBadDebt
+    );
   }
 
   /* ───────────────────  VIEWS  ─────────────────── */

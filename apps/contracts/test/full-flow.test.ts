@@ -29,6 +29,7 @@ describe('Revalon end-to-end flow', () => {
       await pusd.getAddress(),
       admin.address,
     );
+    await pusd.setMinter(await ctf.getAddress(), true);
 
     const registry: RelayPolicyRegistry = await new RelayPolicyRegistry__factory(admin).deploy(
       admin.address,
@@ -57,13 +58,16 @@ describe('Revalon end-to-end flow', () => {
       await registry.getAddress(),
       await pool.getAddress(),
       await ctf.getAddress(),
+      admin.address, // treasury (also the lender for this test)
+      48 * 60 * 60, // 48h grace
     );
 
     const exec: RelayLiquidationExecutor = await new RelayLiquidationExecutor__factory(
       admin,
     ).deploy(
-      admin.address,
-      admin.address,
+      admin.address, // admin
+      admin.address, // operator
+      admin.address, // keeper
       await vault.getAddress(),
       await lm.getAddress(),
       await ctf.getAddress(),
@@ -75,7 +79,8 @@ describe('Revalon end-to-end flow', () => {
     await vault.grantRole(await vault.EXECUTOR_ROLE(), await exec.getAddress());
     await vault.grantRole(await vault.LIQUIDITY_ROLE(), await pool.getAddress());
     await pool.grantRole(await pool.LOAN_MANAGER_ROLE(), await lm.getAddress());
-    await lm.grantRole(await lm.ADMIN_ROLE(), await exec.getAddress());
+    await lm.grantRole(await lm.EXECUTOR_ROLE(), await exec.getAddress());
+    await lm.grantRole(await lm.KEEPER_ROLE(), admin.address);
 
     // policy signer = admin
     await registry.setPolicySigner(admin.address);
@@ -188,6 +193,7 @@ describe('Revalon end-to-end flow', () => {
     const [admin, user] = await ethers.getSigners();
     const pusd = await new MockPUSD__factory(admin).deploy(admin.address);
     const ctf = await new MockCTF__factory(admin).deploy(await pusd.getAddress(), admin.address);
+    await pusd.setMinter(await ctf.getAddress(), true);
 
     const yesQty = 100n * 1_000_000n;
     const noQty = 100n * 1_000_000n;

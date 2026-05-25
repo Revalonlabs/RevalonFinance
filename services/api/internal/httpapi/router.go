@@ -299,13 +299,43 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 		c.JSON(http.StatusOK, gin.H{"accepted": true})
 	})
 	gp.GET("/:loanId/repay-preview", auth, func(c *gin.Context) {
-		l, err := d.Loans.Get(c.Request.Context(), c.Param("loanId"))
+		ctx := c.Request.Context()
+		l, err := d.Loans.Get(ctx, c.Param("loanId"))
 		if err != nil {
 			httpx.AbortJSON(c, httpx.ErrNotFound)
 			return
 		}
-		// Borrower's USDC balance read from chain (best effort)
-		out, _ := d.Loans.BuildRepayPreview(c.Request.Context(), l, "0")
+
+		// Borrower's settlement-asset balance + Vault allowance — best effort.
+		// We surface zeros on RPC failure so the UI still renders sensibly,
+		// but log the error so reconciler/observability picks it up.
+		var balance, allowance string
+		if d.Chain != nil && l.SettlementAsset != "" {
+			owner := common.HexToAddress(l.BorrowerAddress)
+			token := common.HexToAddress(l.SettlementAsset)
+			if bal, err := d.Chain.ERC20BalanceOf(ctx, token, owner); err == nil {
+				balance = bal.String()
+			} else {
+				d.Log.Warn("repay-preview balance", zap.Error(err))
+			}
+			if al, err := d.Chain.ERC20Allowance(ctx, token, owner, d.Chain.LoanManager); err == nil {
+				allowance = al.String()
+			} else {
+				d.Log.Warn("repay-preview allowance", zap.Error(err))
+			}
+		}
+
+		rc := loans.RepayContext{
+			BalanceAtomic:      balance,
+			AllowanceAtomic:    allowance,
+			VaultAddress:       strings.ToLower(d.Chain.Vault.Hex()),
+			LoanManagerAddress: strings.ToLower(d.Chain.LoanManager.Hex()),
+		}
+		out, err := d.Loans.BuildRepayPreview(ctx, l, rc)
+		if err != nil {
+			httpx.AbortFromError(c, err, "repay preview failed")
+			return
+		}
 		c.JSON(http.StatusOK, out)
 	})
 	gp.POST("/:loanId/repay-submission", auth, func(c *gin.Context) {

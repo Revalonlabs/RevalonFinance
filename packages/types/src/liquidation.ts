@@ -2,7 +2,14 @@ import type { AtomicAmount } from './money';
 
 export type LiquidationStepType = 'merge' | 'redeem' | 'residual_sale';
 export type LiquidationStepState = 'pending' | 'executing' | 'succeeded' | 'failed' | 'skipped';
-export type LiquidationPlanState = 'draft' | 'approved' | 'executing' | 'finalised' | 'aborted';
+export type LiquidationPlanState =
+  | 'draft'
+  | 'approved'
+  | 'opened'
+  | 'executing'
+  | 'finalised'
+  | 'aborted'
+  | 'closed_bad_debt';
 
 export interface LiquidationStep {
   stepNo: number;
@@ -31,4 +38,28 @@ export interface LiquidationPlan {
   finalisedAt?: number;
   surplusReturnedAtomic?: AtomicAmount;
   shortfallAtomic?: AtomicAmount;
+
+  /** Recorded once the executor PlanOpened event is observed. */
+  borrowerAddress?: string;
+  outstandingDebtAtomic?: AtomicAmount;
+  /** Flat ops fee deducted on every executed plan (default: 0.50 USDC). */
+  opsFlatFeeAtomic?: AtomicAmount;
+  /** Additional % fee taken from residual sale proceeds (bps). */
+  opsResidualPctBps?: number;
+  /** Running totals while the plan executes. */
+  recoveredFloorAtomic?: AtomicAmount;
+  residualUsdcAtomic?: AtomicAmount;
+  /** Final fee deducted by closeLiquidated. */
+  opsFeeChargedAtomic?: AtomicAmount;
+  /** Lender NAV haircut applied via RelayLendingPool.absorbBadDebt. */
+  lenderHaircutAtomic?: AtomicAmount;
+  /** True when the plan closed in shortfall. */
+  badDebt?: boolean;
+  /** Whether UMA had resolved the underlying market when openPlan ran. */
+  umaResolvedAtPlan?: boolean;
+  /** Strategy classifier — 'merge_only' | 'redeem' | 'mixed'. */
+  pathChosen?: 'merge_only' | 'redeem' | 'mixed';
+  /** Tx hashes for the on-chain openPlan and finalize transactions. */
+  openedTxHash?: string;
+  finalisedTxHash?: string;
 }

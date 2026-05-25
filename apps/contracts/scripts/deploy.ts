@@ -129,6 +129,18 @@ async function main() {
       console.log(`MockCTF:                 ${ctfAddress}`);
       saveDeployment(file, d);
     }
+    // Wire MockCTF as a permitted collateral minter so faucet positions land
+    // with matching backing — required for merge / redeem to return funds.
+    try {
+      const pusdContract = await ethers.getContractAt('MockPUSD', settlementAddress);
+      const isMinter = await pusdContract.minters(ctfAddress);
+      if (!isMinter) {
+        await (await pusdContract.setMinter(ctfAddress, true)).wait();
+        console.log(' • MockPUSD.setMinter(MockCTF)=true');
+      }
+    } catch (e) {
+      console.warn(' • MockPUSD.setMinter wiring failed:', (e as Error).message.split('\n')[0]);
+    }
   } else {
     ctfAddress = process.env.CTF_CONTRACT_ADDRESS!;
     if (!ctfAddress) throw new Error('CTF_CONTRACT_ADDRESS required on mainnet');
@@ -196,27 +208,44 @@ async function main() {
   }
 
   // ── 6. RelayLoanManager ────────────────────────────────────────────
+  // Grace period:
+  //   - Mainnet: 48 hours (system design §2.1)
+  //   - Amoy testnet: defaults to GRACE_PERIOD_SECONDS env var (10 min for fast
+  //     liquidation demos), falls back to 48h if unset.
+  const graceSeconds = (() => {
+    const raw = process.env.GRACE_PERIOD_SECONDS;
+    if (raw && /^\d+$/.test(raw)) return Number(raw);
+    return isTestnet ? 10 * 60 : 48 * 60 * 60;
+  })();
   let loanManagerAddress: string;
   if (await isDeployed(d.contracts.RelayLoanManager)) {
     loanManagerAddress = d.contracts.RelayLoanManager!;
     console.log(`RelayLoanManager (cached): ${loanManagerAddress}`);
   } else {
     const LoanManager = await ethers.getContractFactory('RelayLoanManager');
+    const lmTreasury = process.env.PROTOCOL_TREASURY_ADDRESS || deployer.address;
     const loanManager = await LoanManager.deploy(
       deployer.address,
       vaultAddress,
       registryAddress,
       poolAddress,
       ctfAddress,
+      lmTreasury,
+      graceSeconds,
     );
     await loanManager.waitForDeployment();
     loanManagerAddress = await loanManager.getAddress();
     d.contracts.RelayLoanManager = loanManagerAddress;
-    console.log(`RelayLoanManager:        ${loanManagerAddress}`);
+    console.log(
+      `RelayLoanManager:        ${loanManagerAddress}  (grace=${graceSeconds}s, treasury=${lmTreasury})`,
+    );
     saveDeployment(file, d);
   }
 
   // ── 7. RelayLiquidationExecutor ────────────────────────────────────
+  // Keeper address — the OZ Defender Relayer in production, the deployer for
+  // testnet (so the local keeper signer can drive markOverdue / triggerLiq).
+  const keeperAddress = (process.env.KEEPER_RELAYER_ADDRESS || deployer.address).toLowerCase();
   let executorAddress: string;
   if (await isDeployed(d.contracts.RelayLiquidationExecutor)) {
     executorAddress = d.contracts.RelayLiquidationExecutor!;
@@ -224,8 +253,9 @@ async function main() {
   } else {
     const Executor = await ethers.getContractFactory('RelayLiquidationExecutor');
     const executor = await Executor.deploy(
-      deployer.address,
-      deployer.address,
+      deployer.address, // admin
+      deployer.address, // operator (governance / manual recovery)
+      keeperAddress, // keeper (OZ Defender Relayer)
       vaultAddress,
       loanManagerAddress,
       ctfAddress,
@@ -234,7 +264,7 @@ async function main() {
     await executor.waitForDeployment();
     executorAddress = await executor.getAddress();
     d.contracts.RelayLiquidationExecutor = executorAddress;
-    console.log(`RelayLiquidationExecutor: ${executorAddress}`);
+    console.log(`RelayLiquidationExecutor: ${executorAddress}  (keeper=${keeperAddress})`);
     saveDeployment(file, d);
   }
 
@@ -250,7 +280,8 @@ async function main() {
     const EXECUTOR_ROLE = await vault.EXECUTOR_ROLE();
     const LIQUIDITY_ROLE = await vault.LIQUIDITY_ROLE();
     const POOL_LOAN_MANAGER_ROLE = await pool.LOAN_MANAGER_ROLE();
-    const LM_ADMIN_ROLE = await loanManager.ADMIN_ROLE();
+    const LM_EXECUTOR_ROLE = await loanManager.EXECUTOR_ROLE();
+    const LM_KEEPER_ROLE = await loanManager.KEEPER_ROLE();
 
     if (!(await vault.hasRole(LOAN_MANAGER_ROLE, loanManagerAddress))) {
       await (await vault.grantRole(LOAN_MANAGER_ROLE, loanManagerAddress)).wait();
@@ -268,13 +299,14 @@ async function main() {
       await (await pool.grantRole(POOL_LOAN_MANAGER_ROLE, loanManagerAddress)).wait();
       console.log(' • pool.LOAN_MANAGER_ROLE → LoanManager');
     }
-    if (!(await loanManager.hasRole(LM_ADMIN_ROLE, executorAddress))) {
-      await (await loanManager.grantRole(LM_ADMIN_ROLE, executorAddress)).wait();
-      console.log(' • loanManager.ADMIN_ROLE → LiquidationExecutor');
+    if (!(await loanManager.hasRole(LM_EXECUTOR_ROLE, executorAddress))) {
+      await (await loanManager.grantRole(LM_EXECUTOR_ROLE, executorAddress)).wait();
+      console.log(' • loanManager.EXECUTOR_ROLE → LiquidationExecutor');
     }
-    // CTF operator approval is per-token-contract; cheaper than per-tx approvals.
-    await (await vault.setCTFOperator(executorAddress, true)).wait();
-    console.log(' • vault.setCTFOperator(executor)=true');
+    if (!(await loanManager.hasRole(LM_KEEPER_ROLE, keeperAddress))) {
+      await (await loanManager.grantRole(LM_KEEPER_ROLE, keeperAddress)).wait();
+      console.log(' • loanManager.KEEPER_ROLE → keeper relayer');
+    }
 
     const policySigner = process.env.POLICY_SIGNER_ADDRESS || deployer.address;
     if ((await registry.policySigner()) !== policySigner) {

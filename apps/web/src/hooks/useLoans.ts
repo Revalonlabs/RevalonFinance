@@ -261,3 +261,149 @@ export function useRecordRepaySubmission() {
     },
   });
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * useRepayLoan — full repay flow for the RepayLoanModal.
+ *
+ * Walks the borrower through:
+ *   1. ERC20.approve(LoanManager, requiredAllowance) — only if allowance < debt
+ *   2. RelayLoanManager.repayFullAndClose(loanId)
+ *   3. POST /repay-submission so the reconciler advances faster than the next
+ *      chain-poll cycle (~8s on Amoy).
+ *
+ * The hook is intentionally state-machine driven so the modal can render an
+ * accurate step indicator: `step` will be `'approve' | 'repay' | 'recording'`
+ * while in-flight, then `'done'` on success.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+const erc20RepayAbi = [
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const;
+
+const loanManagerRepayAbi = [
+  {
+    type: 'function',
+    name: 'repayFullAndClose',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'loanId', type: 'bytes32' }],
+    outputs: [],
+  },
+] as const;
+
+export type RepayStep = 'idle' | 'approve' | 'repay' | 'recording' | 'done';
+
+export interface UseRepayLoanResult {
+  repay: () => Promise<string>;
+  step: RepayStep;
+  isPending: boolean;
+  error: unknown;
+  txHash?: string;
+}
+
+export function useRepayLoan(loanId: string | undefined): UseRepayLoanResult {
+  const qc = useQueryClient();
+  const publicClient = usePublicClient();
+  const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
+  const recordSubmission = useRecordRepaySubmission();
+
+  let currentStep: RepayStep = 'idle';
+
+  const mutation = useMutation({
+    mutationFn: async (): Promise<string> => {
+      if (!loanId) throw new Error('useRepayLoan: loanId is required');
+      if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
+
+      // 1) Fetch a fresh preview so we read the *current* outstanding debt
+      //    & allowance straight from chain (defends against stale UI state).
+      const preview = await Loans.getRepayPreview(getClient(), loanId);
+      if (!preview.repayable) {
+        throw new Error(preview.blockedReason || 'Loan is not repayable.');
+      }
+
+      const settlement = preview.settlementAsset as `0x${string}`;
+      const loanManager = preview.loanManagerAddress as `0x${string}`;
+      const required = BigInt(preview.requiredAllowanceAtomic);
+
+      // 2) Approve if allowance < required. We approve exactly the required
+      //    amount (not max-uint) to keep the on-chain footprint conservative.
+      if (preview.needsApproval) {
+        currentStep = 'approve';
+        const gas = await eip1559GasOverrides(publicClient);
+        const approveTx = await writeContractAsync({
+          address: settlement,
+          abi: erc20RepayAbi,
+          functionName: 'approve',
+          args: [loanManager, required],
+          maxFeePerGas: gas.maxFeePerGas,
+          maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+        });
+        await publicClient.waitForTransactionReceipt({ hash: approveTx });
+      }
+
+      // 3) repayFullAndClose
+      currentStep = 'repay';
+      const gas2 = await eip1559GasOverrides(publicClient);
+      const repayTx = await writeContractAsync({
+        address: loanManager,
+        abi: loanManagerRepayAbi,
+        functionName: 'repayFullAndClose',
+        args: [loanId as `0x${string}`],
+        maxFeePerGas: gas2.maxFeePerGas,
+        maxPriorityFeePerGas: gas2.maxPriorityFeePerGas,
+      });
+
+      // 4) Record submission (best-effort; chain truth still wins via reconciler).
+      currentStep = 'recording';
+      try {
+        await recordSubmission.mutateAsync({ loanId, txHash: repayTx });
+      } catch {
+        // ignore — reconciler still picks it up from the LoanRepaid event
+      }
+
+      currentStep = 'done';
+      track.loanSubmitted({
+        quoteId: '', // not a quote-driven flow; reused event hook
+        principalUsdc: preview.outstandingDebtAtomic,
+        txHash: repayTx,
+      });
+      return repayTx;
+    },
+    onSuccess: () => {
+      toast.success('Repayment submitted', { description: 'Your loan will close once confirmed.' });
+      qc.invalidateQueries({ queryKey: ['loans'] });
+      qc.invalidateQueries({ queryKey: ['loan', loanId] });
+      qc.invalidateQueries({ queryKey: ['repay-preview', loanId] });
+      qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (err) => {
+      toast.error('Could not repay loan', { description: formatTransactionError(err) });
+    },
+  });
+
+  return {
+    repay: () => mutation.mutateAsync(),
+    step: currentStep,
+    isPending: mutation.isPending || walletBusy,
+    error: mutation.error ?? walletErr,
+    txHash: mutation.data,
+  };
+}

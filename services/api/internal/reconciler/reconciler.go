@@ -236,7 +236,15 @@ func (r *Reconciler) dispatch(ctx context.Context, contract string, lg types.Log
 
 func (r *Reconciler) handleLoanManagerEvent(ctx context.Context, lg types.Log) error {
 	abi := contracts.LoanManagerABI
-	for _, ev := range []string{"LoanOpened", "LoanRepaid", "LiquidationPlanned", "LoanClosedByLiquidation"} {
+	events := []string{
+		"LoanOpened",
+		"LoanRepaid",
+		"LoanOverdue",
+		"LiquidationTriggered",
+		"LiquidationPlanned",
+		"LoanClosedByLiquidation",
+	}
+	for _, ev := range events {
 		event, ok := abi.Events[ev]
 		if !ok {
 			continue
@@ -249,6 +257,10 @@ func (r *Reconciler) handleLoanManagerEvent(ctx context.Context, lg types.Log) e
 			return r.onLoanOpened(ctx, lg)
 		case "LoanRepaid":
 			return r.onLoanRepaid(ctx, lg)
+		case "LoanOverdue":
+			return r.onLoanOverdue(ctx, lg)
+		case "LiquidationTriggered":
+			return r.onLiquidationTriggered(ctx, lg)
 		case "LiquidationPlanned":
 			return r.onLiquidationPlanned(ctx, lg)
 		case "LoanClosedByLiquidation":
@@ -348,7 +360,55 @@ func (r *Reconciler) onLoanRepaid(ctx context.Context, lg types.Log) error {
 	})
 }
 
+func (r *Reconciler) onLoanOverdue(ctx context.Context, lg types.Log) error {
+	abi := contracts.LoanManagerABI
+	type body struct {
+		MaturedAt         uint64
+		GracePeriodEndsAt *big.Int // uint48 — decoded as *big.Int by go-ethereum
+	}
+	var b body
+	if err := abi.UnpackIntoInterface(&b, "LoanOverdue", lg.Data); err != nil {
+		return err
+	}
+	loanID := lg.Topics[1].Hex()
+	graceEnds := int64(0)
+	if b.GracePeriodEndsAt != nil {
+		graceEnds = b.GracePeriodEndsAt.Int64()
+	}
+	if err := r.loans.MarkOverdue(ctx, loanID, int64(b.MaturedAt), graceEnds, lg.BlockNumber); err != nil {
+		return err
+	}
+	return r.loans.AppendEvent(ctx, loanID, "LoanOverdue", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"maturedAt":         b.MaturedAt,
+		"gracePeriodEndsAt": graceEnds,
+	})
+}
+
+func (r *Reconciler) onLiquidationTriggered(ctx context.Context, lg types.Log) error {
+	abi := contracts.LoanManagerABI
+	type body struct {
+		TriggeredAt *big.Int
+	}
+	var b body
+	if err := abi.UnpackIntoInterface(&b, "LiquidationTriggered", lg.Data); err != nil {
+		return err
+	}
+	loanID := lg.Topics[1].Hex()
+	triggeredAt := int64(0)
+	if b.TriggeredAt != nil {
+		triggeredAt = b.TriggeredAt.Int64()
+	}
+	if err := r.loans.MarkLiquidationTriggered(ctx, loanID, triggeredAt, lg.BlockNumber); err != nil {
+		return err
+	}
+	return r.loans.AppendEvent(ctx, loanID, "LiquidationTriggered", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"triggeredAt": triggeredAt,
+	})
+}
+
 func (r *Reconciler) onLiquidationPlanned(ctx context.Context, lg types.Log) error {
+	// Legacy event — current contract suite does not emit this any more, but
+	// existing testnet history may still contain a tail of these logs.
 	loanID := lg.Topics[1].Hex()
 	_ = r.loans.MarkLiquidationPlanned(ctx, loanID)
 	return r.loans.AppendEvent(ctx, loanID, "LiquidationPlanned", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{})
@@ -358,19 +418,38 @@ func (r *Reconciler) onLoanClosedByLiquidation(ctx context.Context, lg types.Log
 	abi := contracts.LoanManagerABI
 	type body struct {
 		RecoveredUsdc     *big.Int
+		OpsFeeAtomic      *big.Int
 		SurplusToBorrower *big.Int
+		LenderHaircut     *big.Int
+		BadDebt           bool
 	}
 	var b body
 	if err := abi.UnpackIntoInterface(&b, "LoanClosedByLiquidation", lg.Data); err != nil {
 		return err
 	}
 	loanID := lg.Topics[1].Hex()
-	if err := r.loans.MarkLiquidated(ctx, loanID, lg.TxHash.Hex(), lg.BlockNumber); err != nil {
+	if err := r.loans.MarkLiquidated(ctx, loanID, loans.LiquidationOutcome{
+		RecoveredUsdcAtomic: b.RecoveredUsdc.String(),
+		OpsFeeAtomic:        b.OpsFeeAtomic.String(),
+		SurplusToBorrower:   b.SurplusToBorrower.String(),
+		LenderHaircutAtomic: b.LenderHaircut.String(),
+		BadDebt:             b.BadDebt,
+		ClosedTxHash:        lg.TxHash.Hex(),
+		BlockNumber:         lg.BlockNumber,
+	}); err != nil {
 		return err
+	}
+	if r.liquidation != nil {
+		if err := r.liquidation.RecordLoanFinalised(ctx, loanID, lg.TxHash.Hex(), b); err != nil {
+			r.log.Warn("liq finalise", zap.String("loanId", loanID), zap.Error(err))
+		}
 	}
 	return r.loans.AppendEvent(ctx, loanID, "LoanClosedByLiquidation", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"recoveredUsdc":     b.RecoveredUsdc.String(),
+		"opsFeeAtomic":      b.OpsFeeAtomic.String(),
 		"surplusToBorrower": b.SurplusToBorrower.String(),
+		"lenderHaircut":     b.LenderHaircut.String(),
+		"badDebt":           b.BadDebt,
 	})
 }
 
@@ -411,6 +490,31 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			"toReserve":  b.ToReserve.String(),
 		})
 	}
+	if bad, ok := abi.Events["BadDebtAbsorbed"]; ok && lg.Topics[0] == bad.ID {
+		var b struct {
+			Shortfall       *big.Int
+			FromReserveFund *big.Int
+			LenderHaircut   *big.Int
+		}
+		if err := abi.UnpackIntoInterface(&b, "BadDebtAbsorbed", lg.Data); err != nil {
+			return err
+		}
+		if r.liquidation != nil {
+			_ = r.liquidation.RecordBadDebt(ctx, liquidation.BadDebtEvent{
+				ShortfallAtomic:      b.Shortfall.String(),
+				FromReserveAtomic:    b.FromReserveFund.String(),
+				LenderHaircutAtomic:  b.LenderHaircut.String(),
+				BlockNumber:          lg.BlockNumber,
+				TxHash:               lg.TxHash.Hex(),
+				LogIndex:             int(lg.Index),
+			})
+		}
+		return r.loans.AppendEvent(ctx, "", "BadDebtAbsorbed", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+			"shortfall":       b.Shortfall.String(),
+			"fromReserveFund": b.FromReserveFund.String(),
+			"lenderHaircut":   b.LenderHaircut.String(),
+		})
+	}
 	if wd, ok := abi.Events["Withdrawn"]; ok && lg.Topics[0] == wd.ID {
 		var b struct {
 			RlUsdcIn     *big.Int
@@ -434,24 +538,124 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 
 func (r *Reconciler) handleExecutorEvent(ctx context.Context, lg types.Log) error {
 	abi := contracts.LiquidationExecutorABI
+
+	if planOpen, ok := abi.Events["PlanOpened"]; ok && lg.Topics[0] == planOpen.ID {
+		return r.onPlanOpened(ctx, lg)
+	}
 	if step, ok := abi.Events["StepExecuted"]; ok && lg.Topics[0] == step.ID {
-		var b struct {
-			StepType       uint8
-			ConditionId    [32]byte
-			Amount         *big.Int
-			ActualRecovery *big.Int
-			State          uint8
-		}
-		if err := abi.UnpackIntoInterface(&b, "StepExecuted", lg.Data); err != nil {
-			return err
-		}
-		loanID := lg.Topics[1].Hex()
-		_ = r.loans.AppendEvent(ctx, loanID, "StepExecuted", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
-			"stepType":       b.StepType,
-			"actualRecovery": money.FromBigInt(b.ActualRecovery).AtomicString(),
-		})
+		return r.onStepExecuted(ctx, lg)
+	}
+	if planFinal, ok := abi.Events["PlanFinalized"]; ok && lg.Topics[0] == planFinal.ID {
+		return r.onPlanFinalized(ctx, lg)
 	}
 	return nil
+}
+
+func (r *Reconciler) onPlanOpened(ctx context.Context, lg types.Log) error {
+	abi := contracts.LiquidationExecutorABI
+	type body struct {
+		OutstandingDebt   *big.Int
+		OpsFlatFeeAtomic  *big.Int
+		OpsResidualPctBps *big.Int
+		CreatedAt         *big.Int
+	}
+	var b body
+	if err := abi.UnpackIntoInterface(&b, "PlanOpened", lg.Data); err != nil {
+		return err
+	}
+	loanID := lg.Topics[1].Hex()
+	borrower := common.BytesToAddress(lg.Topics[2][12:]).Hex()
+	if r.liquidation != nil {
+		_ = r.liquidation.RecordPlanOpened(ctx, liquidation.PlanOpenedEvent{
+			LoanID:            strings.ToLower(loanID),
+			BorrowerAddress:   strings.ToLower(borrower),
+			OutstandingDebt:   b.OutstandingDebt.String(),
+			OpsFlatFeeAtomic:  b.OpsFlatFeeAtomic.String(),
+			OpsResidualPctBps: b.OpsResidualPctBps.Int64(),
+			TxHash:            lg.TxHash.Hex(),
+			BlockNumber:       lg.BlockNumber,
+		})
+	}
+	return r.loans.AppendEvent(ctx, loanID, "PlanOpened", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"borrower":          strings.ToLower(borrower),
+		"outstandingDebt":   b.OutstandingDebt.String(),
+		"opsFlatFee":        b.OpsFlatFeeAtomic.String(),
+		"opsResidualPctBps": b.OpsResidualPctBps.String(),
+	})
+}
+
+func (r *Reconciler) onStepExecuted(ctx context.Context, lg types.Log) error {
+	abi := contracts.LiquidationExecutorABI
+	type body struct {
+		StepType       uint8
+		ConditionId    [32]byte
+		Amount         *big.Int
+		ActualRecovery *big.Int
+		State          uint8
+	}
+	var b body
+	if err := abi.UnpackIntoInterface(&b, "StepExecuted", lg.Data); err != nil {
+		return err
+	}
+	loanID := lg.Topics[1].Hex()
+	stepIdx := new(big.Int).SetBytes(lg.Topics[2][:]).Int64()
+	conditionHex := "0x" + common.Bytes2Hex(b.ConditionId[:])
+	if r.liquidation != nil {
+		_ = r.liquidation.RecordStepExecuted(ctx, liquidation.StepExecutedEvent{
+			LoanID:                 strings.ToLower(loanID),
+			StepIdx:                stepIdx,
+			StepType:               b.StepType,
+			ConditionID:            conditionHex,
+			AmountAtomic:           b.Amount.String(),
+			ActualRecoveryAtomic:   b.ActualRecovery.String(),
+			State:                  b.State,
+			TxHash:                 lg.TxHash.Hex(),
+			BlockNumber:            lg.BlockNumber,
+		})
+	}
+	return r.loans.AppendEvent(ctx, loanID, "StepExecuted", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"stepIdx":        stepIdx,
+		"stepType":       b.StepType,
+		"conditionId":    conditionHex,
+		"amount":         money.FromBigInt(b.Amount).AtomicString(),
+		"actualRecovery": money.FromBigInt(b.ActualRecovery).AtomicString(),
+		"state":          b.State,
+	})
+}
+
+func (r *Reconciler) onPlanFinalized(ctx context.Context, lg types.Log) error {
+	abi := contracts.LiquidationExecutorABI
+	type body struct {
+		TotalRecovered    *big.Int
+		OpsFeeCharged     *big.Int
+		SurplusToBorrower *big.Int
+		LenderHaircut     *big.Int
+		BadDebt           bool
+	}
+	var b body
+	if err := abi.UnpackIntoInterface(&b, "PlanFinalized", lg.Data); err != nil {
+		return err
+	}
+	loanID := lg.Topics[1].Hex()
+	if r.liquidation != nil {
+		_ = r.liquidation.RecordPlanFinalized(ctx, liquidation.PlanFinalizedEvent{
+			LoanID:                strings.ToLower(loanID),
+			TotalRecoveredAtomic:  b.TotalRecovered.String(),
+			OpsFeeAtomic:          b.OpsFeeCharged.String(),
+			SurplusAtomic:         b.SurplusToBorrower.String(),
+			LenderHaircutAtomic:   b.LenderHaircut.String(),
+			BadDebt:               b.BadDebt,
+			TxHash:                lg.TxHash.Hex(),
+			BlockNumber:           lg.BlockNumber,
+		})
+	}
+	return r.loans.AppendEvent(ctx, loanID, "PlanFinalized", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+		"totalRecovered":    b.TotalRecovered.String(),
+		"opsFeeCharged":     b.OpsFeeCharged.String(),
+		"surplusToBorrower": b.SurplusToBorrower.String(),
+		"lenderHaircut":     b.LenderHaircut.String(),
+		"badDebt":           b.BadDebt,
+	})
 }
 
 // ─────────  helpers  ─────────

@@ -61,6 +61,14 @@ contract RelayLendingPool is ERC20, AccessControl, ReentrancyGuard {
   event TreasuryUpdated(address indexed newTreasury);
   event ReserveUpdated(address indexed newReserve);
   event DeployedCapitalChanged(int256 delta, uint256 newTotal);
+  /**
+   * Emitted whenever the pool absorbs a liquidation shortfall.
+   * - `shortfall`         : total bad-debt requested by LoanManager.
+   * - `fromReserveFund`   : amount paid out of `reserveFundBalance`.
+   * - `lenderHaircut`     : remainder that reduced `totalLenderAssets`
+   *                        (i.e. the lender NAV write-down).
+   */
+  event BadDebtAbsorbed(uint256 shortfall, uint256 fromReserveFund, uint256 lenderHaircut);
 
   constructor(
     address _vault,
@@ -213,6 +221,7 @@ contract RelayLendingPool is ERC20, AccessControl, ReentrancyGuard {
     if (shortfall == 0) return 0;
     if (reserveFundBalance >= shortfall) {
       reserveFundBalance -= shortfall;
+      emit BadDebtAbsorbed(shortfall, shortfall, 0);
       return 0;
     }
     uint256 absorbed = reserveFundBalance;
@@ -220,10 +229,12 @@ contract RelayLendingPool is ERC20, AccessControl, ReentrancyGuard {
     uint256 remaining = shortfall - absorbed;
     if (totalLenderAssets >= remaining) {
       totalLenderAssets -= remaining;
+      emit BadDebtAbsorbed(shortfall, absorbed, remaining);
       return remaining;
     }
     lenderHaircut = totalLenderAssets;
     totalLenderAssets = 0;
+    emit BadDebtAbsorbed(shortfall, absorbed, lenderHaircut);
     return lenderHaircut;
   }
 

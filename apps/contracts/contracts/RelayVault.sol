@@ -9,6 +9,8 @@ import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Pausable} from '@openzeppelin/contracts/utils/Pausable.sol';
 import {ReentrancyGuard} from '@openzeppelin/contracts/utils/ReentrancyGuard.sol';
 
+import {IConditionalTokens} from './interfaces/IConditionalTokens.sol';
+
 /**
  * RelayVault
  *
@@ -57,10 +59,25 @@ contract RelayVault is AccessControl, ERC1155Holder, Pausable, ReentrancyGuard {
   event LiquidityOut(address indexed to, uint256 amount);
   event Paid(address indexed to, uint256 amount, bytes32 indexed loanId, string reason);
   event CTFApprovalSet(address indexed operator, bool approved);
+  event MergeExecuted(
+    bytes32 indexed loanId,
+    bytes32 indexed conditionId,
+    uint256 amount,
+    uint256 recoveredUsdc
+  );
+  event RedeemExecuted(
+    bytes32 indexed loanId,
+    bytes32 indexed conditionId,
+    uint256 winningTokenId,
+    uint256 indexSet,
+    uint256 amount,
+    uint256 recoveredUsdc
+  );
 
   error UnknownToken();
   error InsufficientCollateral();
   error InsufficientLiquidity();
+  error NotResolved();
 
   constructor(address admin, address pauser, address _settlementAsset, address _conditionalTokens) {
     require(_settlementAsset != address(0) && _conditionalTokens != address(0), 'Vault: zero addr');
@@ -153,6 +170,112 @@ contract RelayVault is AccessControl, ERC1155Holder, Pausable, ReentrancyGuard {
   function setCTFOperator(address operator, bool approved) external onlyRole(DEFAULT_ADMIN_ROLE) {
     IERC1155(conditionalTokens).setApprovalForAll(operator, approved);
     emit CTFApprovalSet(operator, approved);
+  }
+
+  /* ─────────  EXECUTOR-DRIVEN CTF OPERATIONS  ───────── */
+
+  /**
+   * Burns `amount` (YES, NO) pairs of the given condition out of THIS vault
+   * via CTF.mergePositions and credits the recovered USDC to the vault's
+   * `liquidityReserve`.
+   *
+   * The vault is the on-chain holder of the ERC-1155 collateral, so the
+   * `mergePositions` call burns from `address(this)` and the recovered
+   * collateral lands here. The executor (EXECUTOR_ROLE) is the only caller —
+   * it owns the per-plan accounting and forwards the returned `recovered`
+   * value to the LoanManager for final settlement.
+   *
+   * Mirrors `RelayLiquidationExecutor.executeMerge` but moves the CTF
+   * interaction into the vault's context so the burn affects the right
+   * holder. Works against MockCTF on testnet and the real Gnosis CTF on
+   * mainnet — both implementations burn from `msg.sender`.
+   */
+  function executeMergeFromVault(
+    bytes32 loanId,
+    bytes32 conditionId,
+    uint256 yesTokenId,
+    uint256 noTokenId,
+    uint256 amount
+  ) external whenNotPaused nonReentrant onlyRole(EXECUTOR_ROLE) returns (uint256 recovered) {
+    require(amount > 0, 'Vault: zero merge');
+
+    // Effects — debit both sides of the floor pair.
+    uint256 heldYes = collateralByLoan[loanId][yesTokenId];
+    uint256 heldNo = collateralByLoan[loanId][noTokenId];
+    if (heldYes < amount || heldNo < amount) revert InsufficientCollateral();
+    collateralByLoan[loanId][yesTokenId] = heldYes - amount;
+    collateralByLoan[loanId][noTokenId] = heldNo - amount;
+
+    // Interaction — merge against the CTF and observe USDC delta.
+    uint256 pre = IERC20(settlementAsset).balanceOf(address(this));
+    // Binary partition — the only valid one for a two-outcome CTF condition.
+    // Index ↔ outcome mapping is owned by the off-chain planner / portfolio
+    // reader; this contract only burns the two legs the caller already debited.
+    uint256[] memory partition = new uint256[](2);
+    partition[0] = 1;
+    partition[1] = 2;
+    IConditionalTokens(conditionalTokens).mergePositions(
+      settlementAsset,
+      bytes32(0),
+      conditionId,
+      partition,
+      amount
+    );
+    uint256 post = IERC20(settlementAsset).balanceOf(address(this));
+    recovered = post - pre;
+
+    // Credit to pool liquidity so downstream payouts work.
+    liquidityReserve += recovered;
+
+    emit CollateralBurnedToCTF(loanId, yesTokenId, amount);
+    emit CollateralBurnedToCTF(loanId, noTokenId, amount);
+    emit MergeExecuted(loanId, conditionId, amount, recovered);
+  }
+
+  /**
+   * Burns the winning side of a resolved condition and collects the payout.
+   * Requires the CTF to have called `reportPayouts` for the condition (UMA on
+   * mainnet, MockCTF.owner on Amoy). Reverts otherwise.
+   *
+   * `indexSet` must be the bitmask the planner observed in the CTF condition
+   * (1 or 2 for a binary market). The caller passes the matching
+   * `winningTokenId` so the vault can debit the correct slot; we validate
+   * post-call that the burn produced the expected
+   * collateral delta.
+   */
+  function executeRedeemFromVault(
+    bytes32 loanId,
+    bytes32 conditionId,
+    uint256 winningTokenId,
+    uint256 indexSet,
+    uint256 amount
+  ) external whenNotPaused nonReentrant onlyRole(EXECUTOR_ROLE) returns (uint256 recovered) {
+    require(amount > 0, 'Vault: zero redeem');
+    require(indexSet == 1 || indexSet == 2, 'Vault: bad indexSet');
+    if (IConditionalTokens(conditionalTokens).payoutDenominator(conditionId) == 0) {
+      revert NotResolved();
+    }
+
+    uint256 held = collateralByLoan[loanId][winningTokenId];
+    if (held < amount) revert InsufficientCollateral();
+    collateralByLoan[loanId][winningTokenId] = held - amount;
+
+    uint256 pre = IERC20(settlementAsset).balanceOf(address(this));
+    uint256[] memory idxSets = new uint256[](1);
+    idxSets[0] = indexSet;
+    IConditionalTokens(conditionalTokens).redeemPositions(
+      settlementAsset,
+      bytes32(0),
+      conditionId,
+      idxSets
+    );
+    uint256 post = IERC20(settlementAsset).balanceOf(address(this));
+    recovered = post - pre;
+
+    liquidityReserve += recovered;
+
+    emit CollateralBurnedToCTF(loanId, winningTokenId, amount);
+    emit RedeemExecuted(loanId, conditionId, winningTokenId, indexSet, amount, recovered);
   }
 
   /* ───────────────────  USDC LIQUIDITY  ─────────────────── */

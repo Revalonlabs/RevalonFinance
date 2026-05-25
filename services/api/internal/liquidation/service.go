@@ -4,10 +4,16 @@
 //  1. Redeem any condition that has resolved → exact payout.
 //  2. Merge YES+NO pairs for the loan's collateral on still-active markets.
 //  3. Sell residual side for any remaining shortfall (off-chain DEX, OZ Defender).
+//
+// The on-chain executor (RelayLiquidationExecutor) emits the canonical event
+// stream — PlanOpened / StepExecuted / PlanFinalized — and the reconciler
+// pipes those through the Record* methods below into the
+// liquidation_plans / liquidation_steps / bad_debt_ledger tables.
 package liquidation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -265,4 +271,333 @@ func (s *Service) Finalise(ctx context.Context, planID, surplusAtomic, shortfall
                shortfall_atomic=$3::numeric
          WHERE plan_id=$1`, planID, surplusAtomic, shortfallAtomic)
 	return err
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   Reconciler intake — event-driven plan/step materialisation.
+   These methods are idempotent so the reconciler can safely retry on RPC
+   errors without producing duplicate rows.
+   ──────────────────────────────────────────────────────────────────────── */
+
+// PlanOpenedEvent mirrors RelayLiquidationExecutor.PlanOpened.
+type PlanOpenedEvent struct {
+	LoanID            string
+	BorrowerAddress   string
+	OutstandingDebt   string
+	OpsFlatFeeAtomic  string
+	OpsResidualPctBps int64
+	TxHash            string
+	BlockNumber       uint64
+}
+
+// StepExecutedEvent mirrors RelayLiquidationExecutor.StepExecuted.
+//
+// StepType encodes: 0=Merge, 1=Redeem, 2=ResidualSale.
+type StepExecutedEvent struct {
+	LoanID               string
+	StepIdx              int64
+	StepType             uint8
+	ConditionID          string
+	AmountAtomic         string
+	ActualRecoveryAtomic string
+	State                uint8
+	TxHash               string
+	BlockNumber          uint64
+}
+
+// PlanFinalizedEvent mirrors RelayLiquidationExecutor.PlanFinalized.
+type PlanFinalizedEvent struct {
+	LoanID                string
+	TotalRecoveredAtomic  string
+	OpsFeeAtomic          string
+	SurplusAtomic         string
+	LenderHaircutAtomic   string
+	BadDebt               bool
+	TxHash                string
+	BlockNumber           uint64
+}
+
+// BadDebtEvent mirrors RelayLendingPool.BadDebtAbsorbed.
+type BadDebtEvent struct {
+	ShortfallAtomic     string
+	FromReserveAtomic   string
+	LenderHaircutAtomic string
+	BlockNumber         uint64
+	TxHash              string
+	LogIndex            int
+}
+
+// RecordPlanOpened upserts the executor plan row keyed by loan_id.
+// If a draft plan already exists (created via /loans/:id/liquidation-plan),
+// it is promoted to `opened` and stamped with the on-chain numbers.
+func (s *Service) RecordPlanOpened(ctx context.Context, ev PlanOpenedEvent) error {
+	loanID := strings.ToLower(ev.LoanID)
+	planID, err := s.findActivePlanID(ctx, loanID)
+	if err != nil {
+		return err
+	}
+	if planID == "" {
+		// No off-chain draft existed — synthesise one.
+		planID = uuid.NewString()
+		if _, err := s.db.Exec(ctx, `
+            INSERT INTO liquidation_plans
+                (plan_id, loan_id, state,
+                 required_recovery_atomic,
+                 expected_floor_recovery,
+                 expected_residual_recovery,
+                 naive_benchmark_atomic,
+                 borrower_address,
+                 outstanding_debt_atomic,
+                 ops_flat_fee_atomic,
+                 ops_residual_pct_bps,
+                 opened_tx_hash,
+                 opened_at,
+                 created_at)
+            VALUES ($1, $2, 'opened',
+                    $3::numeric, 0, 0, 0,
+                    $4, $3::numeric,
+                    $5::numeric, $6,
+                    $7, now(), now())`,
+			planID, loanID, ev.OutstandingDebt,
+			strings.ToLower(ev.BorrowerAddress),
+			ev.OpsFlatFeeAtomic, ev.OpsResidualPctBps,
+			strings.ToLower(ev.TxHash)); err != nil {
+			return err
+		}
+		return nil
+	}
+	_, err = s.db.Exec(ctx, `
+        UPDATE liquidation_plans
+           SET state                   = 'opened',
+               borrower_address        = $2,
+               outstanding_debt_atomic = $3::numeric,
+               ops_flat_fee_atomic     = $4::numeric,
+               ops_residual_pct_bps    = $5,
+               opened_tx_hash          = $6,
+               opened_at               = now()
+         WHERE plan_id = $1`,
+		planID,
+		strings.ToLower(ev.BorrowerAddress),
+		ev.OutstandingDebt,
+		ev.OpsFlatFeeAtomic,
+		ev.OpsResidualPctBps,
+		strings.ToLower(ev.TxHash),
+	)
+	return err
+}
+
+// RecordStepExecuted inserts (or updates) a liquidation_steps row from the
+// executor's StepExecuted event. Steps are keyed by (plan_id, step_no) where
+// step_no is the executor's stepIdx + 1 (1-based to match the off-chain rows).
+func (s *Service) RecordStepExecuted(ctx context.Context, ev StepExecutedEvent) error {
+	loanID := strings.ToLower(ev.LoanID)
+	planID, err := s.findActivePlanID(ctx, loanID)
+	if err != nil {
+		return err
+	}
+	if planID == "" {
+		// Step arrived before PlanOpened (chain reorg / out-of-order log).
+		// Recreate a minimal plan so the step has a parent.
+		planID = uuid.NewString()
+		if _, err := s.db.Exec(ctx, `
+            INSERT INTO liquidation_plans
+                (plan_id, loan_id, state,
+                 required_recovery_atomic, expected_floor_recovery,
+                 expected_residual_recovery, naive_benchmark_atomic,
+                 created_at)
+            VALUES ($1, $2, 'executing', 0, 0, 0, 0, now())`,
+			planID, loanID); err != nil {
+			return err
+		}
+	}
+	stepNo := int(ev.StepIdx) + 1
+	stepType := stepTypeFromUint(ev.StepType)
+	stepState := stepStateFromUint(ev.State)
+
+	_, err = s.db.Exec(ctx, `
+        INSERT INTO liquidation_steps
+            (plan_id, step_no, step_type, condition_id, qty_atomic,
+             expected_recovery, actual_recovery, state,
+             executed_tx_hash, submitted_tx_hash, executed_at)
+        VALUES ($1, $2, $3, $4, $5::numeric,
+                $5::numeric, $6::numeric, $7,
+                $8, $8, now())
+        ON CONFLICT (plan_id, step_no) DO UPDATE SET
+            step_type         = EXCLUDED.step_type,
+            condition_id      = EXCLUDED.condition_id,
+            qty_atomic        = EXCLUDED.qty_atomic,
+            actual_recovery   = EXCLUDED.actual_recovery,
+            state             = EXCLUDED.state,
+            executed_tx_hash  = EXCLUDED.executed_tx_hash,
+            submitted_tx_hash = COALESCE(liquidation_steps.submitted_tx_hash, EXCLUDED.submitted_tx_hash),
+            executed_at       = EXCLUDED.executed_at`,
+		planID, stepNo, stepType, ev.ConditionID, ev.AmountAtomic,
+		ev.ActualRecoveryAtomic, stepState, strings.ToLower(ev.TxHash))
+	if err != nil {
+		return err
+	}
+	// Update plan running totals.
+	if stepType == string(StepMerge) || stepType == string(StepRedeem) {
+		if _, err := s.db.Exec(ctx, `
+            UPDATE liquidation_plans
+               SET recovered_floor_atomic = recovered_floor_atomic + $2::numeric,
+                   state = 'executing'
+             WHERE plan_id = $1`, planID, ev.ActualRecoveryAtomic); err != nil {
+			return err
+		}
+	}
+	if stepType == string(StepResidualSale) {
+		if _, err := s.db.Exec(ctx, `
+            UPDATE liquidation_plans
+               SET residual_usdc_atomic = residual_usdc_atomic + $2::numeric,
+                   state = 'executing'
+             WHERE plan_id = $1`, planID, ev.ActualRecoveryAtomic); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RecordPlanFinalized writes the executor PlanFinalized outcome onto the plan.
+func (s *Service) RecordPlanFinalized(ctx context.Context, ev PlanFinalizedEvent) error {
+	loanID := strings.ToLower(ev.LoanID)
+	planID, err := s.findActivePlanID(ctx, loanID)
+	if err != nil || planID == "" {
+		return err
+	}
+	state := string(PlanFinalised)
+	if ev.BadDebt {
+		state = "closed_bad_debt"
+	}
+	_, err = s.db.Exec(ctx, `
+        UPDATE liquidation_plans
+           SET state                  = $2,
+               ops_fee_charged_atomic = $3::numeric,
+               lender_haircut_atomic  = $4::numeric,
+               surplus_returned_atomic= $5::numeric,
+               shortfall_atomic       = CASE WHEN $6 THEN $7::numeric ELSE NULL END,
+               bad_debt               = $6,
+               finalised_at           = now(),
+               finalised_tx_hash      = $8
+         WHERE plan_id = $1`,
+		planID, state,
+		ev.OpsFeeAtomic, ev.LenderHaircutAtomic,
+		ev.SurplusAtomic, ev.BadDebt, ev.LenderHaircutAtomic,
+		strings.ToLower(ev.TxHash),
+	)
+	return err
+}
+
+// RecordLoanFinalised mirrors the LoanManager's LoanClosedByLiquidation event
+// onto the plan row (some fields like ops fee and recovery come from there
+// rather than the executor's PlanFinalized).
+func (s *Service) RecordLoanFinalised(ctx context.Context, loanID, txHash string, body any) error {
+	planID, err := s.findActivePlanID(ctx, strings.ToLower(loanID))
+	if err != nil || planID == "" {
+		return err
+	}
+	payload, _ := json.Marshal(body)
+	_, err = s.db.Exec(ctx, `
+        INSERT INTO audit_events (type, actor, payload_json)
+        VALUES ('loan_closed_by_liquidation', 'reconciler', $1)`, payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `
+        UPDATE liquidation_plans
+           SET finalised_tx_hash = COALESCE(finalised_tx_hash, $2)
+         WHERE plan_id = $1`, planID, strings.ToLower(txHash))
+	return err
+}
+
+// RecordBadDebt persists a BadDebtAbsorbed event in bad_debt_ledger and
+// updates the related loan's reserve_drawn_atomic accounting column when
+// we can identify it from the active liquidation plan.
+func (s *Service) RecordBadDebt(ctx context.Context, ev BadDebtEvent) error {
+	// Find the most-recently finalised plan with bad_debt=true.
+	var loanID, planID string
+	err := s.db.QueryRow(ctx, `
+        SELECT loan_id, plan_id::text
+          FROM liquidation_plans
+         WHERE state IN ('executing','finalised','closed_bad_debt')
+         ORDER BY COALESCE(finalised_at, opened_at, created_at) DESC
+         LIMIT 1`).Scan(&loanID, &planID)
+	if err != nil && !db.IsNoRows(err) {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `
+        INSERT INTO bad_debt_ledger
+            (loan_id, plan_id, shortfall_atomic, from_reserve_atomic,
+             lender_haircut_atomic, block_number, tx_hash, log_index)
+        VALUES (NULLIF($1,''), NULLIF($2,'')::uuid,
+                $3::numeric, $4::numeric, $5::numeric,
+                $6, $7, $8)
+        ON CONFLICT (tx_hash, log_index) DO NOTHING`,
+		loanID, planID,
+		ev.ShortfallAtomic, ev.FromReserveAtomic, ev.LenderHaircutAtomic,
+		int64(ev.BlockNumber), strings.ToLower(ev.TxHash), ev.LogIndex); err != nil {
+		return err
+	}
+	if loanID != "" {
+		_ = s.updateReserveDrawn(ctx, loanID, ev.FromReserveAtomic)
+	}
+	return nil
+}
+
+func (s *Service) updateReserveDrawn(ctx context.Context, loanID, reserveDrawn string) error {
+	_, err := s.db.Exec(ctx, `
+        UPDATE loans
+           SET reserve_drawn_atomic = COALESCE(reserve_drawn_atomic, 0) + $2::numeric,
+               updated_at = now()
+         WHERE loan_id = $1`, strings.ToLower(loanID), reserveDrawn)
+	return err
+}
+
+// findActivePlanID returns the plan_id for the latest non-aborted plan for a loan, or "".
+func (s *Service) findActivePlanID(ctx context.Context, loanID string) (string, error) {
+	var id string
+	err := s.db.QueryRow(ctx, `
+        SELECT plan_id::text
+          FROM liquidation_plans
+         WHERE loan_id = $1
+           AND state IN ('draft','approved','opened','executing','finalised','closed_bad_debt')
+         ORDER BY created_at DESC
+         LIMIT 1`, loanID).Scan(&id)
+	if err != nil {
+		if db.IsNoRows(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return id, nil
+}
+
+// stepTypeFromUint maps the executor's StepType enum to our DB string.
+func stepTypeFromUint(t uint8) string {
+	switch t {
+	case 0:
+		return string(StepMerge)
+	case 1:
+		return string(StepRedeem)
+	case 2:
+		return string(StepResidualSale)
+	default:
+		return string(StepMerge) // safe default; unreachable in current contract
+	}
+}
+
+// stepStateFromUint maps the executor's StepState enum to our DB string.
+func stepStateFromUint(s uint8) string {
+	switch s {
+	case 0:
+		return string(StepPending)
+	case 1:
+		return string(StepExecuting)
+	case 2:
+		return string(StepSucceeded)
+	case 3:
+		return string(StepFailed)
+	default:
+		return string(StepPending)
+	}
 }

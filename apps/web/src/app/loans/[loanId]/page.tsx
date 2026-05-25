@@ -1,19 +1,20 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ScrollText } from 'lucide-react';
-import { useLoan, useLoanDrift, useRepayPreview, useRecordRepaySubmission } from '@/hooks/useLoans';
+import { ScrollText, Clock, AlertTriangle } from 'lucide-react';
+import { useLoan, useLoanDrift, useRepayPreview } from '@/hooks/useLoans';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { HexDisplay, isHexIdentifier } from '@/components/HexDisplay';
 import { TxLink } from '@/components/TxLink';
+import { RepayLoanModal } from '@/components/RepayLoanModal';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
-import type { LoanState } from '@revalon/types';
+import type { Loan, LoanState, RepayPreview } from '@revalon/types';
 
 export default function LoanDetailPage() {
   const params = useParams<{ loanId: string }>();
@@ -21,7 +22,7 @@ export default function LoanDetailPage() {
   const loan = useLoan(loanId);
   const drift = useLoanDrift(loanId);
   const preview = useRepayPreview(loanId);
-  const recordRepay = useRecordRepaySubmission();
+  const [repayOpen, setRepayOpen] = useState(false);
 
   if (loan.isLoading) {
     return (
@@ -105,6 +106,10 @@ export default function LoanDetailPage() {
         />
       </section>
 
+      <GraceCountdownBanner loan={l} preview={preview.data} />
+
+      <LiquidationOutcomePanel loan={l} />
+
       <section className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-2">
         <Card className={surfacePremium}>
           <CardHeader className="border-b border-[var(--line)] pb-4">
@@ -123,8 +128,12 @@ export default function LoanDetailPage() {
                   value={<Money atomic={preview.data.totalRepayAtomic} />}
                 />
                 <Row
-                  label="Required allowance"
-                  value={<Money atomic={preview.data.requiredAllowanceAtomic} />}
+                  label="Wallet USDC"
+                  value={<Money atomic={preview.data.borrowerBalanceAtomic} />}
+                />
+                <Row
+                  label="Approved allowance"
+                  value={<Money atomic={preview.data.borrowerAllowanceAtomic} />}
                 />
               </>
             ) : (
@@ -132,20 +141,17 @@ export default function LoanDetailPage() {
             )}
             <Button
               className="h-11 w-full rounded-full"
-              disabled={l.state !== 'active' || recordRepay.isPending}
-              onClick={() => {
-                recordRepay.mutate({
-                  loanId: l.loanId,
-                  txHash: '0x' + 'pending_repay'.padEnd(64, '0'),
-                });
-              }}
+              disabled={!preview.data?.repayable}
+              onClick={() => setRepayOpen(true)}
             >
-              Submit repayment (record tx)
+              {preview.data?.repayable ? 'Repay loan' : preview.data?.blockedReason ?? 'Not repayable'}
             </Button>
             <p className="text-xs leading-relaxed text-[var(--text-faint)]">
-              Production path: <span className="font-mono">RelayLoanManager.repayFullAndClose</span>{' '}
-              via wagmi, then register the tx with the API. v1 stub records intent only.
+              Calls <span className="font-mono">RelayLoanManager.repayFullAndClose</span> directly
+              via your wallet — approval (if needed) is bundled. Your collateral is released back
+              in the same transaction.
             </p>
+            <RepayLoanModal loanId={l.loanId} open={repayOpen} onOpenChange={setRepayOpen} />
           </CardContent>
         </Card>
 
@@ -264,6 +270,19 @@ function StateBadge({ state }: { state: LoanState }) {
           Liquidated
         </Badge>
       );
+    case 'closed_bad_debt':
+      return (
+        <Badge className="rounded-full border-rose-700/50 bg-rose-700/20 text-rose-100">
+          Bad debt
+        </Badge>
+      );
+    case 'overdue':
+      return (
+        <Badge className="rounded-full border-amber-500/40 bg-amber-500/15 text-amber-100">
+          Overdue · grace
+        </Badge>
+      );
+    case 'liquidation_pending':
     case 'liquidation_planned':
       return (
         <Badge variant="warning" className="rounded-full">
@@ -283,6 +302,131 @@ function StateBadge({ state }: { state: LoanState }) {
         </Badge>
       );
   }
+}
+
+// GraceCountdownBanner — shows a prominent banner whenever the loan is in (or
+// approaching) the grace window. Lives outside the repay card so the borrower
+// sees it on first glance even while scrolling collateral.
+function GraceCountdownBanner({
+  loan,
+  preview,
+}: {
+  loan: Loan;
+  preview?: RepayPreview;
+}) {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (loan.state === 'closed_repaid' || loan.state === 'closed_liquidated' || loan.state === 'closed_bad_debt') {
+    return null;
+  }
+
+  const graceEnd = preview?.gracePeriodEndsAt ?? loan.gracePeriodEndsAt;
+  if (!graceEnd) return null;
+
+  const remaining = graceEnd - now;
+  const inGrace = loan.state === 'overdue' && remaining > 0;
+  const expired = remaining <= 0 && loan.state === 'overdue';
+  const upcoming = loan.state === 'active' && now >= loan.maturityTs && remaining > 0;
+
+  if (!(inGrace || expired || upcoming)) return null;
+
+  if (expired) {
+    return (
+      <section className="reveal-section reveal-d-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5">
+        <div className="flex items-start gap-3 text-sm text-rose-100">
+          <AlertTriangle className="mt-0.5 h-5 w-5" />
+          <div>
+            <p className="font-medium">Grace window expired</p>
+            <p className="mt-1 text-rose-200/90">
+              The keeper will trigger liquidation in the next polling cycle. Repayment is no longer
+              accepted on-chain.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const tone = inGrace ? 'amber' : 'orange';
+  const palette =
+    tone === 'amber'
+      ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
+      : 'border-orange-500/40 bg-orange-500/10 text-orange-100';
+  return (
+    <section className={`reveal-section reveal-d-2 rounded-2xl border p-5 ${palette}`}>
+      <div className="flex items-start gap-3 text-sm">
+        <Clock className="mt-0.5 h-5 w-5" />
+        <div>
+          <p className="font-medium">
+            {inGrace ? 'Grace period active' : 'Maturity reached'}
+          </p>
+          <p className="mt-1 leading-relaxed">
+            {inGrace
+              ? 'Repay penalty-free before the timer hits zero. After that, liquidation is automatic.'
+              : 'You are inside the grace window — repay before it closes to avoid liquidation.'}
+          </p>
+          <p className="mt-2 font-mono text-2xl">{formatCountdown(remaining)}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function formatCountdown(secs: number) {
+  if (secs <= 0) return '0s';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+// LiquidationOutcomePanel — shown once the loan has been closed by the
+// executor. Renders the recovery + ops fee + surplus + haircut breakdown the
+// reconciler captured from LoanClosedByLiquidation.
+function LiquidationOutcomePanel({ loan }: { loan: Loan }) {
+  if (loan.state !== 'closed_liquidated' && loan.state !== 'closed_bad_debt') return null;
+  const recovered = loan.recoveredUsdcAtomic ?? '0';
+  const opsFee = loan.opsFeeAtomic ?? '0';
+  const surplus = loan.surplusReturnedAtomic ?? '0';
+  const haircut = loan.lenderHaircutAtomic ?? '0';
+  const reserve = loan.reserveDrawnAtomic ?? '0';
+  return (
+    <section
+      className={`reveal-section reveal-d-2 rounded-2xl border p-5 ${
+        loan.badDebt
+          ? 'border-rose-700/40 bg-rose-700/10 text-rose-100'
+          : 'border-emerald-500/30 bg-emerald-500/8 text-emerald-100'
+      }`}
+    >
+      <p className="text-sm font-medium">
+        {loan.badDebt ? 'Liquidated · with shortfall' : 'Liquidated · settled in full'}
+      </p>
+      <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+        <Outcome label="Recovered" atomic={recovered} />
+        <Outcome label="Ops fee" atomic={opsFee} />
+        <Outcome label="Surplus to you" atomic={surplus} />
+        <Outcome label="Lender haircut" atomic={haircut} />
+        <Outcome label="Reserve drawn" atomic={reserve} />
+      </div>
+    </section>
+  );
+}
+
+function Outcome({ label, atomic }: { label: string; atomic: string }) {
+  return (
+    <div>
+      <p className="text-[11px] uppercase tracking-wider opacity-70">{label}</p>
+      <p className="mt-1 font-mono text-base">
+        <Money atomic={atomic} />
+      </p>
+    </div>
+  );
 }
 
 function DriftBadge({ level }: { level: 'none' | 'yellow' | 'orange' | 'red' }) {

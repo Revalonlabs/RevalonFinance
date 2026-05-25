@@ -44,4 +44,13 @@ interface IConditionalTokens {
   ) external;
 
   function payoutDenominator(bytes32 conditionId) external view returns (uint256);
+
+  /**
+   * Per-outcome payout numerator. For the binary markets Revalon supports:
+   *   sideIdx = 0 → NO leg
+   *   sideIdx = 1 → YES leg
+   * After resolution, exactly one returns a positive value (the winning side)
+   * and the other returns 0. `payoutDenominator` = sum of all numerators.
+   */
+  function payoutNumerators(bytes32 conditionId, uint256 sideIdx) external view returns (uint256);
 }

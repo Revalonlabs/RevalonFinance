@@ -18,6 +18,13 @@ import (
 )
 
 // LoanRecord is a fully-hydrated view returned by the API.
+//
+// State machine (mirrors RelayLoanManager.LoanState plus a UI-friendly
+// `closed_bad_debt` alias for `closed_liquidated && badDebt`):
+//
+//	pending → active → overdue → liquidation_pending
+//	                            → closed_liquidated | closed_bad_debt
+//	                  → closed_repaid (anywhere from active|overdue)
 type LoanRecord struct {
 	LoanID                string          `json:"loanId"`
 	BorrowerAddress       string          `json:"borrowerAddress"`
@@ -37,6 +44,16 @@ type LoanRecord struct {
 	Collateral            []CollateralLeg `json:"collateral"`
 	CollateralHash        string          `json:"collateralHash"`
 	PolicyVersion         uint64          `json:"policyVersion"`
+
+	// Grace + liquidation accounting (populated post-maturity).
+	GracePeriodEndsAt      *int64  `json:"gracePeriodEndsAt,omitempty"`
+	GracePeriodSeconds     int     `json:"gracePeriodSeconds,omitempty"`
+	BadDebt                bool    `json:"badDebt,omitempty"`
+	RecoveredUsdcAtomic    *string `json:"recoveredUsdcAtomic,omitempty"`
+	OpsFeeAtomic           *string `json:"opsFeeAtomic,omitempty"`
+	SurplusReturnedAtomic  *string `json:"surplusReturnedAtomic,omitempty"`
+	LenderHaircutAtomic    *string `json:"lenderHaircutAtomic,omitempty"`
+	ReserveDrawnAtomic     *string `json:"reserveDrawnAtomic,omitempty"`
 }
 
 // PendingLoanOpen is an openLoan tx we have recorded before the reconciler
@@ -66,6 +83,59 @@ type CollateralLeg struct {
 type Store struct{ db *db.Pool }
 
 func NewStore(p *db.Pool) *Store { return &Store{db: p} }
+
+// loanColumns is the canonical projection for LoanRecord — kept in one place
+// so every read path (Get, ListByBorrower, ListActiveForKeeper, …) stays in
+// lock-step with the migration schema.
+const loanColumns = `
+    loan_id, borrower_address, state,
+    principal_atomic::text, fee_atomic::text,
+    outstanding_debt_atomic::text, debt_at_maturity_atomic::text,
+    settlement_asset, opened_at_unix, maturity_ts, closed_at_unix,
+    close_reason, opened_tx_hash, closed_tx_hash,
+    COALESCE(health_factor, 0)::text,
+    collateral_hash, policy_version,
+    grace_period_ends_at_unix, grace_period_seconds, bad_debt,
+    recovered_usdc_atomic::text, ops_fee_atomic::text,
+    surplus_returned_atomic::text, lender_haircut_atomic::text,
+    reserve_drawn_atomic::text`
+
+// scanLoan scans a single row into a LoanRecord according to loanColumns.
+type rowScanner interface{ Scan(dst ...any) error }
+
+func scanLoan(row rowScanner) (*LoanRecord, error) {
+	l := &LoanRecord{}
+	var recoveredUSDC, opsFee, surplus, haircut, reserveDrawn *string
+	var graceEnds *int64
+	var graceSeconds *int
+	var badDebt *bool
+	if err := row.Scan(
+		&l.LoanID, &l.BorrowerAddress, &l.State,
+		&l.PrincipalAtomic, &l.FeeAtomic, &l.OutstandingDebtAtomic, &l.DebtAtMaturityAtomic,
+		&l.SettlementAsset, &l.OpenedAt, &l.MaturityTs, &l.ClosedAt,
+		&l.CloseReason, &l.OpenedTxHash, &l.ClosedTxHash, &l.HealthFactor,
+		&l.CollateralHash, &l.PolicyVersion,
+		&graceEnds, &graceSeconds, &badDebt,
+		&recoveredUSDC, &opsFee, &surplus, &haircut, &reserveDrawn,
+	); err != nil {
+		return nil, err
+	}
+	if graceEnds != nil {
+		l.GracePeriodEndsAt = graceEnds
+	}
+	if graceSeconds != nil {
+		l.GracePeriodSeconds = *graceSeconds
+	}
+	if badDebt != nil {
+		l.BadDebt = *badDebt
+	}
+	l.RecoveredUsdcAtomic = recoveredUSDC
+	l.OpsFeeAtomic = opsFee
+	l.SurplusReturnedAtomic = surplus
+	l.LenderHaircutAtomic = haircut
+	l.ReserveDrawnAtomic = reserveDrawn
+	return l, nil
+}
 
 // RecordOpenSubmission caches the (quoteId, txHash) pair so the reconciler can
 // match the LoanOpened event back to its originating quote without depending on
@@ -98,13 +168,7 @@ func (s *Store) ListByBorrower(ctx context.Context, borrower string) ([]*LoanRec
 	addr := strings.ToLower(common.HexToAddress(borrower).Hex())
 
 	rows, err := s.db.Query(ctx, `
-        SELECT loan_id, borrower_address, state,
-               principal_atomic::text, fee_atomic::text,
-               outstanding_debt_atomic::text, debt_at_maturity_atomic::text,
-               settlement_asset, opened_at_unix, maturity_ts, closed_at_unix,
-               close_reason, opened_tx_hash, closed_tx_hash,
-               COALESCE(health_factor, 0)::text,
-               collateral_hash, policy_version
+        SELECT `+loanColumns+`
           FROM loans
          WHERE borrower_address = $1
          ORDER BY opened_at_unix DESC`, addr)
@@ -114,12 +178,8 @@ func (s *Store) ListByBorrower(ctx context.Context, borrower string) ([]*LoanRec
 	defer rows.Close()
 	out := make([]*LoanRecord, 0, 16)
 	for rows.Next() {
-		l := &LoanRecord{}
-		if err := rows.Scan(&l.LoanID, &l.BorrowerAddress, &l.State,
-			&l.PrincipalAtomic, &l.FeeAtomic, &l.OutstandingDebtAtomic, &l.DebtAtMaturityAtomic,
-			&l.SettlementAsset, &l.OpenedAt, &l.MaturityTs, &l.ClosedAt,
-			&l.CloseReason, &l.OpenedTxHash, &l.ClosedTxHash, &l.HealthFactor,
-			&l.CollateralHash, &l.PolicyVersion); err != nil {
+		l, err := scanLoan(rows)
+		if err != nil {
 			return nil, err
 		}
 		legs, err := s.LoadCollateral(ctx, l.LoanID)
@@ -174,20 +234,10 @@ func (s *Store) ListPendingOpenSubmissions(ctx context.Context, borrower string)
 
 func (s *Store) Get(ctx context.Context, loanID string) (*LoanRecord, error) {
 	row := s.db.QueryRow(ctx, `
-        SELECT loan_id, borrower_address, state,
-               principal_atomic::text, fee_atomic::text,
-               outstanding_debt_atomic::text, debt_at_maturity_atomic::text,
-               settlement_asset, opened_at_unix, maturity_ts, closed_at_unix,
-               close_reason, opened_tx_hash, closed_tx_hash,
-               COALESCE(health_factor, 0)::text,
-               collateral_hash, policy_version
+        SELECT `+loanColumns+`
           FROM loans WHERE loan_id = $1`, strings.ToLower(loanID))
-	l := &LoanRecord{}
-	if err := row.Scan(&l.LoanID, &l.BorrowerAddress, &l.State,
-		&l.PrincipalAtomic, &l.FeeAtomic, &l.OutstandingDebtAtomic, &l.DebtAtMaturityAtomic,
-		&l.SettlementAsset, &l.OpenedAt, &l.MaturityTs, &l.ClosedAt,
-		&l.CloseReason, &l.OpenedTxHash, &l.ClosedTxHash, &l.HealthFactor,
-		&l.CollateralHash, &l.PolicyVersion); err != nil {
+	l, err := scanLoan(row)
+	if err != nil {
 		return nil, err
 	}
 	legs, err := s.LoadCollateral(ctx, l.LoanID)
@@ -224,27 +274,118 @@ func (s *Store) LoadCollateral(ctx context.Context, loanID string) ([]Collateral
 }
 
 // RepayPreview drives /loans/:id/repay-preview.
+//
+// It exposes everything the frontend needs to render the RepayLoanModal:
+//   - the exact USDC amount that must be repaid (= outstandingDebt)
+//   - the borrower's on-chain USDC balance & current Vault allowance
+//   - grace-window flags so the UI can show a countdown (or a hard "too late"
+//     banner once the loan has progressed past `overdue`)
+//   - whether repay is actually allowed in the loan's current on-chain state
+//     (Active or Overdue only — see RelayLoanManager.repayFullAndClose).
 type RepayPreview struct {
-	LoanID                  string `json:"loanId"`
-	OutstandingDebtAtomic   string `json:"outstandingDebtAtomic"`
-	OpsFeeAtomic            string `json:"opsFeeAtomic"`
-	TotalRepayAtomic        string `json:"totalRepayAtomic"`
-	BorrowerBalanceAtomic   string `json:"borrowerBalanceAtomic"`
-	RequiredAllowanceAtomic string `json:"requiredAllowanceAtomic"`
-	SettlementAsset         string `json:"settlementAsset"`
+	LoanID                  string  `json:"loanId"`
+	LoanState               string  `json:"loanState"`
+	OutstandingDebtAtomic   string  `json:"outstandingDebtAtomic"`
+	OpsFeeAtomic            string  `json:"opsFeeAtomic"`
+	TotalRepayAtomic        string  `json:"totalRepayAtomic"`
+	BorrowerBalanceAtomic   string  `json:"borrowerBalanceAtomic"`
+	BorrowerAllowanceAtomic string  `json:"borrowerAllowanceAtomic"`
+	RequiredAllowanceAtomic string  `json:"requiredAllowanceAtomic"`
+	NeedsApproval           bool    `json:"needsApproval"`
+	HasSufficientBalance    bool    `json:"hasSufficientBalance"`
+	SettlementAsset         string  `json:"settlementAsset"`
+	VaultAddress            string  `json:"vaultAddress"`
+	LoanManagerAddress      string  `json:"loanManagerAddress"`
+	Repayable               bool    `json:"repayable"`
+	BlockedReason           string  `json:"blockedReason,omitempty"`
+	InGracePeriod           bool    `json:"inGracePeriod"`
+	GracePeriodEndsAt       *int64  `json:"gracePeriodEndsAt,omitempty"`
+	SecondsToGraceEnd       *int64  `json:"secondsToGraceEnd,omitempty"`
+	MaturityTs              int64   `json:"maturityTs"`
+	NowUnix                 int64   `json:"nowUnix"`
 }
 
-func (s *Store) BuildRepayPreview(ctx context.Context, loan *LoanRecord, balanceAtomic string) (*RepayPreview, error) {
+// RepayContext bundles chain-derived state needed by BuildRepayPreview. The
+// HTTP layer fetches these via internal/contracts.Client; we keep the store
+// pure by accepting strings so it stays unit-testable without a chain dial.
+type RepayContext struct {
+	BalanceAtomic      string
+	AllowanceAtomic    string
+	VaultAddress       string
+	LoanManagerAddress string
+}
+
+func (s *Store) BuildRepayPreview(ctx context.Context, loan *LoanRecord, rc RepayContext) (*RepayPreview, error) {
+	now := time.Now().Unix()
+	balance, err := money.FromAtomicString(zeroIfEmpty(rc.BalanceAtomic))
+	if err != nil {
+		return nil, fmt.Errorf("repay preview: bad balance: %w", err)
+	}
+	allowance, err := money.FromAtomicString(zeroIfEmpty(rc.AllowanceAtomic))
+	if err != nil {
+		return nil, fmt.Errorf("repay preview: bad allowance: %w", err)
+	}
+	owed, err := money.FromAtomicString(zeroIfEmpty(loan.OutstandingDebtAtomic))
+	if err != nil {
+		return nil, fmt.Errorf("repay preview: bad outstanding: %w", err)
+	}
+
 	out := &RepayPreview{
 		LoanID:                  loan.LoanID,
-		OutstandingDebtAtomic:   loan.OutstandingDebtAtomic,
+		LoanState:               loan.State,
+		OutstandingDebtAtomic:   owed.AtomicString(),
 		OpsFeeAtomic:            money.Zero().AtomicString(),
-		TotalRepayAtomic:        loan.OutstandingDebtAtomic,
-		BorrowerBalanceAtomic:   balanceAtomic,
-		RequiredAllowanceAtomic: loan.OutstandingDebtAtomic,
+		TotalRepayAtomic:        owed.AtomicString(),
+		BorrowerBalanceAtomic:   balance.AtomicString(),
+		BorrowerAllowanceAtomic: allowance.AtomicString(),
+		RequiredAllowanceAtomic: owed.AtomicString(),
 		SettlementAsset:         loan.SettlementAsset,
+		VaultAddress:            strings.ToLower(rc.VaultAddress),
+		LoanManagerAddress:      strings.ToLower(rc.LoanManagerAddress),
+		MaturityTs:              loan.MaturityTs,
+		NowUnix:                 now,
+		HasSufficientBalance:    balance.Cmp(owed) >= 0,
+		NeedsApproval:           allowance.Cmp(owed) < 0,
+	}
+
+	// Grace-period flags drive the UI countdown.
+	if loan.GracePeriodEndsAt != nil && *loan.GracePeriodEndsAt > 0 {
+		out.GracePeriodEndsAt = loan.GracePeriodEndsAt
+		secs := *loan.GracePeriodEndsAt - now
+		out.SecondsToGraceEnd = &secs
+		out.InGracePeriod = secs > 0
+	} else if loan.State == "active" && loan.GracePeriodSeconds > 0 {
+		// Pre-overdue: surface a *predicted* grace window so the UI can show
+		// "you'll have ~48h after maturity" without waiting for markOverdue.
+		predicted := loan.MaturityTs + int64(loan.GracePeriodSeconds)
+		out.GracePeriodEndsAt = &predicted
+		secs := predicted - now
+		out.SecondsToGraceEnd = &secs
+	}
+
+	// Repayable iff state is Active or Overdue per RelayLoanManager.
+	switch loan.State {
+	case "active", "overdue":
+		out.Repayable = true
+	case "pending":
+		out.BlockedReason = "loan still confirming on chain"
+	case "liquidation_pending", "liquidation_planned":
+		out.BlockedReason = "grace period expired — liquidation is pending"
+	case "closed_repaid":
+		out.BlockedReason = "loan already repaid"
+	case "closed_liquidated", "closed_bad_debt":
+		out.BlockedReason = "loan already liquidated"
+	default:
+		out.BlockedReason = "loan is not repayable in state " + loan.State
 	}
 	return out, nil
+}
+
+func zeroIfEmpty(s string) string {
+	if s == "" {
+		return "0"
+	}
+	return s
 }
 
 // RecordRepaySubmission ditto for repayment.
@@ -389,7 +530,7 @@ func (s *Store) ListLoansMissingCollateral(ctx context.Context, limit int) ([]st
 	rows, err := s.db.Query(ctx, `
         SELECT l.loan_id
           FROM loans l
-         WHERE l.state IN ('active', 'liquidation_planned')
+         WHERE l.state IN ('active', 'overdue', 'liquidation_planned', 'liquidation_pending')
            AND NOT EXISTS (SELECT 1 FROM loan_collateral c WHERE c.loan_id = l.loan_id)
          ORDER BY l.opened_at_unix DESC
          LIMIT $1`, limit)
@@ -490,26 +631,152 @@ func (s *Store) MarkRepaid(ctx context.Context, loanID, txHash string, blockNum 
 	return err
 }
 
-// MarkLiquidated transitions a loan to closed_liquidated.
-func (s *Store) MarkLiquidated(ctx context.Context, loanID, txHash string, blockNum uint64) error {
+// MarkOverdue is called by the reconciler on LoanOverdue events.
+// Transitions Active → Overdue and stamps the grace-period end timestamp.
+func (s *Store) MarkOverdue(ctx context.Context, loanID string, maturedAt, gracePeriodEndsAt int64, blockNum uint64) error {
 	_, err := s.db.Exec(ctx, `
         UPDATE loans
-           SET state='closed_liquidated',
-               outstanding_debt_atomic=0,
-               closed_at_unix=$2,
-               closed_tx_hash=$3,
-               close_reason='liquidated',
-               last_event_block=GREATEST(COALESCE(last_event_block,0), $4),
-               updated_at=now()
-         WHERE loan_id=$1`, strings.ToLower(loanID), time.Now().Unix(), strings.ToLower(txHash), int64(blockNum))
+           SET state='overdue',
+               grace_period_ends_at_unix = $2,
+               last_event_block = GREATEST(COALESCE(last_event_block,0), $3),
+               updated_at = now()
+         WHERE loan_id = $1 AND state IN ('active', 'pending', 'overdue')`,
+		strings.ToLower(loanID), gracePeriodEndsAt, int64(blockNum))
 	return err
 }
 
-// MarkLiquidationPlanned moves an active loan to liquidation_planned.
+// MarkLiquidationTriggered is called on LiquidationTriggered events.
+func (s *Store) MarkLiquidationTriggered(ctx context.Context, loanID string, triggeredAt int64, blockNum uint64) error {
+	_, err := s.db.Exec(ctx, `
+        UPDATE loans
+           SET state='liquidation_pending',
+               last_event_block = GREATEST(COALESCE(last_event_block,0), $2),
+               updated_at = now()
+         WHERE loan_id = $1 AND state IN ('overdue','active','liquidation_planned')`,
+		strings.ToLower(loanID), int64(blockNum))
+	return err
+}
+
+// LiquidationOutcome captures the final accounting numbers the reconciler
+// extracts from LoanClosedByLiquidation events.
+type LiquidationOutcome struct {
+	RecoveredUsdcAtomic   string
+	OpsFeeAtomic          string
+	SurplusToBorrower     string
+	LenderHaircutAtomic   string
+	BadDebt               bool
+	ClosedTxHash          string
+	BlockNumber           uint64
+}
+
+// MarkLiquidated transitions a loan to closed_liquidated (or closed_bad_debt).
+// Persists the full LoanClosedByLiquidation event payload for the UI.
+func (s *Store) MarkLiquidated(ctx context.Context, loanID string, out LiquidationOutcome) error {
+	finalState := "closed_liquidated"
+	closeReason := "liquidated"
+	if out.BadDebt {
+		finalState = "closed_bad_debt"
+		closeReason = "bad_debt"
+	}
+	_, err := s.db.Exec(ctx, `
+        UPDATE loans
+           SET state                   = $2,
+               outstanding_debt_atomic = 0,
+               closed_at_unix          = $3,
+               closed_tx_hash          = $4,
+               close_reason            = $5,
+               bad_debt                = $6,
+               recovered_usdc_atomic   = $7::numeric,
+               ops_fee_atomic          = $8::numeric,
+               surplus_returned_atomic = $9::numeric,
+               lender_haircut_atomic   = $10::numeric,
+               last_event_block        = GREATEST(COALESCE(last_event_block,0), $11),
+               updated_at              = now()
+         WHERE loan_id = $1`,
+		strings.ToLower(loanID), finalState, time.Now().Unix(),
+		strings.ToLower(out.ClosedTxHash), closeReason, out.BadDebt,
+		out.RecoveredUsdcAtomic, out.OpsFeeAtomic,
+		out.SurplusToBorrower, out.LenderHaircutAtomic,
+		int64(out.BlockNumber))
+	return err
+}
+
+// SetReserveDrawn updates the reserve_drawn_atomic accounting column after a
+// BadDebtAbsorbed event is observed. Looks up the loan via the related plan.
+func (s *Store) SetReserveDrawn(ctx context.Context, loanID, reserveDrawnAtomic string) error {
+	if loanID == "" {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, `
+        UPDATE loans
+           SET reserve_drawn_atomic = $2::numeric, updated_at = now()
+         WHERE loan_id = $1`, strings.ToLower(loanID), reserveDrawnAtomic)
+	return err
+}
+
+// ListMaturedActive returns loans that are active and past `maturity_ts`.
+// The keeper polls this to call markOverdue on-chain.
+func (s *Store) ListMaturedActive(ctx context.Context, now int64, limit int) ([]*LoanRecord, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.db.Query(ctx, `
+        SELECT `+loanColumns+`
+          FROM loans
+         WHERE state = 'active'
+           AND maturity_ts <= $1
+         ORDER BY maturity_ts ASC
+         LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*LoanRecord, 0, 8)
+	for rows.Next() {
+		l, err := scanLoan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// ListGraceExpired returns overdue loans whose grace window has elapsed.
+// The keeper polls this to call triggerLiquidation on-chain.
+func (s *Store) ListGraceExpired(ctx context.Context, now int64, limit int) ([]*LoanRecord, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.db.Query(ctx, `
+        SELECT `+loanColumns+`
+          FROM loans
+         WHERE state = 'overdue'
+           AND grace_period_ends_at_unix IS NOT NULL
+           AND grace_period_ends_at_unix <= $1
+         ORDER BY grace_period_ends_at_unix ASC
+         LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*LoanRecord, 0, 8)
+	for rows.Next() {
+		l, err := scanLoan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// MarkLiquidationPlanned moves an active/overdue loan to liquidation_pending.
+// Kept for backwards-compat with the legacy LiquidationPlanned event path.
 func (s *Store) MarkLiquidationPlanned(ctx context.Context, loanID string) error {
 	_, err := s.db.Exec(ctx, `
-        UPDATE loans SET state='liquidation_planned', updated_at=now()
-          WHERE loan_id=$1 AND state IN ('active','pending')`, strings.ToLower(loanID))
+        UPDATE loans SET state='liquidation_pending', updated_at=now()
+          WHERE loan_id=$1 AND state IN ('active','pending','overdue')`, strings.ToLower(loanID))
 	return err
 }
 

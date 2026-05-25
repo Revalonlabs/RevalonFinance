@@ -1,11 +1,30 @@
 import type { AtomicAmount } from './money';
 
+/**
+ * Full borrower-facing loan state machine. Mirrors RelayLoanManager.LoanState
+ * plus a UI-only `closed_bad_debt` alias for liquidated loans that ended in
+ * shortfall (lender NAV was reduced by RelayLendingPool.absorbBadDebt).
+ *
+ * Transitions:
+ *   pending  → active
+ *   active   → overdue            (markOverdue, post-maturity)
+ *   active   → closed_repaid      (repayFullAndClose)
+ *   overdue  → closed_repaid      (repayFullAndClose still allowed)
+ *   overdue  → liquidation_pending (triggerLiquidation, grace expired)
+ *   liquidation_pending → closed_liquidated | closed_bad_debt
+ *
+ *   liquidation_planned is the legacy alias for liquidation_pending kept
+ *   for back-compat with historical events.
+ */
 export type LoanState =
   | 'pending'
   | 'active'
+  | 'overdue'
   | 'liquidation_planned'
+  | 'liquidation_pending'
   | 'closed_repaid'
-  | 'closed_liquidated';
+  | 'closed_liquidated'
+  | 'closed_bad_debt';
 
 export type CollateralSource = 'polymarket' | 'kalshi';
 
@@ -36,7 +55,7 @@ export interface Loan {
   openedAt: number;
   maturityTs: number;
   closedAt?: number;
-  closeReason?: 'repaid' | 'liquidated' | 'expired_dispute';
+  closeReason?: 'repaid' | 'liquidated' | 'expired_dispute' | 'bad_debt';
   openedTxHash?: string;
   closedTxHash?: string;
   /** 0 = unhealthy, 1 = exactly at LTV, >1 = healthy. */
@@ -44,6 +63,27 @@ export interface Loan {
   collateral: LoanCollateralLeg[];
   collateralHash: string;
   policyVersion: number;
+
+  /**
+   * Wall-clock at which the grace window expires (matches
+   * RelayLoanManager.LoanRecord.gracePeriodEndsAt). Populated once the loan
+   * has entered `overdue`; before that it is undefined.
+   */
+  gracePeriodEndsAt?: number;
+  /** Grace-period length stamped at openLoan (seconds). */
+  gracePeriodSeconds?: number;
+  /** True when liquidation closed with a shortfall. */
+  badDebt?: boolean;
+  /** Total USDC the executor recovered from collateral (post-merge/redeem/sale). */
+  recoveredUsdcAtomic?: AtomicAmount;
+  /** Total ops fee deducted from recovery (flat + residual %). */
+  opsFeeAtomic?: AtomicAmount;
+  /** Amount returned to the borrower after debt + ops fee. */
+  surplusReturnedAtomic?: AtomicAmount;
+  /** Lender NAV haircut applied via RelayLendingPool.absorbBadDebt. */
+  lenderHaircutAtomic?: AtomicAmount;
+  /** Reserve fund draw-down applied during bad-debt absorption. */
+  reserveDrawnAtomic?: AtomicAmount;
 }
 
 /** openLoan submitted; reconciler has not yet materialised a loans row (or still catching up). */
@@ -115,12 +155,41 @@ export interface LTVPerCondition {
   explanation?: string;
 }
 
+/**
+ * Drives the RepayLoanModal UI. Returned by `GET /api/v1/loans/:id/repay-preview`.
+ *
+ * The backend computes:
+ *  - `outstandingDebtAtomic` from the on-chain LoanRecord
+ *  - `borrowerBalanceAtomic` / `borrowerAllowanceAtomic` via direct RPC calls
+ *  - `repayable` / `blockedReason` from the loan's state machine position
+ *  - `inGracePeriod` + `secondsToGraceEnd` for the countdown UI
+ *
+ * The frontend pipeline is then:
+ *  1. If `!hasSufficientBalance` → show "Add USDC" CTA, disable Repay.
+ *  2. If `needsApproval` → submit ERC20.approve(loanManager, requiredAllowance)
+ *  3. Submit `LoanManager.repayFullAndClose(loanId)`
+ *  4. POST the resulting tx hash to /repay-submission so the reconciler can
+ *     reconcile faster than the next chain poll.
+ */
 export interface RepayPreview {
   loanId: string;
+  loanState: LoanState;
   outstandingDebtAtomic: AtomicAmount;
   opsFeeAtomic: AtomicAmount;
   totalRepayAtomic: AtomicAmount;
   borrowerBalanceAtomic: AtomicAmount;
+  borrowerAllowanceAtomic: AtomicAmount;
   requiredAllowanceAtomic: AtomicAmount;
-  settlementAsset: 'USDC' | 'pUSD';
+  needsApproval: boolean;
+  hasSufficientBalance: boolean;
+  settlementAsset: string;
+  vaultAddress: string;
+  loanManagerAddress: string;
+  repayable: boolean;
+  blockedReason?: string;
+  inGracePeriod: boolean;
+  gracePeriodEndsAt?: number;
+  secondsToGraceEnd?: number;
+  maturityTs: number;
+  nowUnix: number;
 }

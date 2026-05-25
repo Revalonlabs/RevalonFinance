@@ -88,6 +88,12 @@ const conditionalTokensABIJSON = `[
   {"type":"function","name":"conditionResolved","stateMutability":"view",
     "inputs":[{"name":"conditionId","type":"bytes32"}],
     "outputs":[{"type":"bool"}]},
+  {"type":"function","name":"payoutDenominator","stateMutability":"view",
+    "inputs":[{"name":"conditionId","type":"bytes32"}],
+    "outputs":[{"type":"uint256"}]},
+  {"type":"function","name":"payoutNumerators","stateMutability":"view",
+    "inputs":[{"name":"conditionId","type":"bytes32"},{"name":"index","type":"uint256"}],
+    "outputs":[{"type":"uint256"}]},
   {"type":"function","name":"tid","stateMutability":"pure",
     "inputs":[{"name":"conditionId","type":"bytes32"},{"name":"index","type":"uint256"}],
     "outputs":[{"type":"uint256"}]},
@@ -111,12 +117,35 @@ const loanManagerABIJSON = `[
         {"name":"state","type":"uint8"},
         {"name":"collateralHash","type":"bytes32"},
         {"name":"policyVersion","type":"uint64"},
-        {"name":"settlementAsset","type":"address"}
+        {"name":"settlementAsset","type":"address"},
+        {"name":"gracePeriodEndsAt","type":"uint48"},
+        {"name":"badDebt","type":"bool"}
       ],"type":"tuple"}]},
   {"type":"function","name":"outstandingByBorrower","stateMutability":"view",
     "inputs":[{"name":"a","type":"address"}],"outputs":[{"type":"uint256"}]},
   {"type":"function","name":"globalOutstanding","stateMutability":"view",
     "inputs":[],"outputs":[{"type":"uint256"}]},
+  {"type":"function","name":"gracePeriod","stateMutability":"view",
+    "inputs":[],"outputs":[{"type":"uint48"}]},
+  {"type":"function","name":"treasury","stateMutability":"view",
+    "inputs":[],"outputs":[{"type":"address"}]},
+  {"type":"function","name":"markOverdue","stateMutability":"nonpayable",
+    "inputs":[{"name":"loanId","type":"bytes32"}],"outputs":[]},
+  {"type":"function","name":"triggerLiquidation","stateMutability":"nonpayable",
+    "inputs":[{"name":"loanId","type":"bytes32"}],"outputs":[]},
+  {"type":"function","name":"repayFullAndClose","stateMutability":"nonpayable",
+    "inputs":[{"name":"loanId","type":"bytes32"}],"outputs":[]},
+  {"type":"function","name":"closeLiquidated","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"loanId","type":"bytes32"},
+      {"name":"recoveredUsdc","type":"uint256"},
+      {"name":"opsFeeAtomic","type":"uint256"}
+    ],
+    "outputs":[
+      {"name":"surplusToBorrower","type":"uint256"},
+      {"name":"lenderHaircut","type":"uint256"},
+      {"name":"isBadDebt","type":"bool"}
+    ]},
   {"type":"event","name":"LoanOpened","anonymous":false,
     "inputs":[
       {"name":"loanId","type":"bytes32","indexed":true},
@@ -135,13 +164,35 @@ const loanManagerABIJSON = `[
       {"name":"totalRepaid","type":"uint256","indexed":false},
       {"name":"fee","type":"uint256","indexed":false}
     ]},
-  {"type":"event","name":"LiquidationPlanned","anonymous":false,
-    "inputs":[{"name":"loanId","type":"bytes32","indexed":true}]},
+  {"type":"event","name":"LoanOverdue","anonymous":false,
+    "inputs":[
+      {"name":"loanId","type":"bytes32","indexed":true},
+      {"name":"maturedAt","type":"uint64","indexed":false},
+      {"name":"gracePeriodEndsAt","type":"uint48","indexed":false}
+    ]},
+  {"type":"event","name":"LiquidationTriggered","anonymous":false,
+    "inputs":[
+      {"name":"loanId","type":"bytes32","indexed":true},
+      {"name":"triggeredAt","type":"uint256","indexed":false}
+    ]},
   {"type":"event","name":"LoanClosedByLiquidation","anonymous":false,
     "inputs":[
       {"name":"loanId","type":"bytes32","indexed":true},
       {"name":"recoveredUsdc","type":"uint256","indexed":false},
-      {"name":"surplusToBorrower","type":"uint256","indexed":false}
+      {"name":"opsFeeAtomic","type":"uint256","indexed":false},
+      {"name":"surplusToBorrower","type":"uint256","indexed":false},
+      {"name":"lenderHaircut","type":"uint256","indexed":false},
+      {"name":"badDebt","type":"bool","indexed":false}
+    ]},
+  {"type":"event","name":"GracePeriodUpdated","anonymous":false,
+    "inputs":[
+      {"name":"oldValue","type":"uint48","indexed":false},
+      {"name":"newValue","type":"uint48","indexed":false}
+    ]},
+  {"type":"event","name":"TreasuryUpdated","anonymous":false,
+    "inputs":[
+      {"name":"previousTreasury","type":"address","indexed":true},
+      {"name":"newTreasury","type":"address","indexed":true}
     ]}
 ]`
 
@@ -171,12 +222,31 @@ const lendingPoolABIJSON = `[
     {"name":"toLenders","type":"uint256","indexed":false},
     {"name":"toTreasury","type":"uint256","indexed":false},
     {"name":"toReserve","type":"uint256","indexed":false}
+  ]},
+  {"type":"event","name":"BadDebtAbsorbed","anonymous":false,"inputs":[
+    {"name":"shortfall","type":"uint256","indexed":false},
+    {"name":"fromReserveFund","type":"uint256","indexed":false},
+    {"name":"lenderHaircut","type":"uint256","indexed":false}
   ]}
 ]`
 
 const vaultABIJSON = `[
   {"type":"function","name":"liquidityReserve","stateMutability":"view","inputs":[],"outputs":[{"type":"uint256"}]},
-  {"type":"function","name":"vaultUsdcBalance","stateMutability":"view","inputs":[],"outputs":[{"type":"uint256"}]}
+  {"type":"function","name":"vaultUsdcBalance","stateMutability":"view","inputs":[],"outputs":[{"type":"uint256"}]},
+  {"type":"event","name":"MergeExecuted","anonymous":false,"inputs":[
+    {"name":"loanId","type":"bytes32","indexed":true},
+    {"name":"conditionId","type":"bytes32","indexed":true},
+    {"name":"amount","type":"uint256","indexed":false},
+    {"name":"recoveredUsdc","type":"uint256","indexed":false}
+  ]},
+  {"type":"event","name":"RedeemExecuted","anonymous":false,"inputs":[
+    {"name":"loanId","type":"bytes32","indexed":true},
+    {"name":"conditionId","type":"bytes32","indexed":true},
+    {"name":"winningTokenId","type":"uint256","indexed":false},
+    {"name":"indexSet","type":"uint256","indexed":false},
+    {"name":"amount","type":"uint256","indexed":false},
+    {"name":"recoveredUsdc","type":"uint256","indexed":false}
+  ]}
 ]`
 
 const policyRegistryABIJSON = `[
@@ -198,8 +268,75 @@ const policyRegistryABIJSON = `[
 ]`
 
 const liquidationExecutorABIJSON = `[
-  {"type":"event","name":"LiquidationStarted","anonymous":false,
-    "inputs":[{"name":"loanId","type":"bytes32","indexed":true}]},
+  {"type":"function","name":"openPlan","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"loanId","type":"bytes32"},
+      {"name":"borrower","type":"address"},
+      {"name":"outstandingDebt","type":"uint256"},
+      {"name":"opsFlatFeeAtomic","type":"uint256"},
+      {"name":"opsResidualPctBps","type":"uint256"}
+    ],
+    "outputs":[]},
+  {"type":"function","name":"executeMerge","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"loanId","type":"bytes32"},
+      {"name":"conditionId","type":"bytes32"},
+      {"name":"yesTokenId","type":"uint256"},
+      {"name":"noTokenId","type":"uint256"},
+      {"name":"amount","type":"uint256"}
+    ],
+    "outputs":[]},
+  {"type":"function","name":"executeRedeem","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"loanId","type":"bytes32"},
+      {"name":"conditionId","type":"bytes32"},
+      {"name":"winningTokenId","type":"uint256"},
+      {"name":"indexSet","type":"uint256"},
+      {"name":"amount","type":"uint256"}
+    ],
+    "outputs":[]},
+  {"type":"function","name":"recordResidualSale","stateMutability":"nonpayable",
+    "inputs":[
+      {"name":"loanId","type":"bytes32"},
+      {"name":"conditionId","type":"bytes32"},
+      {"name":"tokenId","type":"uint256"},
+      {"name":"amount","type":"uint256"},
+      {"name":"usdcReceived","type":"uint256"}
+    ],
+    "outputs":[]},
+  {"type":"function","name":"finalize","stateMutability":"nonpayable",
+    "inputs":[{"name":"loanId","type":"bytes32"}],
+    "outputs":[
+      {"name":"surplus","type":"uint256"},
+      {"name":"haircut","type":"uint256"},
+      {"name":"badDebt","type":"bool"}
+    ]},
+  {"type":"function","name":"isMarketResolved","stateMutability":"view",
+    "inputs":[{"name":"conditionId","type":"bytes32"}],
+    "outputs":[{"type":"bool"}]},
+  {"type":"function","name":"getPlan","stateMutability":"view",
+    "inputs":[{"name":"loanId","type":"bytes32"}],
+    "outputs":[{"components":[
+      {"name":"borrower","type":"address"},
+      {"name":"outstandingDebt","type":"uint256"},
+      {"name":"opsFlatFeeAtomic","type":"uint256"},
+      {"name":"opsResidualPctBps","type":"uint256"},
+      {"name":"recoveredFloor","type":"uint256"},
+      {"name":"residualUsdc","type":"uint256"},
+      {"name":"opsFeeCharged","type":"uint256"},
+      {"name":"state","type":"uint8"},
+      {"name":"createdAt","type":"uint64"},
+      {"name":"finalisedAt","type":"uint64"}
+    ],"type":"tuple"}]},
+  {"type":"event","name":"PlanOpened","anonymous":false,
+    "inputs":[
+      {"name":"loanId","type":"bytes32","indexed":true},
+      {"name":"borrower","type":"address","indexed":true},
+      {"name":"outstandingDebt","type":"uint256","indexed":false},
+      {"name":"opsFlatFeeAtomic","type":"uint256","indexed":false},
+      {"name":"opsResidualPctBps","type":"uint256","indexed":false},
+      {"name":"createdAt","type":"uint256","indexed":false}
+    ]},
   {"type":"event","name":"StepExecuted","anonymous":false,
     "inputs":[
       {"name":"loanId","type":"bytes32","indexed":true},
@@ -210,11 +347,13 @@ const liquidationExecutorABIJSON = `[
       {"name":"actualRecovery","type":"uint256","indexed":false},
       {"name":"state","type":"uint8","indexed":false}
     ]},
-  {"type":"event","name":"LiquidationFinalised","anonymous":false,
+  {"type":"event","name":"PlanFinalized","anonymous":false,
     "inputs":[
       {"name":"loanId","type":"bytes32","indexed":true},
       {"name":"totalRecovered","type":"uint256","indexed":false},
-      {"name":"surplus","type":"uint256","indexed":false},
-      {"name":"lenderHaircut","type":"uint256","indexed":false}
+      {"name":"opsFeeCharged","type":"uint256","indexed":false},
+      {"name":"surplusToBorrower","type":"uint256","indexed":false},
+      {"name":"lenderHaircut","type":"uint256","indexed":false},
+      {"name":"badDebt","type":"bool","indexed":false}
     ]}
 ]`
