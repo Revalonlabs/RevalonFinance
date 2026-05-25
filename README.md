@@ -61,15 +61,15 @@ The Go API applies every `services/api/migrations/*.sql` file in order on startu
 (schema table: `schema_migrations`). Migrations are additive — re-running on an
 existing DB is safe.
 
-| File | Purpose |
-| --- | --- |
-| `001_init.sql` | Core protocol tables (`loans`, `quotes`, `portfolio_snapshots`, `liquidation_plans`, `audit_events`, …) |
-| `002_dynamic_ltv.sql` | Dynamic-LTV cache, drift monitor, category caps |
-| `003_faucet.sql` | Testnet faucet claim ledger (in-house POL / pUSD / USDC drip) |
-| `004_seed_testnet_markets.sql` | Pre-allowlisted Polymarket markets for the testnet faucet |
-| `005_user_profiles.sql` | Privy user profile cache (display name, wallet metadata) |
-| `006_loan_fee_ledger.sql` | Deferred-origination-fee accrual + treasury settlement ledger |
-| `007_liquidation_keeper.sql` | Grace-period state machine (`overdue` / `liquidation_pending` / `closed_bad_debt`), `keeper_jobs`, `bad_debt_ledger`, `uma_requests`, fee tunables in `system_config` |
+| File                           | Purpose                                                                                                                                                               |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `001_init.sql`                 | Core protocol tables (`loans`, `quotes`, `portfolio_snapshots`, `liquidation_plans`, `audit_events`, …)                                                               |
+| `002_dynamic_ltv.sql`          | Dynamic-LTV cache, drift monitor, category caps                                                                                                                       |
+| `003_faucet.sql`               | Testnet faucet claim ledger (in-house POL / pUSD / USDC drip)                                                                                                         |
+| `004_seed_testnet_markets.sql` | Pre-allowlisted Polymarket markets for the testnet faucet                                                                                                             |
+| `005_user_profiles.sql`        | Privy user profile cache (display name, wallet metadata)                                                                                                              |
+| `006_loan_fee_ledger.sql`      | Deferred-origination-fee accrual + treasury settlement ledger                                                                                                         |
+| `007_liquidation_keeper.sql`   | Grace-period state machine (`overdue` / `liquidation_pending` / `closed_bad_debt`), `keeper_jobs`, `bad_debt_ledger`, `uma_requests`, fee tunables in `system_config` |
 
 Optional manual run (matches what the API does):
 
@@ -544,33 +544,33 @@ When the grace window expires:
 
 ### Backend wiring
 
-| Component | File | Responsibility |
-| --- | --- | --- |
-| `loans.Store` | `services/api/internal/loans/store.go` | All loan + grace + outcome columns; `BuildRepayPreview` + `MarkOverdue` / `MarkLiquidated` |
-| `liquidation.Service` | `services/api/internal/liquidation/service.go` | Off-chain plan draft + on-chain event recorders (`RecordPlanOpened`, `RecordStepExecuted`, `RecordPlanFinalized`, `RecordBadDebt`) |
-| `reconciler.Reconciler` | `services/api/internal/reconciler/reconciler.go` | Decodes `LoanOverdue`, `LiquidationTriggered`, `LoanClosedByLiquidation`, `PlanOpened/Step/Finalized`, `BadDebtAbsorbed` into the DB |
-| `keeperjobs.MaturityChecker` | `services/api/internal/keeperjobs/maturity.go` | Scans `loans` for `active` past maturity → `markOverdue`; `overdue` past grace → `triggerLiquidation`. Idempotent via `keeper_jobs` table |
-| `cmd/keeper` | `services/api/cmd/keeper/main.go` | Long-running keeper binary. Reads `KEEPER_PRIVATE_KEY` for its hot wallet; falls back to read-only mode when unset |
+| Component                    | File                                             | Responsibility                                                                                                                            |
+| ---------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `loans.Store`                | `services/api/internal/loans/store.go`           | All loan + grace + outcome columns; `BuildRepayPreview` + `MarkOverdue` / `MarkLiquidated`                                                |
+| `liquidation.Service`        | `services/api/internal/liquidation/service.go`   | Off-chain plan draft + on-chain event recorders (`RecordPlanOpened`, `RecordStepExecuted`, `RecordPlanFinalized`, `RecordBadDebt`)        |
+| `reconciler.Reconciler`      | `services/api/internal/reconciler/reconciler.go` | Decodes `LoanOverdue`, `LiquidationTriggered`, `LoanClosedByLiquidation`, `PlanOpened/Step/Finalized`, `BadDebtAbsorbed` into the DB      |
+| `keeperjobs.MaturityChecker` | `services/api/internal/keeperjobs/maturity.go`   | Scans `loans` for `active` past maturity → `markOverdue`; `overdue` past grace → `triggerLiquidation`. Idempotent via `keeper_jobs` table |
+| `cmd/keeper`                 | `services/api/cmd/keeper/main.go`                | Long-running keeper binary. Reads `KEEPER_PRIVATE_KEY` for its hot wallet; falls back to read-only mode when unset                        |
 
 ### Frontend wiring
 
-| Component | File | Responsibility |
-| --- | --- | --- |
-| `useRepayLoan` | `apps/web/src/hooks/useLoans.ts` | Approve → repay → record-submission state machine |
-| `RepayLoanModal` | `apps/web/src/components/RepayLoanModal.tsx` | Fee breakdown, allowance / balance checks, grace banner |
-| `GraceCountdownBanner` | `apps/web/src/app/loans/[loanId]/page.tsx` | Live countdown, grace-expired warning |
-| `LiquidationOutcomePanel` | same file | Recovery / fee / shortfall breakdown for `closed_liquidated` and `closed_bad_debt` |
-| `StateBadge` | same file | Color-coded badges for every state in the machine |
+| Component                 | File                                         | Responsibility                                                                     |
+| ------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `useRepayLoan`            | `apps/web/src/hooks/useLoans.ts`             | Approve → repay → record-submission state machine                                  |
+| `RepayLoanModal`          | `apps/web/src/components/RepayLoanModal.tsx` | Fee breakdown, allowance / balance checks, grace banner                            |
+| `GraceCountdownBanner`    | `apps/web/src/app/loans/[loanId]/page.tsx`   | Live countdown, grace-expired warning                                              |
+| `LiquidationOutcomePanel` | same file                                    | Recovery / fee / shortfall breakdown for `closed_liquidated` and `closed_bad_debt` |
+| `StateBadge`              | same file                                    | Color-coded badges for every state in the machine                                  |
 
 ### Test coverage
 
-| Package | Coverage |
-| --- | --- |
-| `internal/loans` | **94.5 %** |
-| `internal/contracts` | **94.1 %** |
-| `internal/keeperjobs` | **91.7 %** |
-| `internal/liquidation` | **90.3 %** |
-| `internal/reconciler` | 67.7 % (new event handlers 83–100 %) |
+| Package                | Coverage                             |
+| ---------------------- | ------------------------------------ |
+| `internal/loans`       | **94.5 %**                           |
+| `internal/contracts`   | **94.1 %**                           |
+| `internal/keeperjobs`  | **91.7 %**                           |
+| `internal/liquidation` | **90.3 %**                           |
+| `internal/reconciler`  | 67.7 % (new event handlers 83–100 %) |
 
 Hardhat: `apps/contracts/test/liquidation-flow.test.ts` covers every branch
 (grace-period repay, merge-only, redeem-after-UMA-resolve, residual sale, bad

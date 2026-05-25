@@ -9,15 +9,15 @@ lavender dark theme.
 
 ## Components
 
-| Component | Purpose |
-| --- | --- |
-| `Button` | Primary / secondary / ghost / destructive variants, loading state, icon slots |
-| `Card` | Surface container with the standard `revalon-card` background + border |
-| `Badge` (`StatusBadge`) | Color-coded badge for loan state and pool zone |
-| `MoneyDisplay` | Renders an `AtomicAmount` with the right precision; never accepts JS `number` |
-| `AmountInput` | Numeric input that emits `AtomicAmount` strings (handles 6-decimal pUSD/USDC) |
-| `AddressDisplay` | Truncates + copies wallet addresses, supports ENS-style names |
-| `HealthBar` | Loan health-factor bar with green / amber / red bands |
+| Component               | Purpose                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `Button`                | Primary / secondary / ghost / destructive variants, loading state, icon slots |
+| `Card`                  | Surface container with the standard `revalon-card` background + border        |
+| `Badge` (`StatusBadge`) | Color-coded badge for loan state and pool zone                                |
+| `MoneyDisplay`          | Renders an `AtomicAmount` with the right precision; never accepts JS `number` |
+| `AmountInput`           | Numeric input that emits `AtomicAmount` strings (handles 6-decimal pUSD/USDC) |
+| `AddressDisplay`        | Truncates + copies wallet addresses, supports ENS-style names                 |
+| `HealthBar`             | Loan health-factor bar with green / amber / red bands                         |
 
 ## Conventions
 

@@ -13,13 +13,13 @@ Wagmi v2 + viem, TanStack Query v5.
 
 ## Repay / liquidation UI
 
-| Component | File | Role |
-| --- | --- | --- |
-| `RepayLoanModal` | `src/components/RepayLoanModal.tsx` | Approval + repay flow. Reads `RepayPreview` to show fee breakdown, balance, allowance and an `Approve → Repay → Confirm` stepper |
-| `useRepayLoan` | `src/hooks/useLoans.ts` | TanStack-Query state machine: re-fetches the preview, dispatches `ERC20.approve(loanManager, debt)` if `needsApproval`, then `LoanManager.repayFullAndClose(loanId)`, then posts the tx hash to `/repay-submission` so the reconciler matches it immediately |
-| `GraceCountdownBanner` | `src/app/loans/[loanId]/page.tsx` | Live countdown for loans inside `gracePeriodEndsAt`; switches to a "grace expired" warning once liquidation is imminent |
-| `LiquidationOutcomePanel` | same file | Renders `recoveredUsdcAtomic`, `opsFeeAtomic`, `surplusReturnedAtomic`, `reserveDrawnAtomic`, `lenderHaircutAtomic` for `closed_liquidated` and `closed_bad_debt` loans |
-| `StateBadge` | same file | Color-coded badge that distinguishes `active` / `overdue` / `liquidation_pending` / `closed_repaid` / `closed_liquidated` / `closed_bad_debt` |
+| Component                 | File                                | Role                                                                                                                                                                                                                                                         |
+| ------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RepayLoanModal`          | `src/components/RepayLoanModal.tsx` | Approval + repay flow. Reads `RepayPreview` to show fee breakdown, balance, allowance and an `Approve → Repay → Confirm` stepper                                                                                                                             |
+| `useRepayLoan`            | `src/hooks/useLoans.ts`             | TanStack-Query state machine: re-fetches the preview, dispatches `ERC20.approve(loanManager, debt)` if `needsApproval`, then `LoanManager.repayFullAndClose(loanId)`, then posts the tx hash to `/repay-submission` so the reconciler matches it immediately |
+| `GraceCountdownBanner`    | `src/app/loans/[loanId]/page.tsx`   | Live countdown for loans inside `gracePeriodEndsAt`; switches to a "grace expired" warning once liquidation is imminent                                                                                                                                      |
+| `LiquidationOutcomePanel` | same file                           | Renders `recoveredUsdcAtomic`, `opsFeeAtomic`, `surplusReturnedAtomic`, `reserveDrawnAtomic`, `lenderHaircutAtomic` for `closed_liquidated` and `closed_bad_debt` loans                                                                                      |
+| `StateBadge`              | same file                           | Color-coded badge that distinguishes `active` / `overdue` / `liquidation_pending` / `closed_repaid` / `closed_liquidated` / `closed_bad_debt`                                                                                                                |
 
 The flow obeys two protocol invariants:
 

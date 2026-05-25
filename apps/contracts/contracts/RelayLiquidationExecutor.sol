@@ -378,7 +378,12 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
    */
   function finalize(
     bytes32 loanId
-  ) external nonReentrant onlyRole(KEEPER_ROLE) returns (uint256 surplus, uint256 haircut, bool badDebt) {
+  )
+    external
+    nonReentrant
+    onlyRole(KEEPER_ROLE)
+    returns (uint256 surplus, uint256 haircut, bool badDebt)
+  {
     Plan storage p = _plans[loanId];
     if (!p.opened) revert PlanNotOpen();
     if (p.finalized) revert PlanFinalised();

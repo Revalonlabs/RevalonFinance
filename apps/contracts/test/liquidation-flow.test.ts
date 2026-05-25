@@ -339,13 +339,7 @@ describe('Revalon liquidation lifecycle', () => {
       // Now redeem the remaining 200 YES tokens for 200 pUSD payout.
       // Revalon convention: indexSet=1 → YES leg (tid(c,1)); indexSet=2 → NO.
       const remainingYes = 200n * 1_000_000n;
-      await w.exec.executeRedeem(
-        loan.loanId,
-        loan.conditionId,
-        loan.yesId,
-        1,
-        remainingYes,
-      );
+      await w.exec.executeRedeem(loan.loanId, loan.conditionId, loan.yesId, 1, remainingYes);
 
       await w.exec.finalize(loan.loanId);
       const plan = await w.exec.getPlan(loan.loanId);
@@ -385,7 +379,13 @@ describe('Revalon liquidation lifecycle', () => {
       await w.exec.openPlan(loan.loanId, w.borrower.address, loan.debtAtMaturity, 0, 0);
 
       // Merge floor pairs (100 pairs → 100 USDC).
-      await w.exec.executeMerge(loan.loanId, loan.conditionId, loan.yesId, loan.noId, 100n * 1_000_000n);
+      await w.exec.executeMerge(
+        loan.loanId,
+        loan.conditionId,
+        loan.yesId,
+        loan.noId,
+        100n * 1_000_000n,
+      );
 
       // Simulate the off-chain DEX sale of residual 200 YES → 80 USDC (40% of par).
       // Defender transfers the proceeds into the vault first.
@@ -426,7 +426,13 @@ describe('Revalon liquidation lifecycle', () => {
       await w.exec.openPlan(loan.loanId, w.borrower.address, loan.debtAtMaturity, 0, 0);
 
       // Merge the only 5 floor pairs → 5 USDC recovered.
-      await w.exec.executeMerge(loan.loanId, loan.conditionId, loan.yesId, loan.noId, 5n * 1_000_000n);
+      await w.exec.executeMerge(
+        loan.loanId,
+        loan.conditionId,
+        loan.yesId,
+        loan.noId,
+        5n * 1_000_000n,
+      );
 
       await w.exec.finalize(loan.loanId);
 
@@ -440,10 +446,7 @@ describe('Revalon liquidation lifecycle', () => {
     it('rejects markOverdue before maturity', async () => {
       const w = await deployStack();
       const loan = await openLoan(w, { termDays: 10 });
-      await expect(w.lm.markOverdue(loan.loanId)).to.be.revertedWithCustomError(
-        w.lm,
-        'NotMatured',
-      );
+      await expect(w.lm.markOverdue(loan.loanId)).to.be.revertedWithCustomError(w.lm, 'NotMatured');
     });
 
     it('markOverdue is idempotent (safe for keeper retries)', async () => {

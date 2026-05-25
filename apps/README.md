@@ -2,10 +2,10 @@
 
 This folder contains runnable applications:
 
-| App | Purpose |
-| --- | --- |
-| [`web`](./web) | Next.js 16 App Router frontend — portfolio, borrow, loans, earn, kalshi, faucet, admin |
-| [`contracts`](./contracts) | Hardhat + Foundry Solidity project and idempotent deployment scripts |
+| App                        | Purpose                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| [`web`](./web)             | Next.js 16 App Router frontend — portfolio, borrow, loans, earn, kalshi, faucet, admin |
+| [`contracts`](./contracts) | Hardhat + Foundry Solidity project and idempotent deployment scripts                   |
 
 ## Local commands
 

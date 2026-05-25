@@ -13,17 +13,17 @@ Typed fetch client for `/api/v1/*`. Used by every web hook in
 
 ## Modules
 
-| File | Functions |
-| --- | --- |
-| `client.ts` | `createClient`, `RevalonClient`, `RevalonError` |
-| `portfolio.ts` | `getPortfolio`, `refreshPortfolio` |
-| `quotes.ts` | `createQuote`, `getQuote` |
-| `loans.ts` | `listLoans`, `getLoan`, `recordOpenSubmission`, `getRepayPreview`, `recordRepaySubmission`, `getLoanDrift` |
-| `pool.ts` | `getPoolStats`, `getApyHistory`, `getLenderPosition`, `recordDepositSubmission`, `recordWithdrawSubmission` |
-| `kalshi.ts` | `setKalshiApiKey`, `getKalshiPositions`, `submitKalshiSnapshot` |
-| `admin.ts` | `getSystemStatus`, `getMarkets`, `addMarket`, `getAuditEvents`, `getActiveDriftAlerts`, `getCategoryCaps`, `runShadowAnalysis` |
-| `profile.ts` | `getUserProfile`, `updateUserProfile` |
-| `faucet.ts` | `getFaucetStatus`, `getFaucetMarkets`, `claimFaucet` |
+| File           | Functions                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `client.ts`    | `createClient`, `RevalonClient`, `RevalonError`                                                                                |
+| `portfolio.ts` | `getPortfolio`, `refreshPortfolio`                                                                                             |
+| `quotes.ts`    | `createQuote`, `getQuote`                                                                                                      |
+| `loans.ts`     | `listLoans`, `getLoan`, `recordOpenSubmission`, `getRepayPreview`, `recordRepaySubmission`, `getLoanDrift`                     |
+| `pool.ts`      | `getPoolStats`, `getApyHistory`, `getLenderPosition`, `recordDepositSubmission`, `recordWithdrawSubmission`                    |
+| `kalshi.ts`    | `setKalshiApiKey`, `getKalshiPositions`, `submitKalshiSnapshot`                                                                |
+| `admin.ts`     | `getSystemStatus`, `getMarkets`, `addMarket`, `getAuditEvents`, `getActiveDriftAlerts`, `getCategoryCaps`, `runShadowAnalysis` |
+| `profile.ts`   | `getUserProfile`, `updateUserProfile`                                                                                          |
+| `faucet.ts`    | `getFaucetStatus`, `getFaucetMarkets`, `claimFaucet`                                                                           |
 
 ## Development
 
@@ -37,8 +37,12 @@ pnpm --filter @revalon/sdk typecheck
 import { getRepayPreview, recordRepaySubmission } from '@revalon/sdk';
 
 const preview = await getRepayPreview(client, loanId);
-if (preview.needsApproval) { /* call ERC20.approve */ }
-if (preview.repayable) { /* call LoanManager.repayFullAndClose */ }
+if (preview.needsApproval) {
+  /* call ERC20.approve */
+}
+if (preview.repayable) {
+  /* call LoanManager.repayFullAndClose */
+}
 await recordRepaySubmission(client, loanId, { txHash });
 ```
 

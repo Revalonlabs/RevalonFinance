@@ -144,12 +144,14 @@ export default function LoanDetailPage() {
               disabled={!preview.data?.repayable}
               onClick={() => setRepayOpen(true)}
             >
-              {preview.data?.repayable ? 'Repay loan' : preview.data?.blockedReason ?? 'Not repayable'}
+              {preview.data?.repayable
+                ? 'Repay loan'
+                : (preview.data?.blockedReason ?? 'Not repayable')}
             </Button>
             <p className="text-xs leading-relaxed text-[var(--text-faint)]">
               Calls <span className="font-mono">RelayLoanManager.repayFullAndClose</span> directly
-              via your wallet — approval (if needed) is bundled. Your collateral is released back
-              in the same transaction.
+              via your wallet — approval (if needed) is bundled. Your collateral is released back in
+              the same transaction.
             </p>
             <RepayLoanModal loanId={l.loanId} open={repayOpen} onOpenChange={setRepayOpen} />
           </CardContent>
@@ -307,20 +309,18 @@ function StateBadge({ state }: { state: LoanState }) {
 // GraceCountdownBanner — shows a prominent banner whenever the loan is in (or
 // approaching) the grace window. Lives outside the repay card so the borrower
 // sees it on first glance even while scrolling collateral.
-function GraceCountdownBanner({
-  loan,
-  preview,
-}: {
-  loan: Loan;
-  preview?: RepayPreview;
-}) {
+function GraceCountdownBanner({ loan, preview }: { loan: Loan; preview?: RepayPreview }) {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   }, []);
 
-  if (loan.state === 'closed_repaid' || loan.state === 'closed_liquidated' || loan.state === 'closed_bad_debt') {
+  if (
+    loan.state === 'closed_repaid' ||
+    loan.state === 'closed_liquidated' ||
+    loan.state === 'closed_bad_debt'
+  ) {
     return null;
   }
 
@@ -361,9 +361,7 @@ function GraceCountdownBanner({
       <div className="flex items-start gap-3 text-sm">
         <Clock className="mt-0.5 h-5 w-5" />
         <div>
-          <p className="font-medium">
-            {inGrace ? 'Grace period active' : 'Maturity reached'}
-          </p>
+          <p className="font-medium">{inGrace ? 'Grace period active' : 'Maturity reached'}</p>
           <p className="mt-1 leading-relaxed">
             {inGrace
               ? 'Repay penalty-free before the timer hits zero. After that, liquidation is automatic.'

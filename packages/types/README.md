@@ -12,16 +12,16 @@ JSON shape the Go API returns.
 
 ## Modules
 
-| File | Exports |
-| --- | --- |
-| `money.ts` | `AtomicAmount`, `formatUSDC`, `parseUSDC` |
-| `loan.ts` | `LoanState`, `Loan`, `LoanCollateralLeg`, `QuoteRequest`, `QuoteResponse`, `LTVPerCondition`, `RepayPreview`, `PendingLoanOpen`, `LoanListResponse` |
-| `liquidation.ts` | `LiquidationPlan`, `LiquidationStep`, `LiquidationPlanState`, `LiquidationStepState`, `LiquidationStepType` |
-| `pool.ts` | `PoolStats`, `LenderPosition`, `ApyPoint` |
-| `portfolio.ts` | `PortfolioSnapshot`, `FloorBreakdown` |
-| `kalshi.ts` | `KalshiPosition`, `KalshiHealthStatus` |
-| `faucet.ts` | `FaucetStatus`, `FaucetMarket` |
-| `admin.ts` | `SystemStatus`, `DriftState`, `ActiveDriftAlert`, `MarketRecord`, `CategoryCap` |
+| File             | Exports                                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `money.ts`       | `AtomicAmount`, `formatUSDC`, `parseUSDC`                                                                                                           |
+| `loan.ts`        | `LoanState`, `Loan`, `LoanCollateralLeg`, `QuoteRequest`, `QuoteResponse`, `LTVPerCondition`, `RepayPreview`, `PendingLoanOpen`, `LoanListResponse` |
+| `liquidation.ts` | `LiquidationPlan`, `LiquidationStep`, `LiquidationPlanState`, `LiquidationStepState`, `LiquidationStepType`                                         |
+| `pool.ts`        | `PoolStats`, `LenderPosition`, `ApyPoint`                                                                                                           |
+| `portfolio.ts`   | `PortfolioSnapshot`, `FloorBreakdown`                                                                                                               |
+| `kalshi.ts`      | `KalshiPosition`, `KalshiHealthStatus`                                                                                                              |
+| `faucet.ts`      | `FaucetStatus`, `FaucetMarket`                                                                                                                      |
+| `admin.ts`       | `SystemStatus`, `DriftState`, `ActiveDriftAlert`, `MarketRecord`, `CategoryCap`                                                                     |
 
 ## Loan state machine
 
@@ -29,9 +29,9 @@ JSON shape the Go API returns.
 type LoanState =
   | 'pending'
   | 'active'
-  | 'overdue'                  // markOverdue, post-maturity
-  | 'liquidation_planned'      // legacy alias
-  | 'liquidation_pending'      // triggerLiquidation, grace expired
+  | 'overdue' // markOverdue, post-maturity
+  | 'liquidation_planned' // legacy alias
+  | 'liquidation_pending' // triggerLiquidation, grace expired
   | 'closed_repaid'
   | 'closed_liquidated'
   | 'closed_bad_debt';

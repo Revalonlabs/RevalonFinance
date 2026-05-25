@@ -2,11 +2,11 @@
 
 Backend services and daemons.
 
-| Service | Path | Notes |
-| --- | --- | --- |
-| API | `services/api/cmd/api` | Go Gin HTTP server. Runs SQL migrations on boot. Embeds the reconciler |
-| Reconciler | `services/api/cmd/reconciler` | Standalone chain-event indexer for ops + scale |
-| Keeper | `services/api/cmd/keeper` | `MaturityChecker` — calls `markOverdue` / `triggerLiquidation` on the LoanManager. Requires `KEEPER_PRIVATE_KEY` |
+| Service    | Path                          | Notes                                                                                                            |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| API        | `services/api/cmd/api`        | Go Gin HTTP server. Runs SQL migrations on boot. Embeds the reconciler                                           |
+| Reconciler | `services/api/cmd/reconciler` | Standalone chain-event indexer for ops + scale                                                                   |
+| Keeper     | `services/api/cmd/keeper`     | `MaturityChecker` — calls `markOverdue` / `triggerLiquidation` on the LoanManager. Requires `KEEPER_PRIVATE_KEY` |
 
 Run from `services/api`:
 

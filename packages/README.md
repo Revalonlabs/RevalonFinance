@@ -3,11 +3,11 @@
 Reusable libraries consumed by the web app, the SDK, and backend-adjacent
 tooling:
 
-| Package | What it exports |
-| --- | --- |
+| Package            | What it exports                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------- |
 | [`types`](./types) | Canonical TypeScript types — money, loan, liquidation, pool, portfolio, kalshi, admin |
-| [`sdk`](./sdk) | Typed `fetch`-based API client for `/api/v1/*` |
-| [`ui`](./ui) | Reusable React UI primitives (Button, Card, Badge, MoneyDisplay, HealthBar, …) |
+| [`sdk`](./sdk)     | Typed `fetch`-based API client for `/api/v1/*`                                        |
+| [`ui`](./ui)       | Reusable React UI primitives (Button, Card, Badge, MoneyDisplay, HealthBar, …)        |
 
 All cross-package imports must use workspace names (`@revalon/*`) — never
 relative paths across boundaries.

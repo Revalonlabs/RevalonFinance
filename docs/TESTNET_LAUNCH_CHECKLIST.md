@@ -79,26 +79,26 @@ This is the operational checklist that maps the [Testnet Execution Plan](../ENGI
 
 ## 5. Tests
 
-| Suite                                                       | Command                                                                      | Status                        |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- |
-| Hardhat (full lifecycle + liquidation)                      | `pnpm --filter @revalon/contracts test`                                      | 32 passing                    |
-| Go (loans / liquidation / keeperjobs / reconciler / E2E)    | `cd services/api && go test ./...`                                           | passing                       |
-| Vitest (frontend unit)                                      | `pnpm --filter @revalon/web test`                                            | passing                       |
-| Playwright (E2E)                                            | `pnpm --filter @revalon/web exec playwright test --project=chromium-desktop` | passing                       |
-| Frontend typecheck                                          | `pnpm --filter @revalon/web typecheck`                                       | clean                         |
-| Production build smoke                                      | `pnpm --filter @revalon/web build`                                           | passing                       |
-| Lint                                                        | `pnpm --filter @revalon/web lint`                                            | clean                         |
-| All workspaces typecheck                                    | `pnpm -r typecheck`                                                          | clean                         |
+| Suite                                                    | Command                                                                      | Status     |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
+| Hardhat (full lifecycle + liquidation)                   | `pnpm --filter @revalon/contracts test`                                      | 32 passing |
+| Go (loans / liquidation / keeperjobs / reconciler / E2E) | `cd services/api && go test ./...`                                           | passing    |
+| Vitest (frontend unit)                                   | `pnpm --filter @revalon/web test`                                            | passing    |
+| Playwright (E2E)                                         | `pnpm --filter @revalon/web exec playwright test --project=chromium-desktop` | passing    |
+| Frontend typecheck                                       | `pnpm --filter @revalon/web typecheck`                                       | clean      |
+| Production build smoke                                   | `pnpm --filter @revalon/web build`                                           | passing    |
+| Lint                                                     | `pnpm --filter @revalon/web lint`                                            | clean      |
+| All workspaces typecheck                                 | `pnpm -r typecheck`                                                          | clean      |
 
 Go coverage of the repay + liquidation pipeline (the new surface):
 
-| Package | Coverage |
-| --- | --- |
-| `internal/loans` | 94.5 % |
-| `internal/contracts` | 94.1 % |
-| `internal/keeperjobs` | 91.7 % |
-| `internal/liquidation` | 90.3 % |
-| `internal/reconciler` | 67.7 % (new event handlers 83–100 %) |
+| Package                | Coverage                             |
+| ---------------------- | ------------------------------------ |
+| `internal/loans`       | 94.5 %                               |
+| `internal/contracts`   | 94.1 %                               |
+| `internal/keeperjobs`  | 91.7 %                               |
+| `internal/liquidation` | 90.3 %                               |
+| `internal/reconciler`  | 67.7 % (new event handlers 83–100 %) |
 
 ## 6. Edge cases (spec §11)
 
@@ -124,21 +124,21 @@ pending → active ─┬─► closed_repaid                       (repayFullAn
 
 - [x] `RelayLoanManager.gracePeriod` (default **48 h**) tunable via governance.
 - [x] `system_config` row seeded by `007_liquidation_keeper.sql` with
-  `ops_flat_fee_atomic = 500_000` (0.50 USDC) and `ops_residual_pct_bps = 250`.
+      `ops_flat_fee_atomic = 500_000` (0.50 USDC) and `ops_residual_pct_bps = 250`.
 - [x] `cmd/keeper` binary (`MaturityChecker`) scheduled to run every 60 s,
-  with `keeper_jobs` table providing idempotency + cooldown.
+      with `keeper_jobs` table providing idempotency + cooldown.
 - [x] `RelayLiquidationExecutor.openPlan` → `executeMerge` / `executeRedeem` /
-  `executeResidualSale` → `finalize` → `LoanManager.closeLiquidated` applies
-  the full fee waterfall.
+      `executeResidualSale` → `finalize` → `LoanManager.closeLiquidated` applies
+      the full fee waterfall.
 - [x] `RelayLendingPool.absorbBadDebt` reduces reserve fund first, only
-  haircuts lender NAV after the reserve is drained. `BadDebtAbsorbed` event
-  recorded into `bad_debt_ledger`.
+      haircuts lender NAV after the reserve is drained. `BadDebtAbsorbed` event
+      recorded into `bad_debt_ledger`.
 - [x] Frontend: `RepayLoanModal`, `GraceCountdownBanner`,
-  `LiquidationOutcomePanel` integrated into `/loans/[loanId]`.
+      `LiquidationOutcomePanel` integrated into `/loans/[loanId]`.
 - [ ] Run a wet-deck rehearsal on Amoy: open a real loan, let it expire,
-  watch the keeper mark it overdue, wait for grace, watch
-  `triggerLiquidation` → liquidation completes. Validate the
-  `LiquidationOutcomePanel` numbers match on-chain.
+      watch the keeper mark it overdue, wait for grace, watch
+      `triggerLiquidation` → liquidation completes. Validate the
+      `LiquidationOutcomePanel` numbers match on-chain.
 
 ## 7. Deferred to Phase 2
 

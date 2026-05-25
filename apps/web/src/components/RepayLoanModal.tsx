@@ -153,11 +153,7 @@ function Row({
     <div className="flex items-center justify-between gap-3">
       <span className="text-[var(--text-muted)]">{label}</span>
       <span
-        className={
-          emphasised
-            ? 'font-semibold text-[var(--text)]'
-            : 'font-mono text-[var(--text)]'
-        }
+        className={emphasised ? 'font-semibold text-[var(--text)]' : 'font-mono text-[var(--text)]'}
       >
         {children}
       </span>

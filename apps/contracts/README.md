@@ -6,21 +6,21 @@ fuzz + invariants.
 
 ## Contract suite
 
-| Contract | Purpose |
-| --- | --- |
-| `RelayPolicyRegistry` | Governance config (policy signer, LTV bps, caps, `gracePeriod`, treasury). 48-h timelock + 3-of-5 multisig on mainnet |
-| `RelayVault` | Holds CTF positions + USDC. Access-controlled via `EXECUTOR_ROLE`; exposes `executeMergeFromVault` / `executeRedeemFromVault` so the executor never needs direct CTF approval |
-| `RelayLendingPool` | USDC deposits, rlUSDC token, `accrueYield`, `absorbBadDebt`. Yield/fee split 60 / 30 / 10 (lender / reserve / treasury) |
-| `RelayLoanManager` | 7-guard quote verification, `openLoan`, `repayFullAndClose`, `markOverdue`, `triggerLiquidation`, `closeLiquidated`. Owns the loan state machine + grace window |
-| `RelayLiquidationExecutor` | Orchestrates liquidation: `openPlan` → `executeMerge` / `executeRedeem` / `executeResidualSale` → `finalize`. Defers settlement to `LoanManager.closeLiquidated` |
+| Contract                   | Purpose                                                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RelayPolicyRegistry`      | Governance config (policy signer, LTV bps, caps, `gracePeriod`, treasury). 48-h timelock + 3-of-5 multisig on mainnet                                                         |
+| `RelayVault`               | Holds CTF positions + USDC. Access-controlled via `EXECUTOR_ROLE`; exposes `executeMergeFromVault` / `executeRedeemFromVault` so the executor never needs direct CTF approval |
+| `RelayLendingPool`         | USDC deposits, rlUSDC token, `accrueYield`, `absorbBadDebt`. Yield/fee split 60 / 30 / 10 (lender / reserve / treasury)                                                       |
+| `RelayLoanManager`         | 7-guard quote verification, `openLoan`, `repayFullAndClose`, `markOverdue`, `triggerLiquidation`, `closeLiquidated`. Owns the loan state machine + grace window               |
+| `RelayLiquidationExecutor` | Orchestrates liquidation: `openPlan` → `executeMerge` / `executeRedeem` / `executeResidualSale` → `finalize`. Defers settlement to `LoanManager.closeLiquidated`              |
 
 ### Mocks (testnet only)
 
-| Mock | Purpose |
-| --- | --- |
-| `MockPUSD` | Polymarket-style pUSD with a public faucet + a `minters` allowlist so `MockCTF` can mint its own backing collateral |
-| `MockUSDC` | Kalshi 20 % security-deposit token (public 1-hour cooldown faucet) |
-| `MockCTF` | Gnosis-CTF-shaped binary YES/NO conditional tokens. `payoutDenominator` returns 0 until `reportPayouts()` is called → matches UMA's pre-resolution behaviour exactly so the liquidation planner can branch on it |
+| Mock       | Purpose                                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MockPUSD` | Polymarket-style pUSD with a public faucet + a `minters` allowlist so `MockCTF` can mint its own backing collateral                                                                                              |
+| `MockUSDC` | Kalshi 20 % security-deposit token (public 1-hour cooldown faucet)                                                                                                                                               |
+| `MockCTF`  | Gnosis-CTF-shaped binary YES/NO conditional tokens. `payoutDenominator` returns 0 until `reportPayouts()` is called → matches UMA's pre-resolution behaviour exactly so the liquidation planner can branch on it |
 
 ## Loan state machine
 
@@ -85,13 +85,13 @@ present, and:
 
 ## Tests
 
-| File | What it covers |
-| --- | --- |
-| `test/full-flow.test.ts` | Deposit → quote → openLoan → maturity → repayFullAndClose, with fee distribution checks |
+| File                            | What it covers                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `test/full-flow.test.ts`        | Deposit → quote → openLoan → maturity → repayFullAndClose, with fee distribution checks                     |
 | `test/liquidation-flow.test.ts` | Grace-period repay, merge-only liquidation, redeem after UMA resolution, residual sale, bad-debt absorption |
-| `test/mock-pusd.test.ts` | Public faucet cooldown, `mintByAllowed`, owner-only `setMinter` |
-| `test/mock-usdc.test.ts` | Same coverage for the Kalshi-deposit asset |
-| `test/mock-ctf-faucet.test.ts` | `mintTestPositions`, `reportPayouts`, `payoutDenominator` pre/post resolve |
+| `test/mock-pusd.test.ts`        | Public faucet cooldown, `mintByAllowed`, owner-only `setMinter`                                             |
+| `test/mock-usdc.test.ts`        | Same coverage for the Kalshi-deposit asset                                                                  |
+| `test/mock-ctf-faucet.test.ts`  | `mintTestPositions`, `reportPayouts`, `payoutDenominator` pre/post resolve                                  |
 
 ## Safety requirements
 
