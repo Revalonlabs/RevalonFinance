@@ -20,21 +20,28 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
 	"github.com/revalon/api/internal/contracts"
 	"github.com/revalon/api/internal/db"
-	"github.com/revalon/api/internal/faucet"
 	"github.com/revalon/api/internal/loans"
 )
+
+// TxSender is the minimal subset of *faucet.Wallet the keeper needs to send
+// markOverdue / triggerLiquidation transactions. The interface lets tests
+// swap in a deterministic stub without standing up an EVM mock.
+type TxSender interface {
+	SendCall(ctx context.Context, to common.Address, abiObj abi.ABI, method string, args ...any) (common.Hash, error)
+}
 
 // MaturityChecker drives Active→Overdue→LiquidationPending state changes.
 type MaturityChecker struct {
 	db     *db.Pool
 	chain  *contracts.Client
 	loans  *loans.Store
-	wallet *faucet.Wallet
+	wallet TxSender
 	log    *zap.Logger
 
 	// Throttles: how many loans to act on per tick.
@@ -42,6 +49,9 @@ type MaturityChecker struct {
 
 	// Cooldown between retries for the same loan (DB-backed).
 	retryAfter time.Duration
+
+	// `now` is overridable for tests; defaults to time.Now().Unix().
+	now func() int64
 }
 
 // NewMaturityChecker requires a hot wallet with the KEEPER_ROLE on
@@ -51,7 +61,7 @@ func NewMaturityChecker(
 	pool *db.Pool,
 	chain *contracts.Client,
 	loanStore *loans.Store,
-	wallet *faucet.Wallet,
+	wallet TxSender,
 	log *zap.Logger,
 ) *MaturityChecker {
 	return &MaturityChecker{
@@ -62,6 +72,7 @@ func NewMaturityChecker(
 		log:        log,
 		maxPerTick: 25,
 		retryAfter: 90 * time.Second,
+		now:        func() int64 { return time.Now().Unix() },
 	}
 }
 
@@ -76,7 +87,7 @@ func (m *MaturityChecker) Tick(ctx context.Context) (TickStats, error) {
 	if m.chain == nil || m.loans == nil {
 		return TickStats{}, errors.New("keeperjobs: chain/loans missing")
 	}
-	now := time.Now().Unix()
+	now := m.now()
 	stats := TickStats{}
 
 	matured, err := m.loans.ListMaturedActive(ctx, now, m.maxPerTick)

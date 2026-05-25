@@ -201,7 +201,18 @@ paths:
   /api/v1/loans/{loanId}/repay-preview:
     get:
       tags: [Loans]
-      summary: Preview repayment values
+      summary: Preview repayment values (drives the RepayLoanModal UX)
+      description: |
+        Reads the live `LoanRecord.outstandingDebtAtomic`, the borrower's
+        settlement-token balance, and the `LoanManager` allowance from the
+        chain, then returns everything the frontend needs to:
+
+          1. Decide whether `ERC20.approve(loanManager, debt)` is required.
+          2. Surface a "not enough balance" CTA.
+          3. Render the grace-window countdown for `overdue` loans.
+
+        Responds with `repayable: false` and a `blockedReason` for closed
+        loans or loans in `liquidation_pending`.
       security:
         - bearerAuth: []
       parameters:
@@ -212,12 +223,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/RepayPreview'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/loans/{loanId}/repay-submission:
     post:
       tags: [Loans]
-      summary: Record repay transaction submission
+      summary: Record a `repayFullAndClose` transaction hash
+      description: |
+        Fast-path notifier so the reconciler can match the receipt before
+        its next poll. The endpoint is idempotent — the same `(loanId,
+        txHash)` pair may be submitted multiple times safely.
       security:
         - bearerAuth: []
       parameters:
@@ -235,6 +253,13 @@ paths:
       responses:
         '200':
           description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted:
+                    type: boolean
   /api/v1/pool/stats:
     get:
       tags: [Pool]
@@ -491,7 +516,12 @@ paths:
   /api/v1/loans/{loanId}/liquidation-plan:
     post:
       tags: [Liquidation]
-      summary: Generate liquidation plan
+      summary: Generate an off-chain liquidation plan draft
+      description: |
+        Analyses the loan's collateral, projects expected merge / redeem /
+        residual-sale recoveries against the naive benchmark, and persists
+        the draft into `liquidation_plans`. The reconciler later promotes
+        this row to `opened` when the executor's `PlanOpened` event lands.
       security:
         - bearerAuth: []
       parameters:
@@ -499,10 +529,16 @@ paths:
       responses:
         '200':
           description: Plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidationPlan'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
   /api/v1/liquidations/{planId}/approve:
     post:
       tags: [Liquidation]
-      summary: Approve liquidation plan
+      summary: Approve an off-chain liquidation plan
       security:
         - bearerAuth: []
       parameters:
@@ -514,6 +550,10 @@ paths:
       responses:
         '200':
           description: Approval accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidationPlan'
   /api/v1/liquidations/{planId}:
     get:
       tags: [Liquidation]
@@ -529,6 +569,10 @@ paths:
       responses:
         '200':
           description: Plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiquidationPlan'
         '404':
           $ref: '#/components/responses/ErrorResponse'
 components:
@@ -609,10 +653,128 @@ components:
           $ref: '#/components/schemas/AtomicAmount'
         effectiveLtvBps:
           type: integer
+    LoanState:
+      type: string
+      description: |
+        Loan state machine. Mirrors `RelayLoanManager.LoanState` plus the
+        UI-only `closed_bad_debt` alias for liquidated loans that ended in
+        shortfall.
+      enum:
+        - pending
+        - active
+        - overdue
+        - liquidation_planned
+        - liquidation_pending
+        - closed_repaid
+        - closed_liquidated
+        - closed_bad_debt
     Loan:
       type: object
-      additionalProperties: true
-      description: Loan schema is sourced from services/api/internal/loans and @revalon/types
+      description: Loan record. Mirrors `services/api/internal/loans.LoanRecord` and `@revalon/types::Loan`.
+      properties:
+        loanId:
+          type: string
+        borrowerAddress:
+          type: string
+        state:
+          $ref: '#/components/schemas/LoanState'
+        principalAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        feeAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        outstandingDebtAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        debtAtMaturityAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        settlementAsset:
+          type: string
+        openedAt:
+          type: integer
+          format: int64
+        maturityTs:
+          type: integer
+          format: int64
+        closedAt:
+          type: integer
+          format: int64
+        closeReason:
+          type: string
+          enum: [repaid, liquidated, expired_dispute, bad_debt]
+        healthFactor:
+          type: string
+        collateralHash:
+          type: string
+        policyVersion:
+          type: integer
+        gracePeriodEndsAt:
+          type: integer
+          format: int64
+          description: Wall-clock at which the grace window expires (set on `markOverdue`).
+        gracePeriodSeconds:
+          type: integer
+        badDebt:
+          type: boolean
+        recoveredUsdcAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        opsFeeAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        surplusReturnedAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        lenderHaircutAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        reserveDrawnAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+    RepayPreview:
+      type: object
+      description: |
+        Returned by `GET /api/v1/loans/:loanId/repay-preview`. Drives the
+        repay modal's approval / balance / grace-countdown logic.
+      properties:
+        loanId:
+          type: string
+        loanState:
+          $ref: '#/components/schemas/LoanState'
+        outstandingDebtAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        opsFeeAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        totalRepayAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        borrowerBalanceAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        borrowerAllowanceAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        requiredAllowanceAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        needsApproval:
+          type: boolean
+        hasSufficientBalance:
+          type: boolean
+        settlementAsset:
+          type: string
+        vaultAddress:
+          type: string
+        loanManagerAddress:
+          type: string
+        repayable:
+          type: boolean
+        blockedReason:
+          type: string
+          description: Populated when `repayable=false`, e.g. `loan_closed`, `liquidation_pending`.
+        inGracePeriod:
+          type: boolean
+        gracePeriodEndsAt:
+          type: integer
+          format: int64
+        secondsToGraceEnd:
+          type: integer
+          format: int64
+        maturityTs:
+          type: integer
+          format: int64
+        nowUnix:
+          type: integer
+          format: int64
     PendingLoanOpen:
       type: object
       properties:
@@ -701,6 +863,91 @@ components:
         createdAt:
           type: string
           format: date-time
+    LiquidationStep:
+      type: object
+      properties:
+        stepNo:
+          type: integer
+        stepType:
+          type: string
+          enum: [merge, redeem, residual_sale]
+        conditionId:
+          type: string
+        qtyAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        expectedRecoveryAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        actualRecoveryAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        state:
+          type: string
+          enum: [pending, executing, succeeded, failed, skipped]
+        executedTxHash:
+          type: string
+        notes:
+          type: string
+    LiquidationPlan:
+      type: object
+      properties:
+        planId:
+          type: string
+        loanId:
+          type: string
+        state:
+          type: string
+          enum: [draft, approved, opened, executing, finalised, aborted, closed_bad_debt]
+        requiredRecoveryAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        expectedFloorRecoveryAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        expectedResidualRecoveryAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        naiveBenchmarkAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiquidationStep'
+        createdAt:
+          type: integer
+          format: int64
+        approvedAt:
+          type: integer
+          format: int64
+        finalisedAt:
+          type: integer
+          format: int64
+        surplusReturnedAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        shortfallAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        borrowerAddress:
+          type: string
+        outstandingDebtAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        opsFlatFeeAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        opsResidualPctBps:
+          type: integer
+        recoveredFloorAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        residualUsdcAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        opsFeeChargedAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        lenderHaircutAtomic:
+          $ref: '#/components/schemas/AtomicAmount'
+        badDebt:
+          type: boolean
+        umaResolvedAtPlan:
+          type: boolean
+        pathChosen:
+          type: string
+          enum: [merge_only, redeem, mixed]
+        openedTxHash:
+          type: string
+        finalisedTxHash:
+          type: string
     SystemStatus:
       type: object
       properties:

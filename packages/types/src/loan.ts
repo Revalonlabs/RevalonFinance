@@ -173,6 +173,13 @@ export interface LTVPerCondition {
  */
 export interface RepayPreview {
   loanId: string;
+  /**
+   * Lowercase EOA that opened the loan. The repay tx MUST be sent from this
+   * address — RelayLoanManager.repayFullAndClose reverts with `LM: !borrower`
+   * otherwise. The UI uses this to pick the correct Privy-linked wallet
+   * (MetaMask, embedded, smart wallet) before signing.
+   */
+  borrowerAddress: string;
   loanState: LoanState;
   outstandingDebtAtomic: AtomicAmount;
   opsFeeAtomic: AtomicAmount;

@@ -58,17 +58,24 @@ cp .env.example .env
 ### 3. Database schema (Neon, or any Postgres)
 
 The Go API applies every `services/api/migrations/*.sql` file in order on startup
-(schema table: `schema_migrations`). Expected files:
+(schema table: `schema_migrations`). Migrations are additive — re-running on an
+existing DB is safe.
 
-- `001_init.sql` — core protocol tables
-- `002_dynamic_ltv.sql` — dynamic LTV cache, drift monitor, category caps
-- `003_faucet.sql` — testnet faucet claim ledger (in-house POL/pUSD/USDC drip)
+| File | Purpose |
+| --- | --- |
+| `001_init.sql` | Core protocol tables (`loans`, `quotes`, `portfolio_snapshots`, `liquidation_plans`, `audit_events`, …) |
+| `002_dynamic_ltv.sql` | Dynamic-LTV cache, drift monitor, category caps |
+| `003_faucet.sql` | Testnet faucet claim ledger (in-house POL / pUSD / USDC drip) |
+| `004_seed_testnet_markets.sql` | Pre-allowlisted Polymarket markets for the testnet faucet |
+| `005_user_profiles.sql` | Privy user profile cache (display name, wallet metadata) |
+| `006_loan_fee_ledger.sql` | Deferred-origination-fee accrual + treasury settlement ledger |
+| `007_liquidation_keeper.sql` | Grace-period state machine (`overdue` / `liquidation_pending` / `closed_bad_debt`), `keeper_jobs`, `bad_debt_ledger`, `uma_requests`, fee tunables in `system_config` |
 
 Optional manual run (matches what the API does):
 
 ```bash
 psql "$DATABASE_URL" -f services/api/migrations/001_init.sql
-psql "$DATABASE_URL" -f services/api/migrations/002_dynamic_ltv.sql
+# …apply 002–007 in order
 ```
 
 ### 4. Install JS workspaces
@@ -419,40 +426,156 @@ sanctioned converters. Never use JS `number` for money.
 
 ## API surface (snapshot)
 
-`GET  /api/v1/faucet/markets` _(testnet only)_
-`GET  /api/v1/faucet/status/:address` _(testnet only)_
-`POST /api/v1/faucet/claim` _(testnet only, auth)_
-`GET /api/v1/portfolio/:address`
-`POST /api/v1/portfolio/:address/refresh`
-`POST /api/v1/quotes` (auth)
-`GET  /api/v1/quotes/:quoteId` (auth)
-`GET  /api/v1/loans?borrower=…` (auth)
-`GET  /api/v1/loans/:loanId` (auth)
-`POST /api/v1/loans/open-submissions` (auth)
-`GET  /api/v1/loans/:loanId/repay-preview` (auth)
-`POST /api/v1/loans/:loanId/repay-submission` (auth)
-`GET  /api/v1/pool/stats`
-`GET  /api/v1/pool/apy-history?days=30`
-`GET  /api/v1/pool/position/:address` (auth)
-`POST /api/v1/kalshi/api-key` (auth)
-`GET  /api/v1/kalshi/positions/:address` (auth)
-`POST /api/v1/kalshi/portfolio-snapshot` (auth)
-`GET  /api/v1/admin/system-status` (auth)
-`GET|POST /api/v1/admin/markets` (auth)
-`GET  /api/v1/admin/audit-events` (auth)
-`GET  /api/v1/admin/drift/active` (auth)
-`GET  /api/v1/admin/categories` (auth)
-`POST /api/v1/admin/shadow-analyse` (auth)
-`GET  /api/v1/loans/:loanId/drift` (auth)
-`POST /api/v1/loans/:loanId/liquidation-plan` (auth)
-`POST /api/v1/liquidations/:planId/approve` (auth)
-`GET  /api/v1/liquidations/:planId` (auth)
+```
+# Health
+GET  /healthz
+
+# Portfolio
+GET  /api/v1/portfolio/:address
+POST /api/v1/portfolio/:address/refresh
+
+# Quotes / Loans
+POST /api/v1/quotes                                 (auth)
+GET  /api/v1/quotes/:quoteId                        (auth)
+GET  /api/v1/loans?borrower=…                       (auth)
+GET  /api/v1/loans/:loanId                          (auth)
+GET  /api/v1/loans/:loanId/drift                    (auth)
+POST /api/v1/loans/open-submissions                 (auth)
+GET  /api/v1/loans/:loanId/repay-preview            (auth)  ← repay UX driver
+POST /api/v1/loans/:loanId/repay-submission         (auth)
+
+# Pool / earn
+GET  /api/v1/pool/stats
+GET  /api/v1/pool/apy-history?days=30
+GET  /api/v1/pool/position/:address                 (auth)
+POST /api/v1/pool/deposit-submission                (auth)
+POST /api/v1/pool/withdraw-submission               (auth)
+
+# Liquidation
+POST /api/v1/loans/:loanId/liquidation-plan         (auth, admin) ← off-chain draft
+POST /api/v1/liquidations/:planId/approve           (auth, admin)
+GET  /api/v1/liquidations/:planId                   (auth)
+
+# Kalshi
+POST /api/v1/kalshi/api-key                         (auth)
+GET  /api/v1/kalshi/positions/:address              (auth)
+POST /api/v1/kalshi/portfolio-snapshot              (auth)
+
+# Admin
+GET  /api/v1/admin/system-status                    (auth)
+GET  /api/v1/admin/markets                          (auth)
+POST /api/v1/admin/markets                          (auth)
+GET  /api/v1/admin/audit-events                     (auth)
+GET  /api/v1/admin/drift/active                     (auth)
+GET  /api/v1/admin/categories                       (auth)
+POST /api/v1/admin/shadow-analyse                   (auth)
+
+# Faucet (testnet only)
+GET  /api/v1/faucet/markets
+GET  /api/v1/faucet/status/:address
+POST /api/v1/faucet/claim                           (auth)
+```
 
 All authenticated routes require `Authorization: Bearer <privy_jwt>`. Tokens
 are verified against the JWKS at
-`https://auth.privy.io/api/v1/apps/cmnxblkbv024a0djjorqeybul/jwks.json`.
+`https://auth.privy.io/api/v1/apps/cmnxblkbv024a0djjorqeybul/jwks.json`. The
+full machine-readable spec lives in `openapi.yaml`.
 
 ---
+
+## Repayment, grace period & liquidation pipeline
+
+Loans follow this state machine end-to-end (see
+`RelayLoanManager.LoanState` and `packages/types/src/loan.ts::LoanState`):
+
+```
+pending → active ─┬─► closed_repaid                        (repayFullAndClose)
+                  │
+                  └─► overdue ─┬─► closed_repaid           (still allowed in grace)
+                               │
+                               └─► liquidation_pending ─┬─► closed_liquidated
+                                                        └─► closed_bad_debt
+```
+
+### Repay path
+
+1. Frontend hits `GET /api/v1/loans/:id/repay-preview`. The backend reads
+   `LoanRecord.outstandingDebtAtomic` on-chain, plus the borrower's pUSD/USDC
+   balance and `LoanManager` allowance, then returns a `RepayPreview` with
+   `needsApproval`, `hasSufficientBalance`, `repayable`, `inGracePeriod` and
+   `secondsToGraceEnd`.
+2. `RepayLoanModal` orchestrates: optional `ERC20.approve(loanManager, debt)`
+   → `LoanManager.repayFullAndClose(loanId)` → POST
+   `/repay-submission` so the reconciler can match the receipt faster than its
+   next poll. The same path works for `overdue` loans inside their grace window.
+
+### Grace window
+
+- `RelayLoanManager.gracePeriod` (governance-tunable, default **48 h**) starts
+  ticking when the keeper calls `markOverdue(loanId)` after maturity.
+- The frontend renders `GraceCountdownBanner` from
+  `RepayPreview.secondsToGraceEnd` so the borrower sees a live countdown.
+
+### Liquidation path (spec §7 fee waterfall)
+
+When the grace window expires:
+
+1. `MaturityChecker` (in `cmd/keeper`) calls
+   `RelayLoanManager.triggerLiquidation(loanId)`. The loan moves to
+   `liquidation_pending`.
+2. The keeper / OZ Defender Relayer drives the executor:
+   - `RelayLiquidationExecutor.openPlan(loanId)` → snapshots fees + emits
+     `PlanOpened`.
+   - For each leg: `executeMerge` → `executeRedeem` (only if UMA has resolved
+     the market, via `MockCTF.payoutDenominator` on testnet) →
+     `executeResidualSale` (only when shortfall remains).
+   - `finalize(loanId)` → emits `PlanFinalized` and calls
+     `RelayLoanManager.closeLiquidated` to apply the waterfall:
+     1. **Ops flat fee** (default 0.50 USDC, configurable via
+        `system_config.ops_flat_fee_atomic`) routed to
+        `PROTOCOL_TREASURY_ADDRESS`.
+     2. **Residual % fee** (default 250 bps, configurable via
+        `system_config.ops_residual_pct_bps`) from residual sale proceeds.
+     3. **Outstanding debt** repaid to `RelayLendingPool`.
+     4. **Surplus** (if any) returned to the borrower.
+     5. **Shortfall** absorbed by `RelayLendingPool.absorbBadDebt` →
+        emits `BadDebtAbsorbed` → loan closes as `closed_bad_debt` with
+        `reserveDrawnAtomic` + `lenderHaircutAtomic` recorded.
+
+### Backend wiring
+
+| Component | File | Responsibility |
+| --- | --- | --- |
+| `loans.Store` | `services/api/internal/loans/store.go` | All loan + grace + outcome columns; `BuildRepayPreview` + `MarkOverdue` / `MarkLiquidated` |
+| `liquidation.Service` | `services/api/internal/liquidation/service.go` | Off-chain plan draft + on-chain event recorders (`RecordPlanOpened`, `RecordStepExecuted`, `RecordPlanFinalized`, `RecordBadDebt`) |
+| `reconciler.Reconciler` | `services/api/internal/reconciler/reconciler.go` | Decodes `LoanOverdue`, `LiquidationTriggered`, `LoanClosedByLiquidation`, `PlanOpened/Step/Finalized`, `BadDebtAbsorbed` into the DB |
+| `keeperjobs.MaturityChecker` | `services/api/internal/keeperjobs/maturity.go` | Scans `loans` for `active` past maturity → `markOverdue`; `overdue` past grace → `triggerLiquidation`. Idempotent via `keeper_jobs` table |
+| `cmd/keeper` | `services/api/cmd/keeper/main.go` | Long-running keeper binary. Reads `KEEPER_PRIVATE_KEY` for its hot wallet; falls back to read-only mode when unset |
+
+### Frontend wiring
+
+| Component | File | Responsibility |
+| --- | --- | --- |
+| `useRepayLoan` | `apps/web/src/hooks/useLoans.ts` | Approve → repay → record-submission state machine |
+| `RepayLoanModal` | `apps/web/src/components/RepayLoanModal.tsx` | Fee breakdown, allowance / balance checks, grace banner |
+| `GraceCountdownBanner` | `apps/web/src/app/loans/[loanId]/page.tsx` | Live countdown, grace-expired warning |
+| `LiquidationOutcomePanel` | same file | Recovery / fee / shortfall breakdown for `closed_liquidated` and `closed_bad_debt` |
+| `StateBadge` | same file | Color-coded badges for every state in the machine |
+
+### Test coverage
+
+| Package | Coverage |
+| --- | --- |
+| `internal/loans` | **94.5 %** |
+| `internal/contracts` | **94.1 %** |
+| `internal/keeperjobs` | **91.7 %** |
+| `internal/liquidation` | **90.3 %** |
+| `internal/reconciler` | 67.7 % (new event handlers 83–100 %) |
+
+Hardhat: `apps/contracts/test/liquidation-flow.test.ts` covers every branch
+(grace-period repay, merge-only, redeem-after-UMA-resolve, residual sale, bad
+debt). Total: 32 Hardhat tests + Go unit + 4 backend E2E tests
+(`internal/reconciler/e2e_test.go`) exercising the full lifecycle.
 
 ## Testnet faucet (in-house)
 

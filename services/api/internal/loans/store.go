@@ -283,7 +283,14 @@ func (s *Store) LoadCollateral(ctx context.Context, loanID string) ([]Collateral
 //   - whether repay is actually allowed in the loan's current on-chain state
 //     (Active or Overdue only — see RelayLoanManager.repayFullAndClose).
 type RepayPreview struct {
-	LoanID                  string  `json:"loanId"`
+	LoanID string `json:"loanId"`
+	// BorrowerAddress is the lowercase EOA that opened the loan. The
+	// frontend MUST sign repayFullAndClose from this exact address — the
+	// LoanManager enforces `l.borrower == msg.sender` (see
+	// RelayLoanManager.sol:381). We expose it here so the repay modal can
+	// switch the active wagmi wallet to the right Privy-linked wallet
+	// (MetaMask, embedded, or otherwise) before broadcasting.
+	BorrowerAddress         string  `json:"borrowerAddress"`
 	LoanState               string  `json:"loanState"`
 	OutstandingDebtAtomic   string  `json:"outstandingDebtAtomic"`
 	OpsFeeAtomic            string  `json:"opsFeeAtomic"`
@@ -332,6 +339,7 @@ func (s *Store) BuildRepayPreview(ctx context.Context, loan *LoanRecord, rc Repa
 
 	out := &RepayPreview{
 		LoanID:                  loan.LoanID,
+		BorrowerAddress:         strings.ToLower(strings.TrimSpace(loan.BorrowerAddress)),
 		LoanState:               loan.State,
 		OutstandingDebtAtomic:   owed.AtomicString(),
 		OpsFeeAtomic:            money.Zero().AtomicString(),
