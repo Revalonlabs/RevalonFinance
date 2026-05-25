@@ -3,13 +3,20 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Portfolio } from '@revalon/sdk';
 import { getClient } from '@/lib/api';
 import { readBootstrappedPortfolio, readBootstrappedPortfolioUpdatedAt } from '@/lib/revalon-boot';
+import { useAnyLoanSettling } from '@/lib/loan-settle-tracker';
 
 /** GET /portfolio already re-fetches chain state server-side (same handler as POST /refresh). */
 const PORTFOLIO_POLL_MS = 30_000;
+// While the user has a settling repay/liquidation in flight, drop to a 3s
+// poll so the borrowable + outstanding-debt counters on the dashboard flip
+// within seconds of the on-chain confirmation. The tracker auto-expires
+// after 60s so we don't sit at 3s polling forever.
+const PORTFOLIO_SETTLING_POLL_MS = 3_000;
 
 export function usePortfolio(address: string | undefined) {
   const bootData = address ? readBootstrappedPortfolio(address) : undefined;
   const bootAt = address ? readBootstrappedPortfolioUpdatedAt(address) : undefined;
+  const settlingAny = useAnyLoanSettling();
 
   return useQuery({
     queryKey: ['portfolio', address],
@@ -23,7 +30,7 @@ export function usePortfolio(address: string | undefined) {
       : {}),
     staleTime: 12_000,
     gcTime: 1000 * 60 * 30,
-    refetchInterval: PORTFOLIO_POLL_MS,
+    refetchInterval: settlingAny ? PORTFOLIO_SETTLING_POLL_MS : PORTFOLIO_POLL_MS,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     placeholderData: keepPreviousData,

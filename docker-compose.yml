@@ -1,6 +1,30 @@
 # Revalon Finance — Local Dev Stack
-# Run: docker compose up
-# Postgres is provided externally via Neon for this project; we run Redis + API + Web here.
+# Postgres is provided externally via Neon. We run Redis + API + optional Web here.
+#
+# ─── Quickstart ─────────────────────────────────────────────────────────────
+# 8 GB Mac (MacBook Air M1/M2):
+#   pnpm dev                # api+redis in Docker, web on host (recommended)
+# 32 GB Linux (Ubuntu, Zenbook, workstation):
+#   pnpm dev:full           # entire stack inside Docker, including web
+#   # Faster HMR than the host route because Linux's overlayfs + native
+#   # inotify don't need the polling fallback macOS bind mounts require.
+#
+# ─── Memory budgeting ──────────────────────────────────────────────────────
+# macOS:
+#   - macOS itself uses ~5 GB at idle (Cursor + Chrome + Slack push this up).
+#   - Docker Desktop's Linux VM is configured via Settings → Resources → Memory.
+#     Recommended for an 8 GB MacBook Air: 3 GiB. Web stays on host.
+# Linux (Docker Engine, no VM):
+#   - No HyperKit/Virtualization.framework overhead — containers use the
+#     host kernel directly. 32 GB is luxurious; `pnpm dev:full` will idle
+#     around 1.5-2.5 GB resident with everything running.
+# Both:
+#   - api + redis fit in ~1 GiB combined. First `go build` link spikes to
+#     ~600 MB; GOMEMLIMIT in Dockerfile.dev keeps the Go runtime polite
+#     about returning memory to the OS after the spike.
+#
+# Per-container hard caps are defensive (catch runaway leaks). Steady-state
+# usage is well under them.
 
 services:
   redis:
@@ -11,6 +35,25 @@ services:
     restart: unless-stopped
     ports:
       - '6379:6379'
+    # Hard ceiling. With `maxmemory 128mb + allkeys-lru` Redis evicts keys
+    # before it can ever approach this cap — the 192 MB limit is just a
+    # safety belt against a corrupted dump or AOF replay.
+    mem_limit: 192m
+    mem_reservation: 64m
+    # Tight runtime: 128 MB keyspace, LRU eviction, no on-disk persistence.
+    # Dev cache only — losing it on restart is fine.
+    command:
+      [
+        'redis-server',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'allkeys-lru',
+        '--appendonly',
+        'no',
+        '--save',
+        '',
+      ]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -28,13 +71,44 @@ services:
       - '8080:8080'
     env_file:
       - .env
+    # Cap the Go API container. 768 MB covers the first cold link (~600 MB)
+    # plus runtime headroom; steady-state is ~80-150 MB. If a future leak
+    # tries to eat more, the OOM killer trips inside the VM rather than
+    # swapping the host. `mem_reservation` is a soft floor — Docker will
+    # prefer to keep this much available for the api when other containers
+    # are competing for the VM's RAM.
+    mem_limit: 768m
+    mem_reservation: 256m
     environment:
       - REDIS_URL=redis://redis:6379
       - GO_ENV=development
+      # GOMEMLIMIT is a soft memory target for the Go runtime — once the
+      # heap crosses this, the GC runs more aggressively and gives pages
+      # back to the OS faster. Pairs nicely with mem_limit above so the
+      # api doesn't sit at peak RSS forever after the cold `go build`.
+      - GOMEMLIMIT=512MiB
+      # Force pure-Go builds. go-ethereum + jackc/pgx work fine without
+      # cgo and skipping it lets us drop `build-base` (~150 MB) from the
+      # dev image. See Dockerfile.dev for the matching toolchain prune.
+      - CGO_ENABLED=0
     volumes:
       - ./services/api:/app
       - go_cache:/root/.cache/go-build
       - go_mod:/go/pkg/mod
+    # Cheap healthcheck so wait-for-api.mjs can see actual readiness
+    # rather than just "container is Up". `wget --spider` exits non-zero
+    # on connection refused, so docker correctly flips to "unhealthy"
+    # while air is still compiling.
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -q --spider --timeout=2 http://127.0.0.1:8080/healthz || exit 1',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     depends_on:
       redis:
         condition: service_healthy
@@ -62,11 +136,16 @@ services:
     stdin_open: true
     tty: true
     # Next.js 16 + React 19 + wagmi/privy dev compile spikes well over 3 GiB on
-    # first warm-up. With Docker Desktop's default ~4 GiB cap, the web container
-    # silently OOMs after a few minutes (browser shows ERR_CONNECTION_REFUSED).
-    # Lift the cap here so dev compile and HMR have room to breathe.
+    # first warm-up. Honest truth: do NOT run this on an 8 GB Mac — even with
+    # a 6 GiB limit the host swaps to death once Cursor + Chrome are open.
+    # Run `pnpm --filter @revalon/web dev` on the host instead (it's already
+    # the default — see `dev` script in root package.json).
+    #
+    # `mem_reservation` is intentionally NOT set: Docker uses it as a soft
+    # floor and will refuse to schedule the container on a VM that lacks
+    # that much free RAM, breaking opt-in `docker compose --profile web up`
+    # on tight VMs even when the container would happily run in less.
     mem_limit: 6g
-    mem_reservation: 3g
     cpus: '4.0'
     ports:
       - '3000:3000'
@@ -80,9 +159,14 @@ services:
       # Next 16 defaults `next dev` to Turbopack; inside Docker (+ bind mounts)
       # that often stalls forever on "○ Compiling / …". webpack is slower but completes.
       - NODE_OPTIONS=--max-old-space-size=5120
-      # VirtioFS / osxfs: native file watchers frequently break or deadlock on mounted src.
-      - WATCHPACK_POLLING=true
-      - CHOKIDAR_USEPOLLING=true
+      # File-watcher polling is a macOS-only tax. On Docker Desktop the bind
+      # mounts go through VirtioFS which doesn't reliably propagate inotify
+      # events, so we force polling and burn ~5% CPU per file. On Linux
+      # (Docker Engine, no VM) inotify works natively — polling would be
+      # pure waste. Default `true` keeps macOS behaviour; export
+      # REVALON_USE_POLLING=false on Linux for fast, free HMR.
+      - WATCHPACK_POLLING=${REVALON_USE_POLLING:-true}
+      - CHOKIDAR_USEPOLLING=${REVALON_USE_POLLING:-true}
     # Uses apps/web `dev:docker` → `next dev --webpack` (Compose cannot rely on bare `next dev`).
     command: ['pnpm', '--filter', '@revalon/web', 'run', 'dev:docker']
     # Bind mounts expose host source for hot-reload, but every nested

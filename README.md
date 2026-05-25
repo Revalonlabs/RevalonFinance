@@ -108,22 +108,32 @@ native HMR with no mount overhead.
 
 Mapping behind `pnpm dev`:
 
-| Script          | What it runs                                                         |
-| --------------- | -------------------------------------------------------------------- |
-| `pnpm dev`      | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` |
-| `pnpm dev:web`  | host Next dev only (Turbopack)                                       |
-| `pnpm dev:api`  | api + redis containers only                                          |
-| `pnpm dev:stop` | tear down all compose containers (incl. `web` profile)               |
+| Script           | What it runs                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`       | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` — host Next, recommended on macOS        |
+| `pnpm dev:full`  | Linux full-stack: api + redis + web all in Docker with `REVALON_USE_POLLING=false` for native-inotify HMR     |
+| `pnpm dev:web`   | host Next dev only (Turbopack)                                                                                |
+| `pnpm dev:api`   | api + redis containers only                                                                                   |
+| `pnpm dev:stop`  | tear down all compose containers (incl. `web` profile)                                                        |
 
-#### Option B (Linux / beefy Mac) — `pnpm dev:docker`
+#### Option B (Linux / beefy Mac) — `pnpm dev:full`
 
 ```bash
-pnpm dev:docker         # = docker compose --profile web up
+pnpm dev:full         # = docker compose --profile web up -d (everything in Docker)
 ```
 
-Brings up Redis + API + Web all in containers via the gated `web` profile.
-**Only safe with ≥ 6 GiB allocated to Docker Desktop** (Settings → Resources →
-Memory). On a 4 GiB VM this will OOM-loop.
+Brings up Redis + API + Web all in containers via the gated `web` profile, and
+disables file-watcher polling because Linux propagates `inotify` natively
+through bind mounts — HMR works the same as on host with zero CPU tax.
+
+**Recommended environment**: Ubuntu 24.04 + Docker Engine on a machine with
+≥ 16 GB RAM (idles ~1.5-2.5 GB resident with the whole stack). See
+[`docs/LINUX_QUICKSTART.md`](./docs/LINUX_QUICKSTART.md) for a step-by-step
+toolchain install for an Ubuntu Zenbook / workstation.
+
+On macOS, `pnpm dev:full` requires ≥ 6 GiB allocated to Docker Desktop
+(Settings → Resources → Memory). On a 4 GiB VM the web container will
+OOM-loop after a few minutes — stay on `pnpm dev` instead.
 
 #### What gets exposed
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	ethtypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-contrib/requestid"
 	"github.com/gin-gonic/gin"
@@ -346,12 +347,90 @@ func registerLoans(g *gin.RouterGroup, d Deps) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
-		if err := d.Loans.RecordRepaySubmission(c.Request.Context(), c.Param("loanId"), body.TxHash); err != nil {
+		loanID := c.Param("loanId")
+		if err := d.Loans.RecordRepaySubmission(c.Request.Context(), loanID, body.TxHash); err != nil {
 			httpx.AbortFromError(c, err, "record repay failed")
 			return
 		}
+
+		// Fast-path: if the user's wallet already produced a receipt (the
+		// frontend awaits writeContractAsync before POSTing), we can decode
+		// LoanRepaid and call MarkRepaid synchronously *right now* instead
+		// of waiting ~8-20s for the next reconciler tick. This is what
+		// makes the UI flip to "closed_repaid" within a single API
+		// round-trip rather than after the next chain poll cycle.
+		//
+		// Fires in a goroutine because tx propagation across RPC providers
+		// can have a few-second tail and we don't want to block the HTTP
+		// response on it. The reconciler still owns canonical truth — this
+		// is just a latency optimisation.
+		if d.Chain != nil && body.TxHash != "" {
+			go ingestRepayReceipt(d, loanID, body.TxHash)
+		}
+
 		c.JSON(http.StatusOK, gin.H{"accepted": true})
 	})
+}
+
+// ingestRepayReceipt pulls the on-chain receipt for a repay tx and, if the
+// LoanRepaid event is present, calls loans.MarkRepaid immediately so the
+// next API read returns the closed state. Silent failure is fine — the
+// reconciler will pick the event up on its next tick.
+//
+// Lives next to the handler (instead of in package reconciler) to keep the
+// HTTP layer self-contained and avoid importing the reconciler package into
+// httpapi; both modules are independent in the api binary's startup order.
+func ingestRepayReceipt(d Deps, loanID, txHash string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+
+	hash := common.HexToHash(txHash)
+	// Wait up to ~20s for the receipt to surface. The user's wallet
+	// already saw confirmation, but the API's RPC endpoint may lag by a
+	// block or two. Backoff cap at 8 attempts (~20s wall clock).
+	var receipt *ethtypes.Receipt
+	for attempt := 0; attempt < 8; attempt++ {
+		r, err := d.Chain.TransactionReceipt(ctx, hash)
+		if err == nil && r != nil {
+			receipt = r
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(500+attempt*250) * time.Millisecond):
+		}
+	}
+	if receipt == nil || receipt.Status != 1 {
+		// Either timed out (reconciler will handle it) or the tx
+		// reverted (no LoanRepaid event will ever exist for it).
+		return
+	}
+
+	loanRepaidTopic := contracts.LoanManagerABI.Events["LoanRepaid"].ID
+	wantLoanID := strings.ToLower(loanID)
+	for _, lg := range receipt.Logs {
+		if lg == nil || len(lg.Topics) == 0 || lg.Topics[0] != loanRepaidTopic {
+			continue
+		}
+		// LoanRepaid(indexed bytes32 loanId, indexed address borrower, ...)
+		// Topic[1] is the loan id; guard against decoding the wrong loan
+		// in case the tx batched multiple LoanRepaid events.
+		if len(lg.Topics) < 2 || strings.ToLower(lg.Topics[1].Hex()) != wantLoanID {
+			continue
+		}
+		if err := d.Loans.MarkRepaid(ctx, loanID, txHash, lg.BlockNumber); err != nil {
+			d.Log.Warn("fast-path MarkRepaid failed", zap.Error(err), zap.String("loanId", loanID))
+			return
+		}
+		_ = d.Loans.MarkOriginationFeeCollected(ctx, loanID, txHash)
+		d.Log.Info("fast-path: repay confirmed",
+			zap.String("loanId", loanID),
+			zap.String("txHash", txHash),
+			zap.Uint64("block", lg.BlockNumber),
+		)
+		return
+	}
 }
 
 // ─────────  pool / earn  ─────────

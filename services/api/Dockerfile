@@ -1,5 +1,9 @@
-# Multi-stage production build (distroless, non-root)
-FROM golang:1.23-alpine AS builder
+# Multi-stage production build (distroless, non-root).
+#
+# Keep this Go version in sync with services/api/go.mod (`go 1.25.0`); if the
+# image is older than the go.mod directive, `go build` will fail with
+# `go: go.mod requires go >= X.Y.Z` and the whole prod pipeline breaks.
+FROM golang:1.25-alpine AS builder
 RUN apk add --no-cache git ca-certificates
 WORKDIR /app
 COPY go.mod go.sum ./

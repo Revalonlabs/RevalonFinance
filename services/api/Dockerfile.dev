@@ -1,8 +1,24 @@
-FROM golang:1.23-alpine
-RUN apk add --no-cache git build-base ca-certificates
-# air@latest (v1.65.1) requires go >= 1.25; pin to last version that supports go 1.23
-RUN go install github.com/air-verse/air@v1.52.3
+# Dev image with air hot-reload.
+#
+# IMPORTANT: keep this Go version >= the `go` directive in services/api/go.mod.
+# If go.mod says `go 1.25.0` and this image is 1.23, air's first `go build`
+# fails with `go: go.mod requires go >= 1.25.0 (running go X.Y; GOTOOLCHAIN=local)`
+# and the HTTP server never starts — `pnpm dev` then sits in wait-for-api until
+# it times out. Bump both Dockerfile + Dockerfile.dev whenever go.mod is bumped.
+FROM golang:1.25-alpine
+# build-base (gcc/g++/make, ~150 MB) is only needed when CGO_ENABLED=1.
+# We force CGO off at the air layer (.air.toml + compose env) so go-ethereum
+# / pgx / secp256k1 use their pure-Go fallbacks. Keeping only git +
+# ca-certificates shrinks the image from ~870 MB to ~720 MB and cuts the
+# inode footprint that VirtioFS has to track on macOS.
+RUN apk add --no-cache git ca-certificates
+RUN go install github.com/air-verse/air@latest
 WORKDIR /app
+# Soft heap target for every Go process the container spawns (air's child
+# `go build` link peaks here). Hard ceiling lives in docker-compose.yml.
+ENV CGO_ENABLED=0 \
+    GOMEMLIMIT=512MiB \
+    GOFLAGS="-trimpath"
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .

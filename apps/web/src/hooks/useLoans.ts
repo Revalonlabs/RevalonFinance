@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWriteContract, usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
-import type { LoanListResponse, QuoteRequest, QuoteResponse } from '@revalon/types';
+import type { Loan, LoanListResponse, QuoteRequest, QuoteResponse, RepayPreview } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
@@ -12,10 +12,21 @@ import { track } from '@/lib/analytics';
 import { eip1559GasOverrides } from '@/lib/eip1559-gas';
 import { formatTransactionError } from '@/lib/tx-errors';
 import { toast } from 'sonner';
+import {
+  clearLoanSettling,
+  markLoanSettling,
+  useAnyLoanSettling,
+  useIsLoanSettling,
+} from '@/lib/loan-settle-tracker';
 
 export function useLoans(address: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  // While any loan is "settling" (user just pressed Repay / Liquidate /
+  // similar), drop the loan list to a 3s poll so the closed_repaid state
+  // surfaces in the table within a few seconds of the on-chain
+  // confirmation, not the 45s steady-state interval.
+  const settlingAny = useAnyLoanSettling();
   return useQuery({
     queryKey: ['loans', address],
     enabled: !!address && authenticated && hasToken,
@@ -28,6 +39,7 @@ export function useLoans(address: string | undefined) {
     staleTime: 10_000,
     refetchInterval: (query) => {
       const pending = query.state.data?.pendingOpens?.length ?? 0;
+      if (settlingAny) return 3_000;
       return pending > 0 ? 5_000 : 45_000;
     },
     refetchOnWindowFocus: true,
@@ -38,20 +50,40 @@ export function useLoans(address: string | undefined) {
 export function useLoan(loanId: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  // Detail page polls at 2s while a repay (or other state transition) is
+  // settling. Once the API returns `closed_*` we clear the settling flag
+  // and the query falls back to "no auto refetch".
+  const settling = useIsLoanSettling(loanId);
   return useQuery({
     queryKey: ['loan', loanId],
     enabled: !!loanId && authenticated && hasToken,
     queryFn: () => Loans.getLoan(getClient(), loanId!),
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      // Settled? Auto-clear so we don't poll forever on a closed loan.
+      if (settling && state && state.startsWith('closed_') && loanId) {
+        clearLoanSettling(loanId);
+        return false;
+      }
+      if (settling) return 2_000;
+      // Newly minted loans (pending → active transition) also benefit
+      // from a brisk poll until the reconciler materialises the row.
+      if (state === 'pending') return 4_000;
+      return false;
+    },
+    refetchOnWindowFocus: true,
   });
 }
 
 export function useRepayPreview(loanId: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  const settling = useIsLoanSettling(loanId);
   return useQuery({
     queryKey: ['repay-preview', loanId],
     enabled: !!loanId && authenticated && hasToken,
     queryFn: () => Loans.getRepayPreview(getClient(), loanId!),
+    refetchInterval: settling ? 2_000 : false,
   });
 }
 
@@ -448,12 +480,85 @@ export function useRepayLoan(
       });
       return repayTx;
     },
-    onSuccess: () => {
-      toast.success('Repayment submitted', { description: 'Your loan will close once confirmed.' });
+    onSuccess: (txHash) => {
+      toast.success('Repayment confirmed', {
+        description: 'Loan closed, collateral released to your wallet.',
+      });
+      if (!loanId) return;
+
+      // ── Optimistic cache updates ───────────────────────────────────
+      // The on-chain tx is already mined (writeContractAsync resolves on
+      // confirmation), so we know with certainty the loan is closed. Patch
+      // every query that touches this loan immediately so the UI flips in
+      // milliseconds rather than waiting for the reconciler (~8-20s) + the
+      // next refetch tick.
+      const closedAt = Math.floor(Date.now() / 1000);
+
+      qc.setQueryData<Loan | undefined>(['loan', loanId], (old) =>
+        old
+          ? {
+              ...old,
+              state: 'closed_repaid',
+              outstandingDebtAtomic: '0',
+              closedAt,
+              closeReason: 'repaid',
+              closedTxHash: txHash,
+              healthFactor: '0', // closed loans have no health factor
+            }
+          : old,
+      );
+
+      qc.setQueriesData<LoanListResponse | undefined>({ queryKey: ['loans'] }, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          loans: old.loans.map((l) =>
+            l.loanId.toLowerCase() === loanId.toLowerCase()
+              ? {
+                  ...l,
+                  state: 'closed_repaid',
+                  outstandingDebtAtomic: '0',
+                  closedAt,
+                  closeReason: 'repaid',
+                  closedTxHash: txHash,
+                }
+              : l,
+          ),
+        };
+      });
+
+      qc.setQueryData<RepayPreview | undefined>(['repay-preview', loanId], (old) =>
+        old
+          ? {
+              ...old,
+              loanState: 'closed_repaid',
+              repayable: false,
+              blockedReason: 'loan already repaid',
+              outstandingDebtAtomic: '0',
+              totalRepayAtomic: '0',
+              needsApproval: false,
+              hasSufficientBalance: true,
+            }
+          : old,
+      );
+
+      // ── Active polling until reconciler catches up ─────────────────
+      // The optimistic patch above could be wrong in pathological cases
+      // (e.g. the user's tx reverted in a reorg). Mark the loan as
+      // "settling" so useLoan / useLoans / usePortfolio drop to a 2-3s
+      // poll for the next 60s and confirm the closed state from the API
+      // / chain. clearLoanSettling fires automatically once the API
+      // returns closed_* (handled in useLoan above).
+      markLoanSettling(loanId, 60_000);
+
+      // Force one immediate refetch on top of the optimistic patch so
+      // the API-backed truth lands as soon as possible (and so portfolio
+      // totals refresh even though we didn't patch them directly).
       qc.invalidateQueries({ queryKey: ['loans'] });
       qc.invalidateQueries({ queryKey: ['loan', loanId] });
       qc.invalidateQueries({ queryKey: ['repay-preview', loanId] });
       qc.invalidateQueries({ queryKey: ['portfolio'] });
+      qc.invalidateQueries({ queryKey: ['pool-stats'] });
     },
     onError: (err) => {
       toast.error('Could not repay loan', { description: formatTransactionError(err) });
