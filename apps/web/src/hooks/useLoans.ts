@@ -19,13 +19,16 @@ import {
   useIsLoanSettling,
 } from '@/lib/loan-settle-tracker';
 
+/**
+ * useLoans — list a borrower's loans. After the RealtimeProvider lands the
+ * cache is push-updated on every LoanOpened/LoanRepaid/LoanOverdue/
+ * LoanClosed event, so we drop the steady-state poll to a long fallback
+ * interval. While a tx is settling (user just pressed Repay) we keep a
+ * 3s poll so the reconciler-vs-SSE race never leaves the UI stale.
+ */
 export function useLoans(address: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
-  // While any loan is "settling" (user just pressed Repay / Liquidate /
-  // similar), drop the loan list to a 3s poll so the closed_repaid state
-  // surfaces in the table within a few seconds of the on-chain
-  // confirmation, not the 45s steady-state interval.
   const settlingAny = useAnyLoanSettling();
   return useQuery({
     queryKey: ['loans', address],
@@ -36,11 +39,15 @@ export function useLoans(address: string | undefined) {
       loans: data.loans ?? [],
       pendingOpens: data.pendingOpens ?? [],
     }),
-    staleTime: 10_000,
+    staleTime: 30_000,
     refetchInterval: (query) => {
       const pending = query.state.data?.pendingOpens?.length ?? 0;
       if (settlingAny) return 3_000;
-      return pending > 0 ? 5_000 : 45_000;
+      // pendingOpens still gets a fast poll — the chain event hasn't fired
+      // yet so SSE can't push it. Once the reconciler indexes it, the
+      // pendingOpens shrinks to 0 and we fall back to the long interval.
+      if (pending > 0) return 5_000;
+      return false; // push-driven via RealtimeProvider
     },
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,

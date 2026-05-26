@@ -2,6 +2,7 @@ package reconciler
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -52,6 +53,85 @@ func (r *Reconciler) backfillPendingOpenSubmissions(ctx context.Context) error {
 					zap.Uint64("block", lg.BlockNumber),
 				)
 			}
+		}
+	}
+	return nil
+}
+
+// backfillPendingRepaySubmissions is the symmetric counterpart of
+// backfillPendingOpenSubmissions. It replays LoanRepaid logs from txs the
+// API recorded via POST /repay-submission but whose loan row is still in a
+// non-terminal state (active / overdue / liquidation_*). This is what
+// rescues stuck loans when the main log-scan cursor is many blocks behind
+// head — e.g. after a long downtime on a free-tier RPC, the cursor needs
+// hours to walk forward 10 blocks at a time, but a stuck repay needs to
+// reconcile in seconds, not hours.
+//
+// Lookup is bounded (LIMIT 100 in the DB query) so a backlog of repays
+// can't blow up tick latency. We bail on any individual loan that fails
+// to decode rather than aborting the whole loop — the next tick retries.
+func (r *Reconciler) backfillPendingRepaySubmissions(ctx context.Context) error {
+	pending, err := r.loans.ListUnindexedRepaySubmissions(ctx)
+	if err != nil {
+		return err
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	repaidTopic, ok := contracts.LoanManagerABI.Events["LoanRepaid"]
+	if !ok {
+		return nil // ABI shouldn't be missing this event; skip silently
+	}
+	for _, p := range pending {
+		hash := common.HexToHash(p.TxHash)
+		receipt, err := r.chain.TransactionReceipt(ctx, hash)
+		if err != nil {
+			r.log.Warn("repay-backfill: receipt",
+				zap.String("loan", p.LoanID),
+				zap.String("tx", p.TxHash),
+				zap.Error(err),
+			)
+			continue
+		}
+		if receipt == nil || receipt.Status != types.ReceiptStatusSuccessful {
+			// Tx reverted or not yet mined — nothing to backfill.
+			// Reconciler will keep checking on the next tick.
+			continue
+		}
+		var matched bool
+		for _, lg := range receipt.Logs {
+			if lg == nil || lg.Address != r.chain.LoanManager {
+				continue
+			}
+			if len(lg.Topics) < 2 || lg.Topics[0] != repaidTopic.ID {
+				continue
+			}
+			// Topic[1] is the loan ID. Guard against batched txs that
+			// emitted LoanRepaid for a different loan in the same tx.
+			if !strings.EqualFold(lg.Topics[1].Hex(), p.LoanID) {
+				continue
+			}
+			if err := r.onLoanRepaid(ctx, *lg); err != nil {
+				r.log.Warn("repay-backfill: onLoanRepaid",
+					zap.String("loan", p.LoanID),
+					zap.String("tx", p.TxHash),
+					zap.Error(err),
+				)
+				continue
+			}
+			r.log.Info("repay-backfill: closed loan from receipt",
+				zap.String("loan", p.LoanID),
+				zap.String("tx", p.TxHash),
+				zap.Uint64("block", lg.BlockNumber),
+			)
+			matched = true
+			break
+		}
+		if !matched {
+			r.log.Warn("repay-backfill: no LoanRepaid in receipt",
+				zap.String("loan", p.LoanID),
+				zap.String("tx", p.TxHash),
+			)
 		}
 	}
 	return nil

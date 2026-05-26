@@ -3,6 +3,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
 import { CircleHelp, FileSignature, Gauge, HandCoins, RefreshCw, Sparkles } from 'lucide-react';
 import { usePortfolio } from '@/hooks/usePortfolio';
@@ -32,18 +34,20 @@ import {
 } from '@/components/ui/dialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { QuoteResponse } from '@revalon/types';
-import { parseUSDC, formatUSDC } from '@revalon/types';
+import { BorrowFormSchema, type BorrowFormValues, parseUSDC, formatUSDC } from '@revalon/types';
 import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
 
-const TERM_OPTIONS = [
-  { label: '7 days', secs: 7 * 86400 },
-  { label: '14 days', secs: 14 * 86400 },
-  { label: '30 days', secs: 30 * 86400 },
-  { label: '60 days', secs: 60 * 86400 },
+const TERM_OPTIONS: ReadonlyArray<{ label: string; days: '7' | '14' | '30' | '60' }> = [
+  { label: '7 days', days: '7' },
+  { label: '14 days', days: '14' },
+  { label: '30 days', days: '30' },
+  { label: '60 days', days: '60' },
 ];
+
+const DAY_SECONDS = 86_400;
 
 export default function BorrowPage() {
   const wallet = useWalletAddress();
@@ -63,8 +67,22 @@ export default function BorrowPage() {
     [borrowerLoans.data?.loans],
   );
 
-  const [principalInput, setPrincipalInput] = useState('100');
-  const [termSecs, setTermSecs] = useState(30 * 86400);
+  const {
+    register,
+    setValue,
+    control,
+    formState: { errors, isValid },
+  } = useForm<BorrowFormValues>({
+    resolver: zodResolver(BorrowFormSchema),
+    mode: 'onChange',
+    defaultValues: { principal: '100', termDays: '30' },
+  });
+
+  // useWatch (not form.watch) is the lint-approved subscription primitive.
+  const principalInput = useWatch({ control, name: 'principal' });
+  const termDays = useWatch({ control, name: 'termDays' });
+  const termSecs = Number(termDays) * DAY_SECONDS;
+
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [submittedTx, setSubmittedTx] = useState<string | null>(null);
   const [ltvDialogOpen, setLtvDialogOpen] = useState(false);
@@ -84,6 +102,7 @@ export default function BorrowPage() {
   const principalBig = BigInt(principalAtomic);
   const noPositions = borrowableBig === 0n;
   const overCap = !noPositions && principalBig > borrowableBig;
+  const principalError = errors.principal?.message;
 
   const utilPct = ((pool.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
@@ -192,10 +211,11 @@ export default function BorrowPage() {
               <div className="flex gap-2">
                 <Input
                   id="borrow-principal"
-                  value={principalInput}
-                  onChange={(e) => setPrincipalInput(e.target.value)}
+                  {...register('principal')}
                   inputMode="decimal"
                   aria-label="Loan principal in USDC"
+                  aria-invalid={!!principalError}
+                  aria-describedby={principalError ? 'borrow-principal-error' : 'borrow-principal-hint'}
                   className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
                 />
                 <Button
@@ -204,19 +224,31 @@ export default function BorrowPage() {
                   size="sm"
                   className="h-11 shrink-0 rounded-full px-4"
                   onClick={() =>
-                    setPrincipalInput(formatUSDC(borrowable, { decimals: 6, commas: false }))
+                    setValue('principal', formatUSDC(borrowable, { decimals: 6, commas: false }), {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    })
                   }
                 >
                   Max
                 </Button>
               </div>
-              <p className="text-[13px] text-[var(--text-muted)]">
+              <p id="borrow-principal-hint" className="text-[13px] text-[var(--text-muted)]">
                 Max borrowable{' '}
                 <span className="font-mono text-[var(--text)]">{borrowableHuman} USDC</span>
                 {overCap ? (
                   <span className="ml-2 text-rose-400">Exceeds your borrow base.</span>
                 ) : null}
               </p>
+              {principalError ? (
+                <p
+                  id="borrow-principal-error"
+                  role="alert"
+                  className="text-[13px] font-medium text-rose-400"
+                >
+                  {principalError}
+                </p>
+              ) : null}
               {noPositions ? (
                 <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_12%,var(--surface))] px-4 py-3 text-sm text-[var(--text-muted)]">
                   No eligible positions yet.{' '}
@@ -235,13 +267,21 @@ export default function BorrowPage() {
               <Label htmlFor="borrow-term" className="eyebrow">
                 Term
               </Label>
-              <Select value={String(termSecs)} onValueChange={(v) => setTermSecs(Number(v))}>
+              <Select
+                value={termDays}
+                onValueChange={(v) =>
+                  setValue('termDays', v as BorrowFormValues['termDays'], {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
+                }
+              >
                 <SelectTrigger id="borrow-term" className="h-11 max-w-xs rounded-xl">
                   <SelectValue placeholder="Select term" />
                 </SelectTrigger>
                 <SelectContent>
                   {TERM_OPTIONS.map((t) => (
-                    <SelectItem key={t.secs} value={String(t.secs)}>
+                    <SelectItem key={t.days} value={t.days}>
                       {t.label}
                     </SelectItem>
                   ))}
@@ -265,6 +305,7 @@ export default function BorrowPage() {
                   !portfolio.data?.snapshotId ||
                   overCap ||
                   noPositions ||
+                  !isValid ||
                   createQuote.isPending ||
                   BigInt(principalAtomic) <= 0n
                 }

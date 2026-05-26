@@ -40,6 +40,7 @@ import (
 	"github.com/revalon/api/internal/quotes"
 	"github.com/revalon/api/internal/reconciler"
 	"github.com/revalon/api/internal/signer"
+	"github.com/revalon/api/internal/streams"
 	"github.com/revalon/api/internal/underwriting"
 	"github.com/revalon/api/internal/userprofile"
 )
@@ -121,7 +122,13 @@ func main() {
 	kalshiSvc := kalshi.NewService(pool, cfg.KalshiBaseURL, deriveKalshiKey(cfg), cfg.KalshiTimeoutMs)
 	liquidationSvc := liquidation.NewService(pool, loansStore)
 
+	// SSE realtime hub — shared between the reconciler (publishes events) and
+	// the HTTP router (subscribes connected EventSource clients). Created
+	// before the reconciler so the goroutine sees a non-nil hub.
+	streamsHub := streams.NewHub()
+
 	rec := reconciler.New(chainClient, loansStore, quotesSvc, lendingPoolSvc, liquidationSvc, log, uint64(cfg.BlockConfirmations))
+	rec.SetHub(streamsHub)
 	go func() {
 		if err := rec.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("reconciler exit", zap.Error(err))
@@ -201,6 +208,7 @@ func main() {
 		FeatureStore: featureStore,
 		Faucet:       faucetSvc,
 		UserProfiles: userprofile.NewStore(pool),
+		Streams:      streamsHub,
 	})
 
 	srv := &http.Server{

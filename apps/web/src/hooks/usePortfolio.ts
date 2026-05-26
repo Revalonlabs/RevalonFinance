@@ -5,8 +5,12 @@ import { getClient } from '@/lib/api';
 import { readBootstrappedPortfolio, readBootstrappedPortfolioUpdatedAt } from '@/lib/revalon-boot';
 import { useAnyLoanSettling } from '@/lib/loan-settle-tracker';
 
-/** GET /portfolio already re-fetches chain state server-side (same handler as POST /refresh). */
-const PORTFOLIO_POLL_MS = 30_000;
+/**
+ * GET /portfolio already re-fetches chain state server-side. RealtimeProvider
+ * pushes `loan.opened` / `loan.repaid` events that invalidate this query, so
+ * the steady-state interval is a 5-minute safety net only.
+ */
+const PORTFOLIO_POLL_MS = 5 * 60_000;
 // While the user has a settling repay/liquidation in flight, drop to a 3s
 // poll so the borrowable + outstanding-debt counters on the dashboard flip
 // within seconds of the on-chain confirmation. The tracker auto-expires

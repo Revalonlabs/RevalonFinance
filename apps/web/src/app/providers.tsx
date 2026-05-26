@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PrivyProvider, usePrivy } from '@privy-io/react-auth';
 import { WagmiProvider } from '@privy-io/wagmi';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, HydrationBoundary, type DehydratedState } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
@@ -15,6 +15,12 @@ import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
 import { createNoopStorage } from '@/lib/noop-storage';
 import { Toaster } from 'sonner';
+import { RealtimeProvider } from '@/lib/realtime/RealtimeProvider';
+import { TxDrawer } from '@/components/tx/TxDrawer';
+import { OfflineBanner } from '@/components/layout/OfflineBanner';
+import { reportWebVitals } from '@/lib/instrumentation';
+import { useTxStore } from '@/lib/tx/store';
+import { registerServiceWorker } from '@/lib/offline/registerSW';
 
 function ApiBootstrap({ children }: { children: React.ReactNode }) {
   const { getAccessToken, authenticated } = usePrivy();
@@ -25,13 +31,28 @@ function ApiBootstrap({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  children,
+  dehydratedState,
+}: {
+  children: React.ReactNode;
+  /**
+   * RSC-prefetched query cache. Routes that call `prefetchPortfolio` /
+   * `prefetchLoans` / `prefetchEarn` will pass their dehydrated state in
+   * via a per-route wrapper; the top-level providers also accept one for
+   * the root layout if needed.
+   */
+  dehydratedState?: DehydratedState;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30_000,
+            // After RealtimeProvider lands, our updates arrive via SSE so we
+            // can afford a much longer stale time. Specific queries that
+            // need stronger freshness opt in via per-query staleTime.
+            staleTime: 60_000,
             gcTime: 1000 * 60 * 45,
             retry: 1,
             refetchOnWindowFocus: false,
@@ -39,6 +60,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+
+  // Web-vitals → Sentry + SW registration. One-time wiring per session.
+  useEffect(() => {
+    reportWebVitals();
+    registerServiceWorker();
+  }, []);
+
+  // Periodic TxStore housekeeping — drops dismissed/very-old entries so
+  // IndexedDB doesn't accrete forever.
+  useEffect(() => {
+    const id = setInterval(() => {
+      try {
+        useTxStore.getState().clearDismissed();
+      } catch {
+        /* ignore */
+      }
+    }, 5 * 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const persister = useMemo(
     () =>
@@ -86,8 +126,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <WagmiProvider config={wagmiConfig}>
           <PortfolioBootSeed />
           <PrivyWalletAligner />
-          <ApiBootstrap>{children}</ApiBootstrap>
-          <Toaster richColors closeButton position="top-center" />
+          <RealtimeProvider>
+            <HydrationBoundary state={dehydratedState}>
+              <ApiBootstrap>{children}</ApiBootstrap>
+            </HydrationBoundary>
+            <TxDrawer />
+            <OfflineBanner />
+            <Toaster richColors closeButton position="top-center" />
+          </RealtimeProvider>
         </WagmiProvider>
         {process.env.NODE_ENV === 'development' && <ReactQueryDevtools initialIsOpen={false} />}
       </PersistQueryClientProvider>

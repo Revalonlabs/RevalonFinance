@@ -248,6 +248,52 @@ func walletAddressesFromLinked(items []map[string]any) []string {
 	return out
 }
 
+// VerifyToken parses + validates a raw JWT string against the Privy JWKS.
+// Used by non-Gin entry points (e.g. SSE handlers that pass the token via a
+// query param because EventSource can't set custom headers).
+//
+// Returns the parsed token (claims accessible via tok.Get / tok.Subject) or
+// an error. Performs the same JWKS refresh-on-miss as the middleware.
+func (p *PrivyAuth) VerifyToken(ctx context.Context, raw string) (jwt.Token, error) {
+	if raw == "" {
+		return nil, errors.New("empty token")
+	}
+	raw = strings.TrimPrefix(strings.TrimSpace(raw), "Bearer ")
+
+	p.keysetMu.RLock()
+	set := p.keySet
+	p.keysetMu.RUnlock()
+
+	opts := []jwt.ParseOption{
+		jwt.WithKeySet(set),
+		jwt.WithIssuer("privy.io"),
+		jwt.WithAcceptableSkew(60 * time.Second),
+	}
+	if p.appID != "" {
+		opts = append(opts, jwt.WithAudience(p.appID))
+	}
+	tok, err := jwt.Parse([]byte(raw), opts...)
+	if err != nil && time.Since(p.lastFetch) > 5*time.Minute {
+		_ = p.refresh(ctx)
+		tok, err = jwt.Parse([]byte(raw),
+			jwt.WithKeySet(p.keySet),
+			jwt.WithIssuer("privy.io"),
+			jwt.WithAcceptableSkew(60*time.Second),
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return tok, nil
+}
+
+// AddressesFromToken returns every wallet linked to the given Privy token.
+// Convenience for callers that hold a parsed token (e.g. SSE handlers) and
+// need to match against the claimed address before subscribing.
+func AddressesFromToken(tok jwt.Token) []string {
+	return extractWalletAddresses(tok)
+}
+
 // AddressFrom returns the authenticated wallet address from the context.
 func AddressFrom(c *gin.Context) string {
 	if v, ok := c.Get(ctxAddrKey); ok {

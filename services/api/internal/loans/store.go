@@ -486,6 +486,53 @@ func (s *Store) ListUnindexedOpenSubmissionTxHashes(ctx context.Context) ([]stri
 	return out, rows.Err()
 }
 
+// PendingRepaySubmission represents a repay tx the API recorded but the
+// reconciler has not yet ingested the matching LoanRepaid event for. The
+// reconciler backfill loop uses these to pull receipts directly when the
+// main log-scan cursor is many blocks behind head (e.g. after a long API
+// downtime on a free-tier RPC).
+type PendingRepaySubmission struct {
+	LoanID string
+	TxHash string
+}
+
+// ListUnindexedRepaySubmissions returns (loanId, txHash) pairs for every
+// repay_submission audit row whose loan has not yet been marked
+// closed_repaid. Used by the reconciler to fast-path stuck repays without
+// waiting for the slow block-by-block log scan to catch up.
+//
+// Filter rules:
+//   - event_type = 'repay_submission' (audit rows the API writes on POST)
+//   - tx_hash is a real on-chain hash (not the placeholder 0xpending_repay…)
+//   - loan exists and is NOT yet in a terminal closed state
+//   - returns oldest submission per loan (one row per stuck loan)
+func (s *Store) ListUnindexedRepaySubmissions(ctx context.Context) ([]PendingRepaySubmission, error) {
+	rows, err := s.db.Query(ctx, `
+        SELECT DISTINCT ON (le.loan_id)
+               LOWER(le.loan_id)  AS loan_id,
+               LOWER(le.tx_hash)  AS tx_hash
+          FROM loan_events le
+          JOIN loans lo ON lo.loan_id = le.loan_id
+         WHERE le.event_type = 'repay_submission'
+           AND le.tx_hash NOT LIKE '0xpending_repay%'
+           AND lo.state NOT IN ('closed_repaid', 'closed_liquidated', 'closed_bad_debt')
+         ORDER BY le.loan_id, le.observed_at ASC
+         LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PendingRepaySubmission
+	for rows.Next() {
+		var p PendingRepaySubmission
+		if err := rows.Scan(&p.LoanID, &p.TxHash); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // MinOpenSubmissionBlock returns the lowest block number we know for an open_submission, if any.
 func (s *Store) MinOpenSubmissionBlock(ctx context.Context) (uint64, error) {
 	var n *int64

@@ -39,11 +39,13 @@ const lendingPoolAbi = [
 ] as const;
 
 export function usePoolStats() {
+  // Push-driven via RealtimeProvider `pool.updated` events. The fallback
+  // long-poll catches drift if the user has SSE disabled.
   return useQuery({
     queryKey: ['pool-stats'],
     queryFn: () => Pool.getPoolStats(getClient()),
-    staleTime: 12_000,
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000, // safety net only; SSE is primary
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
@@ -59,12 +61,13 @@ export function useApyHistory(days = 30) {
 export function useLenderPosition(address: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  // SSE pushes `lender.deposited` / `lender.withdrew` per address.
   return useQuery({
     queryKey: ['lender-position', address],
     enabled: !!address && authenticated && hasToken,
     queryFn: () => Pool.getLenderPosition(getClient(), address!),
-    staleTime: 12_000,
-    refetchInterval: 45_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });

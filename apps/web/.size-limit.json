@@ -1,0 +1,32 @@
+[
+  {
+    "name": "First load JS — / (root marketing)",
+    "path": ".next/server/app/page.js",
+    "limit": "350 KB",
+    "gzip": true
+  },
+  {
+    "name": "First load JS — /portfolio",
+    "path": ".next/server/app/portfolio/page.js",
+    "limit": "420 KB",
+    "gzip": true
+  },
+  {
+    "name": "First load JS — /borrow",
+    "path": ".next/server/app/borrow/page.js",
+    "limit": "450 KB",
+    "gzip": true
+  },
+  {
+    "name": "First load JS — /earn",
+    "path": ".next/server/app/earn/page.js",
+    "limit": "420 KB",
+    "gzip": true
+  },
+  {
+    "name": "App-wide chunk budget",
+    "path": ".next/static/chunks/main-app-*.js",
+    "limit": "300 KB",
+    "gzip": true
+  }
+]

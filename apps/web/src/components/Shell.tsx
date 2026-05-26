@@ -19,6 +19,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
 import { REVALON_MARKETS_URL } from '@/lib/external-urls';
 import { chromeContentMax } from '@/lib/chrome';
+import { RealtimeIndicator } from '@/components/layout/RealtimeIndicator';
+import { FinancialErrorBoundary } from '@/components/FinancialErrorBoundary';
 
 type NavLink = { label: string; href: string; external?: boolean };
 
@@ -213,6 +215,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Sheet>
 
           <div className="flex shrink-0 items-center gap-2">
+            {ready && authenticated ? <RealtimeIndicator className="mr-1 hidden md:inline-flex" /> : null}
             {ready && authenticated ? (
               <DropdownMenu
                 modal={false}
@@ -305,7 +308,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className={clsx(chromeContentMax, 'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10')}>
-        {children}
+        {/* Top-level boundary so a render error in any route surfaces a
+            friendly recovery card instead of crashing the entire shell. */}
+        <FinancialErrorBoundary context="route-root">{children}</FinancialErrorBoundary>
       </main>
 
       <footer className="mt-12 border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)]">

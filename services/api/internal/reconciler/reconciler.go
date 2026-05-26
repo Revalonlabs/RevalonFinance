@@ -30,6 +30,7 @@ import (
 	"github.com/revalon/api/internal/liquidation"
 	"github.com/revalon/api/internal/loans"
 	"github.com/revalon/api/internal/quotes"
+	"github.com/revalon/api/internal/streams"
 	"github.com/revalon/api/pkg/money"
 )
 
@@ -54,6 +55,9 @@ type Reconciler struct {
 	confirmations    uint64
 	bootstrapFromEnv uint64
 	lookbackBlocks   uint64
+	// hub is the SSE pub/sub used to push events to the RealtimeProvider
+	// on the frontend. Optional — nil means polling-only mode (legacy).
+	hub *streams.Hub
 }
 
 func New(
@@ -94,6 +98,43 @@ func New(
 		}
 	}
 	return rec
+}
+
+// SetHub plugs the SSE pub/sub into the reconciler. Optional — call this
+// after constructor in main.go. Without it, the reconciler still updates the
+// DB but never pushes events (the frontend falls back to polling).
+func (r *Reconciler) SetHub(h *streams.Hub) {
+	r.hub = h
+}
+
+// publish is a nil-safe wrapper for r.hub.Publish. Use this in handlers so
+// reconciler tests (which don't wire a hub) keep passing.
+func (r *Reconciler) publish(address string, evt streams.Event) {
+	if r.hub == nil {
+		return
+	}
+	r.hub.Publish(address, evt)
+}
+
+// publishAll fans an event to every connected client. Used for global state
+// changes (pool stats, policy version bump).
+func (r *Reconciler) publishAll(evt streams.Event) {
+	if r.hub == nil {
+		return
+	}
+	r.hub.PublishAll(evt)
+}
+
+// borrowerForLoan looks up the borrower address by loan id — only used when
+// the on-chain event doesn't carry the borrower itself (LoanRepaid,
+// LoanOverdue, etc). Best-effort; missing loans return "" and the publish is
+// a no-op for address-scoped subscribers (broadcast subs still receive it).
+func (r *Reconciler) borrowerForLoan(ctx context.Context, loanID string) string {
+	l, err := r.loans.Get(ctx, loanID)
+	if err != nil || l == nil {
+		return ""
+	}
+	return strings.ToLower(l.BorrowerAddress)
 }
 
 // Run blocks until ctx is done. Polls every `pollInterval`.
@@ -140,10 +181,46 @@ func (r *Reconciler) tick(ctx context.Context) error {
 	if err := r.backfillPendingOpenSubmissions(ctx); err != nil {
 		r.log.Warn("reconciler: backfill pending opens", zap.Error(err))
 	}
+	// Replay repayFullAndClose txs the API recorded but the log-scan cursor
+	// hasn't yet reached. Critical when the cursor is many blocks behind
+	// head (Alchemy free-tier 10-blocks-per-call cap means catch-up after a
+	// long downtime can take hours; this closes stuck repays in seconds).
+	if err := r.backfillPendingRepaySubmissions(ctx); err != nil {
+		r.log.Warn("reconciler: backfill pending repays", zap.Error(err))
+	}
 	if err := r.rehydrateLoansMissingCollateral(ctx); err != nil {
 		r.log.Warn("reconciler: rehydrate collateral", zap.Error(err))
 	}
+	// Surface "I'm way behind head" so dashboards / on-call notice. Without
+	// this the reconciler silently catches up over hours and the UI shows
+	// stale loan states with no visible explanation.
+	r.warnIfFarBehind(ctx, finalised)
 	return nil
+}
+
+// warnIfFarBehind emits a WARN log when the LoanManager cursor lags head by
+// more than `farBehindThreshold` blocks. At Alchemy free-tier rates this is
+// the canary for "your reconciler can't keep up with chain volume — either
+// upgrade RPC tier or run more reconciler workers". The repay-backfill
+// loop above keeps the user-facing UX correct in the meantime.
+const farBehindThreshold = uint64(2_000)
+
+func (r *Reconciler) warnIfFarBehind(ctx context.Context, head uint64) {
+	if r.chain.LoanManager == (common.Address{}) {
+		return
+	}
+	cursor, err := r.loans.LastEventBlock(ctx, "LoanManager", 0)
+	if err != nil || cursor == 0 {
+		return
+	}
+	if head > cursor && head-cursor > farBehindThreshold {
+		r.log.Warn("reconciler: LoanManager cursor far behind head",
+			zap.Uint64("cursor", cursor),
+			zap.Uint64("head", head),
+			zap.Uint64("lag_blocks", head-cursor),
+			zap.String("hint", "increase RECONCILER_MAX_BLOCKS_PER_POLL on paid RPC tier, or rely on repay-backfill"),
+		)
+	}
 }
 
 // maxChunksPerTick caps how many small RPC windows we walk per tick so a single
@@ -337,6 +414,19 @@ func (r *Reconciler) onLoanOpened(ctx context.Context, lg types.Log) error {
 		"borrower":       borrower,
 		"quoteId":        quoteID,
 	})
+	// Push to RealtimeProvider subscribers (frontend SSE).
+	r.publish(borrower, streams.Event{
+		Type: "loan.opened",
+		Payload: map[string]any{
+			"loanId":         loanID,
+			"borrower":       borrower,
+			"principal":      b.Principal.String(),
+			"debtAtMaturity": b.DebtAtMaturity.String(),
+			"maturityTs":     b.MaturityTs,
+			"txHash":         strings.ToLower(lg.TxHash.Hex()),
+			"blockNumber":    lg.BlockNumber,
+		},
+	})
 	return nil
 }
 
@@ -350,10 +440,24 @@ func (r *Reconciler) onLoanRepaid(ctx context.Context, lg types.Log) error {
 	if err := contracts.LoanManagerABI.UnpackIntoInterface(&b, "LoanRepaid", lg.Data); err != nil {
 		return err
 	}
+	// Resolve borrower BEFORE mark so the row still exists if anything below
+	// fails. The hub publish is best-effort and only used for the SSE push.
+	borrower := r.borrowerForLoan(ctx, loanID)
 	if err := r.loans.MarkRepaid(ctx, loanID, lg.TxHash.Hex(), lg.BlockNumber); err != nil {
 		return err
 	}
 	_ = r.loans.MarkOriginationFeeCollected(ctx, loanID, lg.TxHash.Hex())
+	r.publish(borrower, streams.Event{
+		Type: "loan.repaid",
+		Payload: map[string]any{
+			"loanId":      strings.ToLower(loanID),
+			"borrower":    borrower,
+			"totalRepaid": b.TotalRepaid.String(),
+			"fee":         b.Fee.String(),
+			"txHash":      strings.ToLower(lg.TxHash.Hex()),
+			"blockNumber": lg.BlockNumber,
+		},
+	})
 	return r.loans.AppendEvent(ctx, loanID, "LoanRepaid", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"totalRepaid": b.TotalRepaid.String(),
 		"fee":         b.Fee.String(),
@@ -375,9 +479,19 @@ func (r *Reconciler) onLoanOverdue(ctx context.Context, lg types.Log) error {
 	if b.GracePeriodEndsAt != nil {
 		graceEnds = b.GracePeriodEndsAt.Int64()
 	}
+	borrower := r.borrowerForLoan(ctx, loanID)
 	if err := r.loans.MarkOverdue(ctx, loanID, int64(b.MaturedAt), graceEnds, lg.BlockNumber); err != nil {
 		return err
 	}
+	r.publish(borrower, streams.Event{
+		Type: "loan.overdue",
+		Payload: map[string]any{
+			"loanId":            strings.ToLower(loanID),
+			"borrower":          borrower,
+			"maturedAt":         b.MaturedAt,
+			"gracePeriodEndsAt": graceEnds,
+		},
+	})
 	return r.loans.AppendEvent(ctx, loanID, "LoanOverdue", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"maturedAt":         b.MaturedAt,
 		"gracePeriodEndsAt": graceEnds,
@@ -398,9 +512,18 @@ func (r *Reconciler) onLiquidationTriggered(ctx context.Context, lg types.Log) e
 	if b.TriggeredAt != nil {
 		triggeredAt = b.TriggeredAt.Int64()
 	}
+	borrower := r.borrowerForLoan(ctx, loanID)
 	if err := r.loans.MarkLiquidationTriggered(ctx, loanID, triggeredAt, lg.BlockNumber); err != nil {
 		return err
 	}
+	r.publish(borrower, streams.Event{
+		Type: "loan.liquidation_pending",
+		Payload: map[string]any{
+			"loanId":      strings.ToLower(loanID),
+			"borrower":    borrower,
+			"triggeredAt": triggeredAt,
+		},
+	})
 	return r.loans.AppendEvent(ctx, loanID, "LiquidationTriggered", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"triggeredAt": triggeredAt,
 	})
@@ -428,6 +551,7 @@ func (r *Reconciler) onLoanClosedByLiquidation(ctx context.Context, lg types.Log
 		return err
 	}
 	loanID := lg.Topics[1].Hex()
+	borrower := r.borrowerForLoan(ctx, loanID)
 	if err := r.loans.MarkLiquidated(ctx, loanID, loans.LiquidationOutcome{
 		RecoveredUsdcAtomic: b.RecoveredUsdc.String(),
 		OpsFeeAtomic:        b.OpsFeeAtomic.String(),
@@ -444,6 +568,23 @@ func (r *Reconciler) onLoanClosedByLiquidation(ctx context.Context, lg types.Log
 			r.log.Warn("liq finalise", zap.String("loanId", loanID), zap.Error(err))
 		}
 	}
+	finalState := "closed_liquidated"
+	if b.BadDebt {
+		finalState = "closed_bad_debt"
+	}
+	r.publish(borrower, streams.Event{
+		Type: "loan." + finalState,
+		Payload: map[string]any{
+			"loanId":            strings.ToLower(loanID),
+			"borrower":          borrower,
+			"recoveredUsdc":     b.RecoveredUsdc.String(),
+			"opsFeeAtomic":      b.OpsFeeAtomic.String(),
+			"surplusToBorrower": b.SurplusToBorrower.String(),
+			"lenderHaircut":     b.LenderHaircut.String(),
+			"badDebt":           b.BadDebt,
+			"txHash":            strings.ToLower(lg.TxHash.Hex()),
+		},
+	})
 	return r.loans.AppendEvent(ctx, loanID, "LoanClosedByLiquidation", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
 		"recoveredUsdc":     b.RecoveredUsdc.String(),
 		"opsFeeAtomic":      b.OpsFeeAtomic.String(),
@@ -466,8 +607,22 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
 		_ = r.pool.ApplyDeposit(ctx, lender, b.UsdcIn, b.RlUsdcOut)
+		lenderLower := strings.ToLower(lender)
+		// Notify the specific lender + push a pool.updated to everyone
+		// subscribed (cheap — pool stats are public).
+		r.publish(lenderLower, streams.Event{
+			Type: "lender.deposited",
+			Payload: map[string]any{
+				"lender":       lenderLower,
+				"usdcIn":       b.UsdcIn.String(),
+				"rlUsdcOut":    b.RlUsdcOut.String(),
+				"exchangeRate": b.ExchangeRate.String(),
+				"txHash":       strings.ToLower(lg.TxHash.Hex()),
+			},
+		})
+		r.publishAll(streams.Event{Type: "pool.updated", Payload: map[string]any{"reason": "deposit"}})
 		return r.loans.AppendEvent(ctx, "", "Deposited", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
-			"lender":       strings.ToLower(lender),
+			"lender":       lenderLower,
 			"usdcIn":       b.UsdcIn.String(),
 			"rlUsdcOut":    b.RlUsdcOut.String(),
 			"exchangeRate": b.ExchangeRate.String(),
@@ -526,8 +681,20 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
 		_ = r.pool.ApplyWithdraw(ctx, lender, b.UsdcOut, b.RlUsdcIn)
+		lenderLower := strings.ToLower(lender)
+		r.publish(lenderLower, streams.Event{
+			Type: "lender.withdrew",
+			Payload: map[string]any{
+				"lender":       lenderLower,
+				"rlUsdcIn":     b.RlUsdcIn.String(),
+				"usdcOut":      b.UsdcOut.String(),
+				"exchangeRate": b.ExchangeRate.String(),
+				"txHash":       strings.ToLower(lg.TxHash.Hex()),
+			},
+		})
+		r.publishAll(streams.Event{Type: "pool.updated", Payload: map[string]any{"reason": "withdraw"}})
 		return r.loans.AppendEvent(ctx, "", "Withdrawn", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
-			"lender":       strings.ToLower(lender),
+			"lender":       lenderLower,
 			"rlUsdcIn":     b.RlUsdcIn.String(),
 			"usdcOut":      b.UsdcOut.String(),
 			"exchangeRate": b.ExchangeRate.String(),

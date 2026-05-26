@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/revalon/api/internal/middleware"
 	"github.com/revalon/api/internal/portfolio"
 	"github.com/revalon/api/internal/quotes"
+	"github.com/revalon/api/internal/streams"
 	"github.com/revalon/api/internal/underwriting"
 	"github.com/revalon/api/internal/userprofile"
 	"github.com/revalon/api/pkg/httpx"
@@ -54,6 +56,9 @@ type Deps struct {
 	FeatureStore *underwriting.FeatureStore
 	Faucet       *faucet.Service
 	UserProfiles *userprofile.Store
+	// Streams powers the SSE RealtimeProvider. Optional — if nil the
+	// /streams/* routes are not registered.
+	Streams *streams.Hub
 }
 
 // PolicyProvider abstracts the async-cached policy fetch the API uses inside
@@ -128,6 +133,19 @@ func Build(deps Deps) *gin.Engine {
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
 	// (e.g. on mainnet where faucet is intentionally disabled).
 	faucet.NewHandler(deps.Faucet).Register(v1, deps.PrivyAuth.Required())
+
+	// SSE realtime streams — pushes loan/pool events to the
+	// RealtimeProvider on the frontend so the UI updates in <200ms
+	// instead of waiting for a 30s poll cycle.
+	if deps.Streams != nil {
+		streamsHandler := &streams.Handler{
+			Hub:            deps.Streams,
+			Auth:           deps.PrivyAuth,
+			Log:            deps.Log,
+			AllowAnonymous: deps.Cfg.GoEnv == "development" && os.Getenv("STREAMS_ALLOW_ANON") == "1",
+		}
+		streamsHandler.Register(v1)
+	}
 
 	return r
 }
@@ -424,6 +442,24 @@ func ingestRepayReceipt(d Deps, loanID, txHash string) {
 			return
 		}
 		_ = d.Loans.MarkOriginationFeeCollected(ctx, loanID, txHash)
+		// Fast-path SSE: push the closed state to the RealtimeProvider so
+		// the borrower's UI flips within the same HTTP round-trip rather
+		// than waiting for the next reconciler tick (~8-20s).
+		if d.Streams != nil {
+			borrower := ""
+			if l, err := d.Loans.Get(ctx, loanID); err == nil && l != nil {
+				borrower = strings.ToLower(l.BorrowerAddress)
+			}
+			d.Streams.Publish(borrower, streams.Event{
+				Type: "loan.repaid",
+				Payload: map[string]any{
+					"loanId":   strings.ToLower(loanID),
+					"borrower": borrower,
+					"txHash":   strings.ToLower(txHash),
+					"source":   "fast_path",
+				},
+			})
+		}
 		d.Log.Info("fast-path: repay confirmed",
 			zap.String("loanId", loanID),
 			zap.String("txHash", txHash),
@@ -575,6 +611,46 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	auth := d.PrivyAuth.Required()
 	gp := g.Group("/admin", auth)
+
+	// POST /admin/loans/:loanId/resync — emergency unstick for a single
+	// loan when the reconciler cursor is many blocks behind head. Pulls the
+	// most recent repay_submission audit row for the loan, fetches its
+	// receipt, decodes any LoanRepaid event and writes the closed state
+	// synchronously. Idempotent (MarkRepaid uses UPDATE … WHERE state…),
+	// safe to retry. Use case: user repaid 6 hours ago, RPC tier can't keep
+	// up, support hits this endpoint to flip UI state immediately.
+	gp.POST("/loans/:loanId/resync", func(c *gin.Context) {
+		loanID := strings.ToLower(strings.TrimSpace(c.Param("loanId")))
+		if loanID == "" {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_request", "missing loanId"))
+			return
+		}
+		pending, err := d.Loans.ListUnindexedRepaySubmissions(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "list pending repays failed")
+			return
+		}
+		var txHash string
+		for _, p := range pending {
+			if p.LoanID == loanID {
+				txHash = p.TxHash
+				break
+			}
+		}
+		if txHash == "" {
+			c.JSON(http.StatusOK, gin.H{
+				"resynced": false,
+				"reason":   "no pending repay_submission for this loan (already closed, or no repay tx recorded)",
+			})
+			return
+		}
+		ingestRepayReceipt(d, loanID, txHash)
+		c.JSON(http.StatusOK, gin.H{
+			"resynced": true,
+			"txHash":   txHash,
+			"loanId":   loanID,
+		})
+	})
 
 	gp.GET("/system-status", func(c *gin.Context) {
 		pol, err := pp.GetPolicy(c.Request.Context())

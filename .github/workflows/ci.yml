@@ -42,8 +42,14 @@ jobs:
       - name: Prettier
         run: pnpm format:check
 
+      - name: Run web unit tests
+        run: pnpm --filter @revalon/web test
+
       - name: Build web app (Next.js production)
         run: pnpm --filter @revalon/web build
+
+      - name: Bundle size check
+        run: pnpm --filter @revalon/web size
 
   contracts:
     name: Contracts Compile + Tests

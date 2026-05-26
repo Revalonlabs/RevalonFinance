@@ -1,0 +1,240 @@
+'use client';
+
+/**
+ * useTxFlow — the one hook that runs every mutation in the app.
+ *
+ * BEFORE: every mutation hook (useOpenLoan, useRepayLoan, useDepositToPool,
+ * useWithdrawFromPool) re-implemented the 8-step ensure-signer → approve →
+ * write → wait-receipt → record → invalidate → analytics dance. ~120 lines
+ * duplicated × 4 = ~500 LOC of state bugs waiting to happen.
+ *
+ * AFTER: callers describe their tx as a TxAction + an array of steps. The
+ * flow handles:
+ *   1. Push to TxStore so it survives refresh + appears in TxDrawer.
+ *   2. ensureSigner — fail fast on wrong-wallet.
+ *   3. For each step: estimate EIP-1559 gas, write, await receipt.
+ *   4. Optimistic cache updates + rollback on failure.
+ *   5. Invalidate downstream queries on success.
+ *   6. RUM marks for /Sentry → tx-flow latency dashboards.
+ *   7. Screen-reader announcement on success.
+ *
+ * Spec reference: §5.1 useTxFlow.
+ */
+
+import { usePrivy } from '@privy-io/react-auth';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { toast } from 'sonner';
+import { usePublicClient, useWriteContract } from 'wagmi';
+
+import { announce } from '@/lib/a11y/announcer';
+import { eip1559GasOverrides } from '@/lib/eip1559-gas';
+import { useOnlineStatus } from '@/lib/offline/useOnlineStatus';
+import { formatTransactionError } from '@/lib/tx-errors';
+import { markTxComplete, markTxPhase, markTxStart } from '@/lib/instrumentation';
+import { useEnsureSigner } from '@/hooks/useEnsureSigner';
+
+import { useTxStore, type Tx, type TxAction, type TxError } from './store';
+
+/** A single on-chain step in a multi-tx flow. */
+export interface TxStep {
+  /** Human label — shown in the TxDrawer ("Approving USDC", "Repaying"). */
+  label: string;
+  /**
+   * Returns the writeContract args. Receives the latest signer address so
+   * callers can pin to the freshly-resolved wallet. The shape is the wagmi
+   * `writeContractAsync` request — typed loosely here so callers can use any
+   * abi shape; the cast happens inside `execute()`.
+   */
+  build: (signer: `0x${string}`) => Promise<TxStepArgs> | TxStepArgs;
+  /**
+   * Wait policy. Default: 1 confirmation. Set higher for high-value txs.
+   */
+  confirmations?: number;
+}
+
+export interface TxStepArgs {
+  address: `0x${string}`;
+  abi: readonly unknown[];
+  functionName: string;
+  args?: readonly unknown[];
+  value?: bigint;
+}
+
+export interface OptimisticUpdate<T = unknown> {
+  queryKey: QueryKey;
+  /** Receives previous data; returns new data. Return undefined for no-op. */
+  updater: (prev: T | undefined) => T | undefined;
+}
+
+export interface TxFlowOptions {
+  /** Discriminator stored in TxStore — drives TxDrawer copy + analytics tags. */
+  action: TxAction;
+  /** Borrower / lender address. Wagmi will be re-pinned to this before signing. */
+  signer: string;
+  steps: TxStep[];
+  /**
+   * Mutations to apply BEFORE the first signature. Auto-rolled-back on failure
+   * (we re-invalidate the queryKey to refetch authoritative state).
+   */
+  optimistic?: OptimisticUpdate[];
+  /** QueryKeys to invalidate on confirmation. */
+  invalidate?: QueryKey[];
+  /** Called after the last successful step. Receives all tx hashes. */
+  onSuccess?: (hashes: `0x${string}`[], txId: string) => void | Promise<void>;
+  /** Toast / announcer copy shown on success. */
+  successMessage?: { title: string; description?: string; announce?: string };
+  /** Toast copy shown on failure. */
+  failureMessage?: { title: string };
+}
+
+export interface TxFlowResult {
+  execute: (opts: TxFlowOptions) => Promise<`0x${string}`[]>;
+  isPending: boolean;
+  error: unknown;
+}
+
+export function useTxFlow(): TxFlowResult {
+  const qc = useQueryClient();
+  const publicClient = usePublicClient();
+  const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
+  const { authenticated } = usePrivy();
+  const ensureSigner = useEnsureSigner(undefined);
+  const online = useOnlineStatus();
+  const store = useTxStore.getState; // capture once; store is global
+
+  const execute = useCallback(
+    async (opts: TxFlowOptions): Promise<`0x${string}`[]> => {
+      if (!authenticated) {
+        throw new Error('Connect a wallet before submitting a transaction.');
+      }
+      if (!publicClient) {
+        throw new Error('No RPC client. Reconnect your wallet and retry.');
+      }
+      if (!online) {
+        throw new Error("You're offline. Reconnect to submit transactions.");
+      }
+
+      const txId = store().create(opts.action, opts.steps[0]?.label);
+      markTxStart(opts.action.kind, txId);
+
+      // Apply optimistic updates before signing — the user sees their action
+      // reflected immediately.
+      const previousData: Array<{ key: QueryKey; data: unknown }> = [];
+      for (const o of opts.optimistic ?? []) {
+        previousData.push({ key: o.queryKey, data: qc.getQueryData(o.queryKey) });
+        qc.setQueryData(o.queryKey, o.updater);
+      }
+
+      const hashes: `0x${string}`[] = [];
+      try {
+        const wallet = await ensureSigner.resolve(opts.signer);
+        const signerAddr = wallet.address as `0x${string}`;
+
+        for (let i = 0; i < opts.steps.length; i++) {
+          const step = opts.steps[i];
+          store().update(txId, { status: 'awaiting_signature', stepLabel: step.label });
+          markTxPhase(opts.action.kind, txId, 'awaiting_signature');
+
+          const args = await step.build(signerAddr);
+          const gas = await eip1559GasOverrides(publicClient);
+          // wagmi's writeContractAsync has many overloads keyed off the abi
+          // generic — none of which we can satisfy from an opaque TxStep. We
+          // hand off via an explicit cast: the caller proved the abi/args at
+          // step.build, so this is a safe boundary.
+          const writeArgs = {
+            ...args,
+            maxFeePerGas: gas.maxFeePerGas,
+            maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+          } as Parameters<typeof writeContractAsync>[0];
+          const hash = await writeContractAsync(writeArgs);
+          hashes.push(hash);
+          store().appendHash(txId, hash);
+          store().setStatus(txId, 'submitted', { stepLabel: step.label });
+          markTxPhase(opts.action.kind, txId, 'submitted');
+
+          const receipt = await publicClient.waitForTransactionReceipt({
+            hash,
+            confirmations: step.confirmations ?? 1,
+          });
+          store().setStatus(txId, 'mined', {
+            stepLabel: step.label,
+            blockNumber: Number(receipt.blockNumber),
+          });
+          markTxPhase(opts.action.kind, txId, 'mined');
+
+          if (receipt.status !== 'success') {
+            throw new Error(`Transaction reverted on chain (${hash})`);
+          }
+        }
+
+        await opts.onSuccess?.(hashes, txId);
+        store().setStatus(txId, 'confirmed');
+        markTxComplete(opts.action.kind, txId, 'confirmed');
+
+        // Invalidate downstream consumers — the realtime stream often beats
+        // these but the manual invalidation guarantees consistency.
+        opts.invalidate?.forEach((qk) => qc.invalidateQueries({ queryKey: qk }));
+
+        if (opts.successMessage) {
+          toast.success(opts.successMessage.title, {
+            description: opts.successMessage.description,
+          });
+          announce(
+            opts.successMessage.announce ??
+              `${opts.successMessage.title}${opts.successMessage.description ? '. ' + opts.successMessage.description : ''}`,
+            'polite',
+          );
+        }
+        return hashes;
+      } catch (err) {
+        // Rollback optimistic state — re-set the captured snapshots, then
+        // invalidate so the server's truth lands ASAP.
+        for (const prev of previousData) {
+          qc.setQueryData(prev.key, prev.data);
+          qc.invalidateQueries({ queryKey: prev.key });
+        }
+        const error = toTxError(err);
+        store().fail(txId, error);
+        markTxComplete(opts.action.kind, txId, 'failed');
+        if (opts.failureMessage) {
+          toast.error(opts.failureMessage.title, { description: error.message });
+        }
+        // Surface to Sentry asynchronously — never block the throw.
+        void reportSentryException(err, { action: opts.action.kind, txId });
+        throw err;
+      }
+    },
+    [authenticated, publicClient, online, qc, store, writeContractAsync, ensureSigner],
+  );
+
+  return {
+    execute,
+    isPending: walletBusy,
+    error: walletErr,
+  };
+}
+
+function toTxError(err: unknown): TxError {
+  const message = formatTransactionError(err);
+  // wagmi/viem return a `UserRejectedRequestError` when the user rejects.
+  const anyErr = err as { code?: string | number; name?: string; shortMessage?: string };
+  const code = String(anyErr?.code ?? anyErr?.name ?? 'UNKNOWN');
+  const userRejected =
+    /user rejected/i.test(message) ||
+    /UserRejectedRequest/.test(String(anyErr?.name ?? '')) ||
+    anyErr?.code === 4001;
+  return { code, message, userRejected };
+}
+
+async function reportSentryException(err: unknown, extra: Record<string, unknown>) {
+  try {
+    const Sentry = await import('@sentry/nextjs').catch(() => null);
+    Sentry?.captureException(err, { extra });
+  } catch {
+    /* ignore */
+  }
+}
+
+// Re-export tx selectors as a convenience.
+export type { Tx };
