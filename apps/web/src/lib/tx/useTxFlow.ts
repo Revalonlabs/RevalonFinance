@@ -201,7 +201,7 @@ export function useTxFlow(): TxFlowResult {
           toast.error(opts.failureMessage.title, { description: error.message });
         }
         // Surface to Sentry asynchronously — never block the throw.
-        void reportSentryException(err, { action: opts.action.kind, txId });
+        reportSentryException(err, { action: opts.action.kind, txId });
         throw err;
       }
     },
@@ -227,12 +227,26 @@ function toTxError(err: unknown): TxError {
   return { code, message, userRejected };
 }
 
-async function reportSentryException(err: unknown, extra: Record<string, unknown>) {
+// IMPORTANT: read Sentry off `window` instead of dynamic-importing
+// `@sentry/nextjs`. A static `import '@sentry/nextjs'` (even when wrapped in
+// `await import`) makes Next/webpack trace the full server graph
+// (@sentry/node + @fastify/otel + @opentelemetry/instrumentation) into the
+// client bundle and emit "Critical dependency: the request of a dependency is
+// an expression" warnings on every compile. `sentry.client.config.ts`
+// installs the SDK on `window.Sentry` at boot.
+type SentryHub = {
+  captureException: (e: unknown, ctx?: { extra?: Record<string, unknown> }) => void;
+};
+
+function reportSentryException(err: unknown, extra: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  const Sentry = window as unknown as { Sentry?: SentryHub; __SENTRY__?: { hub?: SentryHub } };
+  const hub = Sentry.Sentry ?? Sentry.__SENTRY__?.hub;
+  if (!hub) return;
   try {
-    const Sentry = await import('@sentry/nextjs').catch(() => null);
-    Sentry?.captureException(err, { extra });
+    hub.captureException(err, { extra });
   } catch {
-    /* ignore */
+    /* swallow */
   }
 }
 

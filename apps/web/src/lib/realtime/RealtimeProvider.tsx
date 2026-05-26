@@ -120,7 +120,8 @@ export function RealtimeProvider({ children, disabled }: Props) {
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isDisabled =
-    disabled ?? (process.env.NEXT_PUBLIC_REALTIME_DISABLED === '1' || typeof window === 'undefined');
+    disabled ??
+    (process.env.NEXT_PUBLIC_REALTIME_DISABLED === '1' || typeof window === 'undefined');
 
   useEffect(() => {
     if (isDisabled || !authenticated || !address) return undefined;
@@ -177,7 +178,11 @@ export function RealtimeProvider({ children, disabled }: Props) {
         // Optimistic flip — the server will fully repopulate on the next fetch.
         qc.setQueryData(['loan', payload.loanId], (old: unknown) => {
           if (!old || typeof old !== 'object') return old;
-          return { ...(old as Record<string, unknown>), state: 'closed_repaid', outstandingDebtAtomic: '0' };
+          return {
+            ...(old as Record<string, unknown>),
+            state: 'closed_repaid',
+            outstandingDebtAtomic: '0',
+          };
         });
         qc.invalidateQueries({ queryKey: ['loan', payload.loanId] });
         qc.invalidateQueries({ queryKey: ['loans', payload.borrower] });

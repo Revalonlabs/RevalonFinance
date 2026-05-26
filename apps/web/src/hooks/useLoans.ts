@@ -3,7 +3,13 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWriteContract, usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
-import type { Loan, LoanListResponse, QuoteRequest, QuoteResponse, RepayPreview } from '@revalon/types';
+import type {
+  Loan,
+  LoanListResponse,
+  QuoteRequest,
+  QuoteResponse,
+  RepayPreview,
+} from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';

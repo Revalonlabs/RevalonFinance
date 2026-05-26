@@ -61,13 +61,13 @@ describe('DepositFormSchema', () => {
 
 describe('WithdrawFormSchema', () => {
   it('accepts up to 18 decimals for rlUSDC', () => {
-    expect(
-      WithdrawFormSchema.safeParse({ rlUsdcAmount: '1.123456789012345678' }).success,
-    ).toBe(true);
+    expect(WithdrawFormSchema.safeParse({ rlUsdcAmount: '1.123456789012345678' }).success).toBe(
+      true,
+    );
   });
   it('rejects too many decimals', () => {
-    expect(
-      WithdrawFormSchema.safeParse({ rlUsdcAmount: '1.1234567890123456789' }).success,
-    ).toBe(false);
+    expect(WithdrawFormSchema.safeParse({ rlUsdcAmount: '1.1234567890123456789' }).success).toBe(
+      false,
+    );
   });
 });

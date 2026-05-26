@@ -12,6 +12,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, Loader2, X, XCircle } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { selectPendingTxs, useTxStore, type Tx, type TxStatus } from '@/lib/tx/store';
 import { txItemVariants, transitions } from '@/lib/motion';
@@ -28,7 +29,11 @@ const ACTION_LABELS: Record<Tx['action']['kind'], string> = {
 };
 
 export function TxDrawer() {
-  const pending = useTxStore(selectPendingTxs);
+  // useShallow is REQUIRED for Zustand v5 selectors that derive a new array /
+  // object on every call. Without it, every render produces a fresh reference,
+  // useSyncExternalStore re-renders forever, and React throws "Maximum update
+  // depth exceeded". See: https://zustand.docs.pmnd.rs/migrations/migrating-to-v5
+  const pending = useTxStore(useShallow(selectPendingTxs));
   const dismiss = useTxStore((s) => s.dismiss);
 
   return (
@@ -102,7 +107,9 @@ export function TxDrawer() {
 
 function StatusIcon({ status }: { status: TxStatus }) {
   if (status === 'awaiting_signature' || status === 'submitted')
-    return <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-accent,#9021f5)]" aria-hidden />;
+    return (
+      <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-accent,#9021f5)]" aria-hidden />
+    );
   if (status === 'mined' || status === 'confirmed')
     return <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden />;
   if (status === 'failed' || status === 'reorged')

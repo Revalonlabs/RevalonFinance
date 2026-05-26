@@ -215,7 +215,9 @@ export default function BorrowPage() {
                   inputMode="decimal"
                   aria-label="Loan principal in USDC"
                   aria-invalid={!!principalError}
-                  aria-describedby={principalError ? 'borrow-principal-error' : 'borrow-principal-hint'}
+                  aria-describedby={
+                    principalError ? 'borrow-principal-error' : 'borrow-principal-hint'
+                  }
                   className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
                 />
                 <Button

@@ -54,10 +54,10 @@ type Reconciler struct {
 	log              *zap.Logger
 	confirmations    uint64
 	bootstrapFromEnv uint64
-	lookbackBlocks   uint64
 	// hub is the SSE pub/sub used to push events to the RealtimeProvider
 	// on the frontend. Optional — nil means polling-only mode (legacy).
 	hub *streams.Hub
+	lookbackBlocks   uint64
 }
 
 func New(
@@ -99,7 +99,6 @@ func New(
 	}
 	return rec
 }
-
 // SetHub plugs the SSE pub/sub into the reconciler. Optional — call this
 // after constructor in main.go. Without it, the reconciler still updates the
 // DB but never pushes events (the frontend falls back to polling).
@@ -136,6 +135,7 @@ func (r *Reconciler) borrowerForLoan(ctx context.Context, loanID string) string 
 	}
 	return strings.ToLower(l.BorrowerAddress)
 }
+
 
 // Run blocks until ctx is done. Polls every `pollInterval`.
 func (r *Reconciler) Run(ctx context.Context) error {
@@ -606,7 +606,6 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			return err
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
-		_ = r.pool.ApplyDeposit(ctx, lender, b.UsdcIn, b.RlUsdcOut)
 		lenderLower := strings.ToLower(lender)
 		// Notify the specific lender + push a pool.updated to everyone
 		// subscribed (cheap — pool stats are public).
@@ -680,7 +679,6 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			return err
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
-		_ = r.pool.ApplyWithdraw(ctx, lender, b.UsdcOut, b.RlUsdcIn)
 		lenderLower := strings.ToLower(lender)
 		r.publish(lenderLower, streams.Event{
 			Type: "lender.withdrew",

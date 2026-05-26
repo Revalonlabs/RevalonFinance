@@ -33,12 +33,9 @@ async function getSentry(): Promise<SentryModule | null> {
   return cachedSentry;
 }
 
-export const onRequestError: import('next/dist/server/instrumentation/types').OnRequestError = async (
-  err,
-  request,
-  context,
-) => {
-  const Sentry = await getSentry();
-  if (!Sentry?.captureRequestError) return;
-  Sentry.captureRequestError(err, request, context);
-};
+export const onRequestError: import('next/dist/server/instrumentation/types').OnRequestError =
+  async (err, request, context) => {
+    const Sentry = await getSentry();
+    if (!Sentry?.captureRequestError) return;
+    Sentry.captureRequestError(err, request, context);
+  };

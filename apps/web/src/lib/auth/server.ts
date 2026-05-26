@@ -48,8 +48,7 @@ export async function getServerSideWalletAddress(): Promise<string | undefined> 
   try {
     const cookieStore = await cookies();
     return (
-      cookieStore.get('revalon-wallet-address')?.value ??
-      cookieStore.get('wallet-address')?.value
+      cookieStore.get('revalon-wallet-address')?.value ?? cookieStore.get('wallet-address')?.value
     );
   } catch {
     return undefined;

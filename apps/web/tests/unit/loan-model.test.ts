@@ -55,9 +55,9 @@ describe('LoanModel', () => {
       expect(new LoanModel(makeLoan({ healthFactor: '1.5' })).healthStatus).toBe('safe');
       expect(new LoanModel(makeLoan({ healthFactor: '1.2' })).healthStatus).toBe('warning');
       expect(new LoanModel(makeLoan({ healthFactor: '0.9' })).healthStatus).toBe('danger');
-      expect(new LoanModel(makeLoan({ state: 'closed_repaid', healthFactor: '0' })).healthStatus).toBe(
-        'closed',
-      );
+      expect(
+        new LoanModel(makeLoan({ state: 'closed_repaid', healthFactor: '0' })).healthStatus,
+      ).toBe('closed');
     });
 
     it('flags at-risk when HF below 1.1', () => {
@@ -92,6 +92,8 @@ describe('LoanModel', () => {
   it('exposes status labels', () => {
     expect(new LoanModel(makeLoan({ state: 'closed_bad_debt' })).statusLabel).toBe('Bad debt');
     expect(new LoanModel(makeLoan({ state: 'overdue' })).statusLabel).toBe('Overdue');
-    expect(new LoanModel(makeLoan({ state: 'liquidation_pending' })).statusLabel).toBe('Liquidating');
+    expect(new LoanModel(makeLoan({ state: 'liquidation_pending' })).statusLabel).toBe(
+      'Liquidating',
+    );
   });
 });

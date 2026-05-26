@@ -98,5 +98,7 @@ export function healthColor(hf: number): string {
 
 /** Resolve a loan-state string to its accent color. Used by StateBadge. */
 export function loanStateColor(state: string): string {
-  return (tokens.color.loanState as Record<string, string>)[state] ?? tokens.color.state.muted.solid;
+  return (
+    (tokens.color.loanState as Record<string, string>)[state] ?? tokens.color.state.muted.solid
+  );
 }

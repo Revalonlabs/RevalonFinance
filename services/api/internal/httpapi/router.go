@@ -55,10 +55,10 @@ type Deps struct {
 	Drift        *drift.Store
 	FeatureStore *underwriting.FeatureStore
 	Faucet       *faucet.Service
-	UserProfiles *userprofile.Store
 	// Streams powers the SSE RealtimeProvider. Optional — if nil the
 	// /streams/* routes are not registered.
 	Streams *streams.Hub
+	UserProfiles *userprofile.Store
 }
 
 // PolicyProvider abstracts the async-cached policy fetch the API uses inside
@@ -133,7 +133,6 @@ func Build(deps Deps) *gin.Engine {
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
 	// (e.g. on mainnet where faucet is intentionally disabled).
 	faucet.NewHandler(deps.Faucet).Register(v1, deps.PrivyAuth.Required())
-
 	// SSE realtime streams — pushes loan/pool events to the
 	// RealtimeProvider on the frontend so the UI updates in <200ms
 	// instead of waiting for a 30s poll cycle.
@@ -146,6 +145,7 @@ func Build(deps Deps) *gin.Engine {
 		}
 		streamsHandler.Register(v1)
 	}
+
 
 	return r
 }
@@ -441,7 +441,6 @@ func ingestRepayReceipt(d Deps, loanID, txHash string) {
 			d.Log.Warn("fast-path MarkRepaid failed", zap.Error(err), zap.String("loanId", loanID))
 			return
 		}
-		_ = d.Loans.MarkOriginationFeeCollected(ctx, loanID, txHash)
 		// Fast-path SSE: push the closed state to the RealtimeProvider so
 		// the borrower's UI flips within the same HTTP round-trip rather
 		// than waiting for the next reconciler tick (~8-20s).
@@ -460,6 +459,7 @@ func ingestRepayReceipt(d Deps, loanID, txHash string) {
 				},
 			})
 		}
+		_ = d.Loans.MarkOriginationFeeCollected(ctx, loanID, txHash)
 		d.Log.Info("fast-path: repay confirmed",
 			zap.String("loanId", loanID),
 			zap.String("txHash", txHash),

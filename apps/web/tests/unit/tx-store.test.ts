@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  selectAllTxs,
-  selectPendingTxs,
-  selectRecentTxs,
-  useTxStore,
-} from '@/lib/tx/store';
+import { selectAllTxs, selectPendingTxs, selectRecentTxs, useTxStore } from '@/lib/tx/store';
 
 describe('TxStore', () => {
   beforeEach(() => {
@@ -59,7 +54,9 @@ describe('TxStore', () => {
       rlUsdcAtomic: '1',
       lender: '0xb',
     });
-    useTxStore.getState().fail(id, { code: 'USER_REJECTED', message: 'rejected', userRejected: true });
+    useTxStore
+      .getState()
+      .fail(id, { code: 'USER_REJECTED', message: 'rejected', userRejected: true });
     const tx = useTxStore.getState().txs[id];
     expect(tx.status).toBe('failed');
     expect(tx.error?.userRejected).toBe(true);

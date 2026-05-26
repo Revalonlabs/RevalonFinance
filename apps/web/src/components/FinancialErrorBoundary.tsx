@@ -37,7 +37,7 @@ export class FinancialErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    void reportToSentry(error, this.props.context, info);
+    reportToSentry(error, this.props.context, info);
     this.props.onError?.(error, info);
   }
 
@@ -77,21 +77,45 @@ export class FinancialErrorBoundary extends Component<Props, State> {
 }
 
 /**
- * Best-effort Sentry capture. We dynamic-import so a missing Sentry SDK
- * (e.g. local dev without a DSN) doesn't take down the error boundary
- * itself. Any failure is swallowed — the boundary's job is to keep the app
- * alive, not to re-throw via the reporter.
+ * Best-effort Sentry capture.
+ *
+ * IMPORTANT: error boundaries only run in the browser, so we MUST avoid a
+ * static `await import('@sentry/nextjs')` here. Next/webpack statically
+ * traces dynamic imports even in client components — that pulls the heavy
+ * `@sentry/node` + `@fastify/otel` server graph into the client bundle and
+ * triggers loud "Critical dependency" warnings. Instead we read the SDK off
+ * the global Sentry hub that `sentry.client.config.ts` installs at boot,
+ * with a `typeof window` guard to keep SSR safe.
  */
-async function reportToSentry(error: Error, context: string | undefined, info: ErrorInfo) {
-  try {
-    const Sentry = await import('@sentry/nextjs');
-    Sentry.captureException(error, {
-      tags: { context: context ?? 'unknown' },
-      extra: { componentStack: info.componentStack },
-    });
-  } catch {
-    if (process.env.NODE_ENV !== 'production') {
-      console.error('[FinancialErrorBoundary]', context, error);
+type SentryHub = {
+  captureException: (
+    e: unknown,
+    ctx?: { tags?: Record<string, string>; extra?: Record<string, unknown> },
+  ) => void;
+};
+
+function getClientSentry(): SentryHub | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { Sentry?: SentryHub; __SENTRY__?: { hub?: SentryHub } };
+  if (w.Sentry?.captureException) return w.Sentry;
+  if (w.__SENTRY__?.hub?.captureException) return w.__SENTRY__.hub;
+  return null;
+}
+
+function reportToSentry(error: Error, context: string | undefined, info: ErrorInfo) {
+  const Sentry = getClientSentry();
+  if (Sentry) {
+    try {
+      Sentry.captureException(error, {
+        tags: { context: context ?? 'unknown' },
+        extra: { componentStack: info.componentStack ?? '' },
+      });
+      return;
+    } catch {
+      /* fall through to console */
     }
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    console.error('[FinancialErrorBoundary]', context, error);
   }
 }

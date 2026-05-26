@@ -9,6 +9,16 @@
  */
 import * as Sentry from '@sentry/nextjs';
 
+// Expose the SDK on `window.Sentry` so client modules (FinancialErrorBoundary,
+// lib/instrumentation, TxFlow) can reach captureException / metrics WITHOUT a
+// static `import '@sentry/nextjs'`. A static import in client code makes
+// webpack trace the full server graph (@sentry/node + @fastify/otel + OTel)
+// into the client bundle and emit "Critical dependency" warnings on every
+// compile. Reading off `window` keeps the SDK fully client-only.
+if (typeof window !== 'undefined') {
+  (window as unknown as { Sentry: typeof Sentry }).Sentry = Sentry;
+}
+
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn) {
   Sentry.init({

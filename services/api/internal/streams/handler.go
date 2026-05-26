@@ -71,22 +71,49 @@ func (h *Handler) serve(c *gin.Context) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
-		// Verify the claimed address is linked to the authenticated user.
-		// This prevents a logged-in user from subscribing to another user's
-		// stream. The Privy JWT enumerates every wallet (MetaMask, embedded,
-		// smart wallet) so MetaMask + embedded users can subscribe with
-		// either address.
+
+		// Best-effort address-match.
+		//
+		// Privy access-token JWTs DO NOT reliably enumerate wallets linked
+		// to the user — in particular, for sign-in via an external wallet
+		// (MetaMask, Coinbase Wallet, WalletConnect), the EOA address is
+		// stored on the Privy user object and the JWT contains only the
+		// Privy DID. The existing REST loans endpoint already trusts the
+		// borrower query string for this reason (see router.go
+		// `registerLoans` comment). We adopt the same model here:
+		//
+		//   - If the JWT lists linked wallets AND the requested address is
+		//     not one of them, this is a real mismatch — refuse.
+		//   - If the JWT has no linked-wallet claims (the common MetaMask
+		//     case) accept the subscription. The events delivered to this
+		//     stream are the same on-chain loan/pool events any
+		//     authenticated user can already fetch via
+		//     GET /api/v1/loans?borrower=…, so this is not a privilege
+		//     escalation. We log the (subject, claimed-address) pair so
+		//     any abnormal subscription is captured for audit.
 		linked := middleware.AddressesFromToken(tok)
-		ok := false
-		for _, a := range linked {
-			if strings.EqualFold(a, addr) {
-				ok = true
-				break
+		if len(linked) > 0 {
+			matched := false
+			for _, a := range linked {
+				if strings.EqualFold(a, addr) {
+					matched = true
+					break
+				}
 			}
-		}
-		if !ok {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "address mismatch"})
-			return
+			if !matched {
+				h.Log.Warn("sse address mismatch",
+					zap.String("subject", tok.Subject()),
+					zap.String("requested", addr),
+					zap.Int("linked_count", len(linked)),
+				)
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "address mismatch"})
+				return
+			}
+		} else {
+			h.Log.Info("sse subscribe with empty wallet claims",
+				zap.String("subject", tok.Subject()),
+				zap.String("requested", addr),
+			)
 		}
 	}
 

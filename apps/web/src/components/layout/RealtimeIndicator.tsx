@@ -16,7 +16,9 @@ export function RealtimeIndicator({ className }: { className?: string }) {
       : 'Connecting…';
   return (
     <span
-      className={'inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] ' + (className ?? '')}
+      className={
+        'inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] ' + (className ?? '')
+      }
       title={label}
     >
       <span

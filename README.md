@@ -108,13 +108,13 @@ native HMR with no mount overhead.
 
 Mapping behind `pnpm dev`:
 
-| Script           | What it runs                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`       | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` — host Next, recommended on macOS        |
-| `pnpm dev:full`  | Linux full-stack: api + redis + web all in Docker with `REVALON_USE_POLLING=false` for native-inotify HMR     |
-| `pnpm dev:web`   | host Next dev only (Turbopack)                                                                                |
-| `pnpm dev:api`   | api + redis containers only                                                                                   |
-| `pnpm dev:stop`  | tear down all compose containers (incl. `web` profile)                                                        |
+| Script          | What it runs                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`      | `docker compose up` (api + redis) + `pnpm --filter @revalon/web dev` — host Next, recommended on macOS    |
+| `pnpm dev:full` | Linux full-stack: api + redis + web all in Docker with `REVALON_USE_POLLING=false` for native-inotify HMR |
+| `pnpm dev:web`  | host Next dev only (Turbopack)                                                                            |
+| `pnpm dev:api`  | api + redis containers only                                                                               |
+| `pnpm dev:stop` | tear down all compose containers (incl. `web` profile)                                                    |
 
 #### Option B (Linux / beefy Mac) — `pnpm dev:full`
 

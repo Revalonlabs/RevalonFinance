@@ -215,7 +215,11 @@ export default function EarnView() {
                 </Button>
               </div>
               {amountError ? (
-                <p id="earn-deposit-error" role="alert" className="text-[13px] font-medium text-rose-400">
+                <p
+                  id="earn-deposit-error"
+                  role="alert"
+                  className="text-[13px] font-medium text-rose-400"
+                >
                   {amountError}
                 </p>
               ) : null}

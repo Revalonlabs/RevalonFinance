@@ -25,6 +25,12 @@ const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@revalon/types', '@revalon/sdk', '@revalon/ui'],
 
+  // Next.js 15+ blocks `/_next/*` requests when the Origin header doesn't
+  // match the dev host. Local dev hits the server on both `localhost` and
+  // `127.0.0.1` (depending on browser/proxy/IPv4 vs DNS) which trips this
+  // and breaks HMR + RSC. Allow both loopback aliases explicitly.
+  allowedDevOrigins: ['localhost', '127.0.0.1', '192.168.29.122'],
+
   // ── Security headers — spec §15 Frontend Security ───────────────────
   // We deliberately do NOT add a strict CSP yet because Privy + wagmi pull
   // in inline scripts at runtime; tightening CSP is its own follow-up task
@@ -58,6 +64,24 @@ const nextConfig = {
     ];
   },
 
+  // Sentry's Node SDK pulls in @opentelemetry/instrumentation via @fastify/otel,
+  // which uses `require(expression)` for dynamic instrumentation discovery.
+  // Webpack can't statically analyze that and emits "Critical dependency"
+  // warnings on every compile. Same with `ox/tempo` (chain-config loader used
+  // by viem/wagmi). These are intentional in the upstream libraries and safe
+  // at runtime — suppress to keep dev output readable.
+  // Mark these third-party packages as external on the server bundle so Next/
+  // webpack doesn't try to walk them. This also silences the OTel/Sentry
+  // "Critical dependency" trace through @fastify/otel.
+  serverExternalPackages: [
+    '@sentry/nextjs',
+    '@sentry/node',
+    '@opentelemetry/instrumentation',
+    '@fastify/otel',
+    'require-in-the-middle',
+    'import-in-the-middle',
+  ],
+
   // Wagmi/Privy ship optional connectors that reference React Native + Farcaster
   // modules we don't use. Stub them so webpack/turbopack don't trip.
   webpack: (config) => {
@@ -69,6 +93,24 @@ const nextConfig = {
       pino: false,
       'pino-pretty': false,
     };
+
+    // Suppress benign "Critical dependency: the request of a dependency is an
+    // expression" warnings from third-party libraries that use dynamic require
+    // by design (OpenTelemetry, Sentry's OTel integrations, viem/wagmi's ox).
+    config.ignoreWarnings = [
+      ...(config.ignoreWarnings || []),
+      { module: /@opentelemetry\/instrumentation/ },
+      { module: /@fastify\/otel/ },
+      { module: /@sentry\/node/ },
+      { module: /@sentry\/nextjs/ },
+      { module: /node_modules\/ox\// },
+      { module: /node_modules\/require-in-the-middle/ },
+      { module: /node_modules\/import-in-the-middle/ },
+      // Catch-all for the message itself, since traces can come through
+      // varied parent modules across builds.
+      { message: /Critical dependency: the request of a dependency is an expression/ },
+    ];
+
     return config;
   },
 

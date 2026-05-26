@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
+import { useMounted } from '@/hooks/useMounted';
 import { REVALON_MARKETS_URL } from '@/lib/external-urls';
 import { chromeContentMax } from '@/lib/chrome';
 import { RealtimeIndicator } from '@/components/layout/RealtimeIndicator';
@@ -98,10 +99,20 @@ function useHoverDropdownMenu() {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { ready, authenticated, login, logout } = usePrivy();
+  const { ready: privyReady, authenticated: privyAuthed, login, logout } = usePrivy();
   const { primary: accountLabel, isMonospace: accountLabelMono } = useAccountDisplayLabel();
   const [mobileOpen, setMobileOpen] = useState(false);
   const accountMenu = useHoverDropdownMenu();
+
+  // Privy initializes `ready` / `authenticated` synchronously on the client
+  // from cookies, but those are `false` during SSR. Gating with `mounted`
+  // keeps the SSR markup and the first client render identical (both report
+  // ready=false / authenticated=false) so React doesn't throw a hydration
+  // mismatch on the Connect button's `disabled` attribute. After mount,
+  // `ready` / `authenticated` flip to Privy's real values on the next render.
+  const mounted = useMounted();
+  const ready = mounted && privyReady;
+  const authenticated = mounted && privyAuthed;
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -215,7 +226,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Sheet>
 
           <div className="flex shrink-0 items-center gap-2">
-            {ready && authenticated ? <RealtimeIndicator className="mr-1 hidden md:inline-flex" /> : null}
+            {ready && authenticated ? (
+              <RealtimeIndicator className="mr-1 hidden md:inline-flex" />
+            ) : null}
             {ready && authenticated ? (
               <DropdownMenu
                 modal={false}

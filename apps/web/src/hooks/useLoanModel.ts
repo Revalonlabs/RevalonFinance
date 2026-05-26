@@ -12,7 +12,13 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useQuery } from '@tanstack/react-query';
 
 import { Loans, Pool, Portfolio as PortfolioSdk } from '@revalon/sdk';
-import type { LenderPosition, Loan, LoanListResponse, PoolStats, PortfolioSnapshot } from '@revalon/types';
+import type {
+  LenderPosition,
+  Loan,
+  LoanListResponse,
+  PoolStats,
+  PortfolioSnapshot,
+} from '@revalon/types';
 
 import { getClient } from '@/lib/api';
 import { LenderPositionModel, LoanModel, PoolModel, PortfolioModel } from '@/lib/models';
@@ -39,8 +45,7 @@ export function useLoansModel(address: string | undefined) {
     queryKey: ['loans', address],
     enabled: !!address && authenticated && hasToken,
     queryFn: () => Loans.listLoans(getClient(), address!),
-    select: (data) =>
-      (data?.loans ?? []).map((dto) => new LoanModel(dto)),
+    select: (data) => (data?.loans ?? []).map((dto) => new LoanModel(dto)),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
   });

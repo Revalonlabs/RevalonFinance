@@ -78,13 +78,13 @@ inotify events through bind mounts natively.
 
 Other useful entry points:
 
-| Command | What it does |
-|---|---|
-| `pnpm dev` | Same split as macOS — api + redis in Docker, web on host. Use if you prefer Next dev attached to your terminal. |
-| `pnpm dev:api` | Just the backend (api + redis) — useful when you only need to hit the Go API from `curl` / Postman. |
-| `pnpm dev:logs` | Tail combined logs for api + redis. |
-| `pnpm dev:stop` | Tear down the entire stack (any profile). |
-| `pnpm --filter @revalon/contracts node` | Local Hardhat node on `:8545`. |
+| Command                                 | What it does                                                                                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                              | Same split as macOS — api + redis in Docker, web on host. Use if you prefer Next dev attached to your terminal. |
+| `pnpm dev:api`                          | Just the backend (api + redis) — useful when you only need to hit the Go API from `curl` / Postman.             |
+| `pnpm dev:logs`                         | Tail combined logs for api + redis.                                                                             |
+| `pnpm dev:stop`                         | Tear down the entire stack (any profile).                                                                       |
+| `pnpm --filter @revalon/contracts node` | Local Hardhat node on `:8545`.                                                                                  |
 
 ---
 

@@ -52,12 +52,7 @@ function toNumber(v: Money | number | string | bigint): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function formatDisplay(
-  n: number,
-  decimals: number,
-  compact: boolean,
-  commas: boolean,
-): string {
+function formatDisplay(n: number, decimals: number, compact: boolean, commas: boolean): string {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   const fixed = abs.toFixed(decimals);
@@ -108,7 +103,9 @@ export function AnimatedNumber({
   const computedAria =
     ariaLabel ?? `${prefix}${formatDisplay(numeric, decimals, compact, commas)}${suffix}`;
 
-  const text = spring.val.to((n) => `${prefix}${formatDisplay(n, decimals, compact, commas)}${suffix}`);
+  const text = spring.val.to(
+    (n) => `${prefix}${formatDisplay(n, decimals, compact, commas)}${suffix}`,
+  );
 
   return (
     <animated.span className={className} aria-label={computedAria}>

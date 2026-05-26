@@ -219,7 +219,9 @@ export const useTxStore = create<TxStore>()(
             error,
             updatedAt: Date.now(),
           };
-          const history = s.history.includes(id) ? s.history : [id, ...s.history].slice(0, HISTORY_CAP);
+          const history = s.history.includes(id)
+            ? s.history
+            : [id, ...s.history].slice(0, HISTORY_CAP);
           return { txs: { ...s.txs, [id]: next }, history };
         }),
 
@@ -239,10 +241,7 @@ export const useTxStore = create<TxStore>()(
           for (const [id, tx] of Object.entries(s.txs)) {
             if (tx.dismissedAt && tx.dismissedAt < cutoff) continue;
             // Drop very-old terminal txs even if not explicitly dismissed.
-            if (
-              (tx.status === 'confirmed' || tx.status === 'failed') &&
-              tx.updatedAt < cutoff
-            )
+            if ((tx.status === 'confirmed' || tx.status === 'failed') && tx.updatedAt < cutoff)
               continue;
             txs[id] = tx;
           }
@@ -281,5 +280,7 @@ export const selectRecentTxs: TxSelector<Tx[]> = (s) =>
     .filter((t) => !t.dismissedAt)
     .slice(0, 8);
 
-export const selectByKind = (kind: TxKind): TxSelector<Tx[]> => (s) =>
-  selectAllTxs(s).filter((t) => t.action.kind === kind);
+export const selectByKind =
+  (kind: TxKind): TxSelector<Tx[]> =>
+  (s) =>
+    selectAllTxs(s).filter((t) => t.action.kind === kind);

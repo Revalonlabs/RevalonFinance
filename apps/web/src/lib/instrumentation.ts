@@ -30,7 +30,11 @@ export function markTxStart(action: TxKind, txId: string) {
   }
 }
 
-export function markTxPhase(action: TxKind, txId: string, phase: TxStatus | 'signed' | 'submitted') {
+export function markTxPhase(
+  action: TxKind,
+  txId: string,
+  phase: TxStatus | 'signed' | 'submitted',
+) {
   if (typeof performance === 'undefined') return;
   try {
     const mark = makeMark(action, txId, phase);
@@ -57,36 +61,43 @@ export function markTxComplete(
     const duration = entries[entries.length - 1]?.duration ?? 0;
     // Forward to Sentry as a metric (best-effort). Tags let us slice by
     // wallet type once we add wallet identification.
-    void emitSentryMetric(`tx.${action}.duration`, duration, { outcome });
+    emitSentryMetric(`tx.${action}.duration`, duration, { outcome });
   } catch {
     /* ignore */
   }
 }
 
-async function emitSentryMetric(
-  name: string,
-  value: number,
-  tags: Record<string, string>,
-) {
+// IMPORTANT: we deliberately read Sentry off `window` instead of dynamic-
+// importing `@sentry/nextjs`. Next/webpack statically traces dynamic imports
+// even in client modules — that pulls the full `@sentry/node` + `@fastify/otel`
+// graph (incl. OpenTelemetry instrumentation) into the client bundle and
+// emits noisy "Critical dependency" warnings on every compile. The Sentry
+// browser SDK installs itself on `window.Sentry` from `sentry.client.config.ts`.
+type SentryClient = {
+  metrics?: {
+    distribution: (
+      name: string,
+      value: number,
+      options?: { unit?: string; tags?: Record<string, string> },
+    ) => void;
+  };
+  captureMessage?: (msg: string, opts?: Record<string, unknown>) => void;
+};
+
+function getClientSentry(): SentryClient | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { Sentry?: SentryClient; __SENTRY__?: { hub?: SentryClient } };
+  return w.Sentry ?? w.__SENTRY__?.hub ?? null;
+}
+
+function emitSentryMetric(name: string, value: number, tags: Record<string, string>) {
+  const Sentry = getClientSentry();
+  if (!Sentry) return;
   try {
-    const Sentry = await import('@sentry/nextjs').catch(() => null);
-    if (!Sentry) return;
-    // Newer Sentry SDKs expose metrics under `Sentry.metrics`. We feature-detect.
-    // Older SDKs fall back to a custom event.
-    const anySentry = Sentry as unknown as {
-      metrics?: {
-        distribution: (
-          name: string,
-          value: number,
-          options?: { unit?: string; tags?: Record<string, string> },
-        ) => void;
-      };
-      captureMessage?: (msg: string, opts?: Record<string, unknown>) => void;
-    };
-    if (anySentry.metrics?.distribution) {
-      anySentry.metrics.distribution(name, value, { unit: 'millisecond', tags });
-    } else if (anySentry.captureMessage) {
-      anySentry.captureMessage(`metric ${name}=${value}`, { level: 'info', tags });
+    if (Sentry.metrics?.distribution) {
+      Sentry.metrics.distribution(name, value, { unit: 'millisecond', tags });
+    } else if (Sentry.captureMessage) {
+      Sentry.captureMessage(`metric ${name}=${value}`, { level: 'info', tags });
     }
   } catch {
     /* swallow */
@@ -102,20 +113,10 @@ export function reportWebVitals(): void {
   void (async () => {
     try {
       const wv = await import('web-vitals');
-      const Sentry = await import('@sentry/nextjs').catch(() => null);
-      type SentryWithMetrics = {
-        metrics?: {
-          distribution: (
-            name: string,
-            value: number,
-            options?: { unit?: string },
-          ) => void;
-        };
-      };
       const handler = (metric: { name: string; value: number; id: string }) => {
-        const s = Sentry as SentryWithMetrics | null;
-        if (s?.metrics?.distribution) {
-          s.metrics.distribution(`webvital.${metric.name.toLowerCase()}`, metric.value, {
+        const Sentry = getClientSentry();
+        if (Sentry?.metrics?.distribution) {
+          Sentry.metrics.distribution(`webvital.${metric.name.toLowerCase()}`, metric.value, {
             unit: metric.name === 'CLS' ? 'none' : 'millisecond',
           });
         }
@@ -129,7 +130,7 @@ export function reportWebVitals(): void {
       wv.onFCP(handler);
       wv.onTTFB(handler);
     } catch {
-      /* missing dep or sentry — silent */
+      /* web-vitals missing — silent */
     }
   })();
 }

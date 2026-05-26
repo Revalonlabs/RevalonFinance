@@ -70,13 +70,16 @@ export function Providers({
   // Periodic TxStore housekeeping — drops dismissed/very-old entries so
   // IndexedDB doesn't accrete forever.
   useEffect(() => {
-    const id = setInterval(() => {
-      try {
-        useTxStore.getState().clearDismissed();
-      } catch {
-        /* ignore */
-      }
-    }, 5 * 60 * 1000);
+    const id = setInterval(
+      () => {
+        try {
+          useTxStore.getState().clearDismissed();
+        } catch {
+          /* ignore */
+        }
+      },
+      5 * 60 * 1000,
+    );
     return () => clearInterval(id);
   }, []);
 

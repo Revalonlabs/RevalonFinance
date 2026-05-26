@@ -70,7 +70,9 @@ describe('LenderPositionModel', () => {
   });
 
   it('flags inactive when rlUSDC balance is zero', () => {
-    expect(new LenderPositionModel(makePosition({ rlUsdcBalanceAtomic: '0' })).isActive).toBe(false);
+    expect(new LenderPositionModel(makePosition({ rlUsdcBalanceAtomic: '0' })).isActive).toBe(
+      false,
+    );
     expect(new LenderPositionModel(makePosition({ rlUsdcBalanceAtomic: '1' })).isActive).toBe(true);
   });
 });
