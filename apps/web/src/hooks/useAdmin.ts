@@ -75,3 +75,42 @@ export function useCategoryUtilisation() {
     refetchInterval: 60_000,
   });
 }
+
+/**
+ * ─────────  Testnet liquidation harness  ─────────
+ *
+ * Each mutation calls a /admin/testnet/* endpoint that submits an on-chain
+ * tx through the keeper hot wallet. After a successful response we
+ * invalidate the loan + portfolio caches so the SSE-driven UI flips state
+ * promptly (the reconciler indexes the resulting event within a few blocks).
+ */
+
+export function useTestnetSetGracePeriod() {
+  return useMutation({
+    mutationFn: (seconds: number) => Admin.testnetSetGracePeriod(getClient(), seconds),
+  });
+}
+
+export function useTestnetForceOverdue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (loanId: string) => Admin.testnetForceOverdue(getClient(), loanId),
+    onSuccess: (_data, loanId) => {
+      qc.invalidateQueries({ queryKey: ['loan', loanId] });
+      qc.invalidateQueries({ queryKey: ['loans'] });
+    },
+  });
+}
+
+export function useTestnetExecutePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Admin.TestnetExecutePlanRequest) =>
+      Admin.testnetExecutePlan(getClient(), body),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['loan', vars.loanId] });
+      qc.invalidateQueries({ queryKey: ['loans'] });
+      qc.invalidateQueries({ queryKey: ['pool-stats'] });
+    },
+  });
+}

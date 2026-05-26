@@ -10,10 +10,14 @@ import {
   useSystemStatus,
   useUpsertMarket,
 } from '@/hooks/useAdmin';
+import { useLoansModel } from '@/hooks/useLoanModel';
+import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Shield } from 'lucide-react';
+import { TestnetTools } from '@/components/admin/TestnetTools';
+import { isTestnet } from '@/lib/network';
 
 export default function AdminPage() {
   const status = useSystemStatus();
@@ -23,6 +27,15 @@ export default function AdminPage() {
   const shadow = useShadowAnalyse();
   const driftAlerts = useActiveDriftAlerts();
   const categories = useCategoryUtilisation();
+
+  // Testnet liquidation harness — only rendered on non-mainnet chains.
+  // Loans are listed for the currently connected admin wallet; that's
+  // sufficient for the bad-debt test flow where the same wallet creates the
+  // YES-only loan and runs the harness. If we ever need cross-wallet loans
+  // here, swap in an admin-scoped listAllLoans endpoint.
+  const adminWallet = useWalletAddress();
+  const loansQuery = useLoansModel(adminWallet);
+  const adminLoans = loansQuery.data ?? [];
 
   const [conditionId, setConditionId] = useState('');
   const [title, setTitle] = useState('');
@@ -43,6 +56,8 @@ export default function AdminPage() {
           Operational console — system status, allowlist, audit, shadow analyses.
         </p>
       </header>
+
+      {isTestnet() ? <TestnetTools loans={adminLoans} /> : null}
 
       <section className="grid md:grid-cols-4 gap-4">
         <Stat

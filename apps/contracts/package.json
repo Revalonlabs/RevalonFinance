@@ -10,6 +10,8 @@
     "node": "hardhat node",
     "deploy:amoy": "hardhat run scripts/deploy.ts --network amoy",
     "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
+    "bad-debt:run": "hardhat bad-debt:run --network amoy",
+    "bad-debt:run:local": "hardhat bad-debt:run --network localhost",
     "verify:amoy": "hardhat run scripts/verify.ts --network amoy",
     "abi:export": "ts-node scripts/export-abis.ts",
     "typecheck": "hardhat compile && tsc --noEmit",

@@ -157,6 +157,26 @@ func main() {
 		}
 	}()
 
+	// Keeper hot wallet — backs the /admin/testnet/* admin endpoints that
+	// drive the bad-debt liquidation lifecycle from the UI. Same env var as
+	// the keeper binary (KEEPER_PRIVATE_KEY) so a single deployer holds
+	// ADMIN_ROLE (setGracePeriod) + KEEPER_ROLE (markOverdue, openPlan,
+	// finalize) on chain. On mainnet the testnet routes refuse to run; we
+	// still load the wallet here for parity with the keeper binary but the
+	// guard in admin_testnet.go blocks any actual tx.
+	var keeperWallet *faucet.Wallet
+	if keeperKey := os.Getenv("KEEPER_PRIVATE_KEY"); keeperKey != "" {
+		kw, err := faucet.NewWallet(chainClient.Client, chainClient, keeperKey)
+		if err != nil {
+			log.Warn("keeper wallet build", zap.Error(err))
+		} else {
+			keeperWallet = kw
+			log.Info("keeper wallet ready", zap.String("address", kw.Address().Hex()))
+		}
+	} else {
+		log.Info("KEEPER_PRIVATE_KEY unset — /admin/testnet/* endpoints will return 503")
+	}
+
 	// In-house testnet faucet — only wired when DEPLOYER_PRIVATE_KEY is set
 	// AND we're not on mainnet. On mainnet the route registers a friendly 404.
 	var faucetSvc *faucet.Service
@@ -207,6 +227,7 @@ func main() {
 		Drift:        drift.NewStore(pool),
 		FeatureStore: featureStore,
 		Faucet:       faucetSvc,
+		KeeperWallet: keeperWallet,
 		UserProfiles: userprofile.NewStore(pool),
 		Streams:      streamsHub,
 	})

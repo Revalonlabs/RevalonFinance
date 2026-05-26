@@ -6,6 +6,10 @@ import * as path from 'path';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+// Task registry — imported for side effects so `hardhat <task>` resolves them.
+// New tasks live under `./tasks/` and self-register via Hardhat's `task(...)` DSL.
+import './tasks/bad-debt-test';
+
 const DEPLOYER_PRIVATE_KEY = process.env.DEPLOYER_PRIVATE_KEY ?? '';
 const RPC_URL_PRIMARY = process.env.RPC_URL_PRIMARY ?? 'https://rpc-amoy.polygon.technology';
 const POLYGONSCAN_API_KEY = process.env.POLYGONSCAN_API_KEY ?? '';

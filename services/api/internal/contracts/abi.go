@@ -146,6 +146,8 @@ const loanManagerABIJSON = `[
       {"name":"lenderHaircut","type":"uint256"},
       {"name":"isBadDebt","type":"bool"}
     ]},
+  {"type":"function","name":"setGracePeriod","stateMutability":"nonpayable",
+    "inputs":[{"name":"newValue","type":"uint48"}],"outputs":[]},
   {"type":"event","name":"LoanOpened","anonymous":false,
     "inputs":[
       {"name":"loanId","type":"bytes32","indexed":true},

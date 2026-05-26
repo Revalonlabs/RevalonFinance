@@ -55,9 +55,14 @@ type Deps struct {
 	Drift        *drift.Store
 	FeatureStore *underwriting.FeatureStore
 	Faucet       *faucet.Service
+	// KeeperWallet is the hot wallet used by /admin/testnet/* endpoints to
+	// drive the liquidation lifecycle from the UI. Loaded from
+	// KEEPER_PRIVATE_KEY on startup; nil on mainnet (where the testnet
+	// endpoints refuse to run anyway) or when the env var is unset.
+	KeeperWallet *faucet.Wallet
 	// Streams powers the SSE RealtimeProvider. Optional — if nil the
 	// /streams/* routes are not registered.
-	Streams *streams.Hub
+	Streams      *streams.Hub
 	UserProfiles *userprofile.Store
 }
 
@@ -145,7 +150,6 @@ func Build(deps Deps) *gin.Engine {
 		}
 		streamsHandler.Register(v1)
 	}
-
 
 	return r
 }
@@ -611,6 +615,11 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	auth := d.PrivyAuth.Required()
 	gp := g.Group("/admin", auth)
+
+	// Testnet-only liquidation harness — set-grace-period / force-overdue /
+	// execute-plan. Refuses to run on mainnet (chain id 137) and when the
+	// keeper wallet was not loaded. Implementation in admin_testnet.go.
+	registerAdminTestnet(gp, d)
 
 	// POST /admin/loans/:loanId/resync — emergency unstick for a single
 	// loan when the reconciler cursor is many blocks behind head. Pulls the

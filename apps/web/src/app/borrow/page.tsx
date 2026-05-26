@@ -465,11 +465,38 @@ export default function BorrowPage() {
                     termDays: Math.round(termSecs / 86400),
                     settlementAsset: 'USDC',
                   });
+                  /*
+                   * maturityTs must satisfy BOTH server‑side
+                   * (`quotes/service.go:146`) and on‑chain
+                   * (`RelayLoanManager.sol:287-290`) gates:
+                   *   policy.minLoanTermSeconds  <=  maturityTs - now  <=  policy.maxLoanTermSeconds
+                   *
+                   * `now` is the server's clock at request‑land time and the
+                   * miner's `block.timestamp` at openLoan settle time — both
+                   * later than `Date.now()`. Without a buffer, a freshly built
+                   * `now + termDays*86400` slides under the lower bound for
+                   * `termDays = BORROW_TERM_MIN_DAYS`, which is exactly the
+                   * "1‑day loan rejected" bug.
+                   *
+                   * We add a 5‑minute floor buffer to absorb roundtrip latency
+                   * AND the wallet‑sign + tx‑propagation window, and clamp
+                   * against the chain ceiling minus the same buffer so a user
+                   * picking BORROW_TERM_MAX_DAYS never crosses the upper
+                   * bound either.
+                   */
+                  const TERM_SAFETY_BUFFER_SECONDS = 5 * 60;
+                  const nowSec = Math.floor(Date.now() / 1000);
+                  const floor =
+                    nowSec + BORROW_TERM_MIN_DAYS * DAY_SECONDS + TERM_SAFETY_BUFFER_SECONDS;
+                  const ceiling =
+                    nowSec + BORROW_TERM_MAX_DAYS * DAY_SECONDS - TERM_SAFETY_BUFFER_SECONDS;
+                  const desired = nowSec + termSecs + TERM_SAFETY_BUFFER_SECONDS;
+                  const maturityTs = Math.max(floor, Math.min(desired, ceiling));
                   const result = await createQuote.mutateAsync({
                     borrowerAddress: wallet,
                     snapshotId: portfolio.data.snapshotId,
                     principalAtomic,
-                    maturityTs: Math.floor(Date.now() / 1000) + termSecs,
+                    maturityTs,
                   });
                   setQuote(result);
                   track.quoteReceived({
