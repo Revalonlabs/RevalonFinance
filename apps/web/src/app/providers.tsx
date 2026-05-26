@@ -49,13 +49,25 @@ export function Providers({
       new QueryClient({
         defaultOptions: {
           queries: {
-            // After RealtimeProvider lands, our updates arrive via SSE so we
-            // can afford a much longer stale time. Specific queries that
-            // need stronger freshness opt in via per-query staleTime.
-            staleTime: 60_000,
-            gcTime: 1000 * 60 * 45,
+            /*
+             * Real-time freshness is driven by `RealtimeProvider` (SSE + viem
+             * contract watches), so on a route revisit we should render the
+             * cached snapshot immediately and *not* fire a background refetch
+             * that flickers the UI.
+             *
+             * `refetchOnMount: false` is the key knob for sub-100ms warm
+             * navigation: the cached query result is treated as authoritative
+             * until SSE pushes an update or the staleTime expires.
+             *
+             * Per-hook overrides can opt back in (e.g. settling phases), but
+             * the *default* is "trust the cache, let SSE invalidate".
+             */
+            staleTime: 5 * 60_000,
+            gcTime: 60 * 60_000,
             retry: 1,
+            refetchOnMount: false,
             refetchOnWindowFocus: false,
+            refetchOnReconnect: 'always',
           },
         },
       }),
@@ -119,9 +131,23 @@ export function Providers({
           persister,
           maxAge: 1000 * 60 * 60 * 12,
           dehydrateOptions: {
+            /*
+             * Persist the read-mostly query results that are safe to show
+             * stale-then-refresh on a hard reload. Mutations / pending tx
+             * state lives in the Zustand TxStore, not here.
+             */
             shouldDehydrateQuery: (query) => {
               const head = query.queryKey[0];
-              return head === 'portfolio' || head === 'pool-stats';
+              return (
+                head === 'portfolio' ||
+                head === 'pool-stats' ||
+                head === 'loans' ||
+                head === 'loan' ||
+                head === 'lender-position' ||
+                head === 'apy-history' ||
+                head === 'user-profile' ||
+                head === 'faucet'
+              );
             },
           },
         }}

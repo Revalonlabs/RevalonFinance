@@ -46,8 +46,6 @@ export function usePoolStats() {
     queryFn: () => Pool.getPoolStats(getClient()),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000, // safety net only; SSE is primary
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
   });
 }
 
@@ -68,8 +66,6 @@ export function useLenderPosition(address: string | undefined) {
     queryFn: () => Pool.getLenderPosition(getClient(), address!),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
   });
 }
 

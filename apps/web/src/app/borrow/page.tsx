@@ -2,11 +2,18 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
-import { CircleHelp, FileSignature, Gauge, HandCoins, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  CalendarDays,
+  CircleHelp,
+  FileSignature,
+  Gauge,
+  HandCoins,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useLoans, useOpenLoan } from '@/hooks/useLoans';
 import { usePoolStats } from '@/hooks/usePool';
@@ -18,13 +25,20 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import dynamic from 'next/dynamic';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+// Calendar pulls in react-day-picker + date-fns (~40 KB gzipped) and is only
+// rendered inside the Popover when the user opens "Pick a custom maturity
+// date". Lazy-load it so the initial /borrow chunk stays lean. SSR is
+// disabled because Calendar relies on browser locale APIs.
+const Calendar = dynamic(() => import('@/components/ui/calendar').then((m) => m.Calendar), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[320px] w-[280px] animate-pulse rounded-xl bg-[var(--surface)]" />
+  ),
+});
+// Select removed — the term picker is now preset chips + Calendar popover.
 import {
   Dialog,
   DialogContent,
@@ -34,20 +48,61 @@ import {
 } from '@/components/ui/dialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { QuoteResponse } from '@revalon/types';
-import { BorrowFormSchema, type BorrowFormValues, parseUSDC, formatUSDC } from '@revalon/types';
+import {
+  BORROW_TERM_MAX_DAYS,
+  BORROW_TERM_MIN_DAYS,
+  BorrowFormSchema,
+  type BorrowFormValues,
+  parseUSDC,
+  formatUSDC,
+} from '@revalon/types';
 import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
 
-const TERM_OPTIONS: ReadonlyArray<{ label: string; days: '7' | '14' | '30' | '60' }> = [
-  { label: '7 days', days: '7' },
-  { label: '14 days', days: '14' },
-  { label: '30 days', days: '30' },
-  { label: '60 days', days: '60' },
+const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
+  { label: '7d', days: 7 },
+  { label: '14d', days: 14 },
+  { label: '30d', days: 30 },
+  { label: '60d', days: 60 },
 ];
 
 const DAY_SECONDS = 86_400;
+const DAY_MS = DAY_SECONDS * 1000;
+
+/** Returns midnight of today in the local timezone — the calendar's "from" anchor. */
+function startOfToday(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/** Floors a Date to local midnight so date diffs ignore the time component. */
+function startOfDay(d: Date): Date {
+  const copy = new Date(d);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+/** Whole days between two local-midnight dates. Rounds via Math.round to absorb DST drift. */
+function diffInDays(later: Date, earlier: Date): number {
+  return Math.round((startOfDay(later).getTime() - startOfDay(earlier).getTime()) / DAY_MS);
+}
+
+/** Converts a `termDays` string into the local maturity date for display. */
+function maturityDateFromTermDays(days: number): Date {
+  const d = startOfToday();
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
 
 export default function BorrowPage() {
   const wallet = useWalletAddress();
@@ -56,7 +111,6 @@ export default function BorrowPage() {
   const createQuote = useCreateQuote();
   const openLoan = useOpenLoan();
   const borrowerLoans = useLoans(wallet);
-  const router = useRouter();
 
   const activeLoanCount = useMemo(
     () => (borrowerLoans.data?.loans ?? []).filter((l) => l.state === 'active').length,
@@ -81,11 +135,38 @@ export default function BorrowPage() {
   // useWatch (not form.watch) is the lint-approved subscription primitive.
   const principalInput = useWatch({ control, name: 'principal' });
   const termDays = useWatch({ control, name: 'termDays' });
-  const termSecs = Number(termDays) * DAY_SECONDS;
+  const termDaysNum = Number(termDays || '0');
+  const termSecs = termDaysNum * DAY_SECONDS;
 
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [submittedTx, setSubmittedTx] = useState<string | null>(null);
   const [ltvDialogOpen, setLtvDialogOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+
+  const maturityDate = useMemo(() => maturityDateFromTermDays(termDaysNum), [termDaysNum]);
+  const isCustomTerm = !TERM_PRESETS.some((p) => p.days === termDaysNum);
+
+  const setTermDays = (days: number) => {
+    const clamped = Math.max(
+      BORROW_TERM_MIN_DAYS,
+      Math.min(BORROW_TERM_MAX_DAYS, Math.round(days)),
+    );
+    setValue('termDays', String(clamped), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  };
+
+  const calendarFrom = useMemo(() => {
+    const d = startOfToday();
+    d.setDate(d.getDate() + BORROW_TERM_MIN_DAYS);
+    return d;
+  }, []);
+  const calendarTo = useMemo(() => {
+    const d = startOfToday();
+    d.setDate(d.getDate() + BORROW_TERM_MAX_DAYS);
+    return d;
+  }, []);
 
   const borrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
   const borrowableHuman = formatUSDC(borrowable, { decimals: 6 });
@@ -266,29 +347,95 @@ export default function BorrowPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="borrow-term" className="eyebrow">
-                Term
-              </Label>
-              <Select
-                value={termDays}
-                onValueChange={(v) =>
-                  setValue('termDays', v as BorrowFormValues['termDays'], {
-                    shouldValidate: true,
-                    shouldDirty: true,
-                  })
-                }
+              <div className="flex items-end justify-between gap-2">
+                <Label htmlFor="borrow-term" className="eyebrow">
+                  Term
+                </Label>
+                <span
+                  className="text-[12px] tabular-nums text-[var(--text-muted)]"
+                  aria-live="polite"
+                >
+                  Matures{' '}
+                  <span className="font-mono text-[var(--text)]">
+                    {DATE_FORMATTER.format(maturityDate)}
+                  </span>
+                </span>
+              </div>
+              <div
+                id="borrow-term"
+                role="radiogroup"
+                aria-label="Loan term"
+                className="flex flex-wrap items-center gap-2"
               >
-                <SelectTrigger id="borrow-term" className="h-11 max-w-xs rounded-xl">
-                  <SelectValue placeholder="Select term" />
-                </SelectTrigger>
-                <SelectContent>
-                  {TERM_OPTIONS.map((t) => (
-                    <SelectItem key={t.days} value={t.days}>
-                      {t.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                {TERM_PRESETS.map((p) => {
+                  const active = !isCustomTerm && termDaysNum === p.days;
+                  return (
+                    <button
+                      key={p.days}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setTermDays(p.days)}
+                      className={clsx(
+                        'inline-flex h-9 min-w-[3.5rem] items-center justify-center rounded-full border px-4 text-sm font-medium tracking-tight',
+                        'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
+                        active
+                          ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
+                          : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+                <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={calendarOpen}
+                      aria-label={
+                        isCustomTerm
+                          ? `Custom term ${termDaysNum} days, open calendar to change`
+                          : 'Pick a custom maturity date'
+                      }
+                      className={clsx(
+                        'inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium tracking-tight',
+                        'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
+                        isCustomTerm
+                          ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
+                          : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
+                      )}
+                    >
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                      {isCustomTerm ? `${termDaysNum}d · custom` : 'Custom'}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" sideOffset={8} className="w-auto p-2">
+                    <Calendar
+                      mode="single"
+                      required
+                      selected={maturityDate}
+                      onSelect={(date) => {
+                        if (!date) return;
+                        const days = diffInDays(date, startOfToday());
+                        setTermDays(days);
+                        setCalendarOpen(false);
+                      }}
+                      disabled={{ before: calendarFrom, after: calendarTo }}
+                      defaultMonth={maturityDate}
+                    />
+                    <p className="mt-1 border-t border-[var(--line)] px-2 pt-2 text-[11px] leading-tight text-[var(--text-faint)]">
+                      {`Term must be between ${BORROW_TERM_MIN_DAYS} and ${BORROW_TERM_MAX_DAYS} days (until ${DATE_FORMATTER.format(calendarTo)}).`}
+                    </p>
+                  </PopoverContent>
+                </Popover>
+              </div>
+              {errors.termDays?.message ? (
+                <p role="alert" className="text-[13px] font-medium text-rose-400">
+                  {errors.termDays.message}
+                </p>
+              ) : null}
             </div>
 
             <div className="flex flex-col gap-4 border-t border-[var(--line)] pt-6 sm:flex-row sm:items-center sm:justify-between">
@@ -490,12 +637,8 @@ export default function BorrowPage() {
                         .
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          className="rounded-full"
-                          onClick={() => router.push('/loans')}
-                        >
-                          View loans
+                        <Button asChild type="button" className="rounded-full">
+                          <Link href="/loans">View loans</Link>
                         </Button>
                         <Button
                           type="button"

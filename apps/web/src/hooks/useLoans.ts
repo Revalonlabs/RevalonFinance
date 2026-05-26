@@ -55,8 +55,9 @@ export function useLoans(address: string | undefined) {
       if (pending > 0) return 5_000;
       return false; // push-driven via RealtimeProvider
     },
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
+    // Freshness is driven by SSE + the explicit settling poll above. Window
+    // focus refetches just add a network roundtrip per nav without changing
+    // what the user sees.
   });
 }
 
@@ -84,7 +85,6 @@ export function useLoan(loanId: string | undefined) {
       if (state === 'pending') return 4_000;
       return false;
     },
-    refetchOnWindowFocus: true,
   });
 }
 

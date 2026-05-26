@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { ScrollText, Clock, AlertTriangle } from 'lucide-react';
 import { useLoan, useLoanDrift, useRepayPreview } from '@/hooks/useLoans';
@@ -11,7 +12,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { HexDisplay, isHexIdentifier } from '@/components/HexDisplay';
 import { TxLink } from '@/components/TxLink';
-import { RepayLoanModal } from '@/components/RepayLoanModal';
+// Lazy-load the modal — it pulls in the full repay state machine + wagmi
+// write contract hooks, which we don't want to ship eagerly to every loan
+// detail page load.
+const RepayLoanModal = dynamic(
+  () => import('@/components/RepayLoanModal').then((m) => m.RepayLoanModal),
+  { ssr: false },
+);
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import type { Loan, LoanState, RepayPreview } from '@revalon/types';

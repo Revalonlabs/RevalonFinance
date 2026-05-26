@@ -25,6 +25,25 @@ const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@revalon/types', '@revalon/sdk', '@revalon/ui'],
 
+  // ── Navigation perf ────────────────────────────────────────────────
+  // experimental.staleTimes controls how long the App Router keeps
+  // prefetched RSC payloads in the client cache. Without this, dynamic
+  // segments (anything that calls cookies()/headers()/auth or has
+  // `dynamic = 'force-dynamic'`) re-fetch on every navigation even if
+  // the user just visited the route a second ago.
+  //
+  // dynamic: 30s — soft cache for dynamic segments; the cache is still
+  //   invalidated by router.refresh() or revalidatePath(), so financial
+  //   state will not go stale (SSE drives invalidations).
+  // static: 180s — RSC bytes for static segments stay warm for 3 min,
+  //   making the hero/skeleton portion of every nav ~free.
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
+  },
+
   // Next.js 15+ blocks `/_next/*` requests when the Origin header doesn't
   // match the dev host. Local dev hits the server on both `localhost` and
   // `127.0.0.1` (depending on browser/proxy/IPv4 vs DNS) which trips this

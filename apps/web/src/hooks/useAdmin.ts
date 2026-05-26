@@ -15,8 +15,6 @@ export function useSystemStatus() {
     queryFn: () => Admin.getSystemStatus(getClient()),
     staleTime: 20_000,
     refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
   });
 }
 

@@ -30,10 +30,29 @@ export const LoanIdSchema = TxHashSchema;
 // ── Borrow form ──────────────────────────────────────────────────────
 //
 // The borrow page lets the user request a quote for up to 500 USDC against
-// their bundle. Term is fixed-choice (7/14/30/60). The form schema is shared
-// with the next-safe-action server action and the API request body.
+// their bundle. Term is any whole number of days from 1 to 60 (the protocol
+// envelope in beta) — the UI surfaces 7/14/30/60 as quick presets plus a
+// custom calendar picker. The form schema is shared with the next-safe-action
+// server action and the API request body.
 
-export const BorrowTermSchema = z.enum(['7', '14', '30', '60']);
+export const BORROW_TERM_MIN_DAYS = 1;
+export const BORROW_TERM_MAX_DAYS = 60;
+
+/**
+ * Stringified whole number of days. We keep the value as a string (not
+ * `z.number()`) because the borrow form state is driven by HTML form inputs
+ * and react-hook-form's default value typing for `<input>` and `<select>` is
+ * string; coercing in the resolver keeps zod's input / output the same shape
+ * and avoids `string | undefined`-vs-`string` mismatches with `zodResolver`.
+ */
+export const BorrowTermSchema = z
+  .string()
+  .regex(/^\d+$/u, 'Term must be a whole number of days')
+  .refine((v) => Number(v) >= BORROW_TERM_MIN_DAYS, `Minimum term is ${BORROW_TERM_MIN_DAYS} day`)
+  .refine(
+    (v) => Number(v) <= BORROW_TERM_MAX_DAYS,
+    `Maximum term is ${BORROW_TERM_MAX_DAYS} days in beta`,
+  );
 export type BorrowTerm = z.infer<typeof BorrowTermSchema>;
 
 export const BorrowFormSchema = z.object({

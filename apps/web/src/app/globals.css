@@ -160,31 +160,76 @@ h4 {
     transform: translateY(0);
   }
 }
+/*
+ * Section reveal — tightened from 50-300ms to 0-120ms.
+ * 300ms was the bottom of the "perceptible delay" range for content settling;
+ * 120ms keeps the staggered feel without making routes feel laggy.
+ */
 .reveal-section {
-  animation: revalon-reveal 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: revalon-reveal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.reveal-d-0 {
+  animation-delay: 0s;
 }
 .reveal-d-1 {
-  animation-delay: 0.05s;
+  animation-delay: 0s;
 }
 .reveal-d-2 {
-  animation-delay: 0.1s;
+  animation-delay: 0.025s;
 }
 .reveal-d-3 {
-  animation-delay: 0.15s;
+  animation-delay: 0.05s;
 }
 .reveal-d-4 {
-  animation-delay: 0.2s;
+  animation-delay: 0.075s;
 }
 .reveal-d-5 {
-  animation-delay: 0.25s;
+  animation-delay: 0.1s;
 }
 .reveal-d-6 {
-  animation-delay: 0.3s;
+  animation-delay: 0.12s;
 }
 @media (prefers-reduced-motion: reduce) {
   .reveal-section {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+/*
+ * Skeleton shimmer — used by loading.tsx files to keep route transitions
+ * visually alive while the RSC payload and TanStack queries settle.
+ *
+ * The shimmer is a left→right gradient sweep over a low-contrast block.
+ * Disabled under prefers-reduced-motion.
+ */
+@keyframes revalon-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.revalon-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 0.5rem;
+}
+.revalon-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--text) 5%, transparent),
+    transparent
+  );
+  animation: revalon-shimmer 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .revalon-skeleton::after {
+    animation: none;
   }
 }

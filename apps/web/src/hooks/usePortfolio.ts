@@ -32,11 +32,12 @@ export function usePortfolio(address: string | undefined) {
           ...(bootAt !== undefined ? { initialDataUpdatedAt: bootAt } : {}),
         }
       : {}),
-    staleTime: 12_000,
+    // Portfolio is push-updated via SSE (`portfolio.changed`, `loan.opened`,
+    // `loan.repaid`). 60s is a safety net for the rare case where SSE
+    // disconnected mid-update; settling phases bump us to 3s.
+    staleTime: 60_000,
     gcTime: 1000 * 60 * 30,
     refetchInterval: settlingAny ? PORTFOLIO_SETTLING_POLL_MS : PORTFOLIO_POLL_MS,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
     placeholderData: keepPreviousData,
   });
 }

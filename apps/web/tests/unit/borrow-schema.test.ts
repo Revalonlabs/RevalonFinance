@@ -41,9 +41,34 @@ describe('BorrowFormSchema', () => {
     expect(BorrowFormSchema.safeParse({ principal: '', termDays: '30' }).success).toBe(false);
   });
 
-  it('rejects unknown term', () => {
-    // @ts-expect-error - testing runtime validation
-    expect(BorrowFormSchema.safeParse({ principal: '100', termDays: '90' }).success).toBe(false);
+  it('accepts any whole-number day count within 1..60', () => {
+    for (const days of ['1', '3', '14', '21', '45', '60']) {
+      const r = BorrowFormSchema.safeParse({ principal: '100', termDays: days });
+      expect(r.success, `expected ${days} to be valid`).toBe(true);
+    }
+  });
+
+  it('rejects term below 1 day', () => {
+    const parsed = BorrowFormSchema.safeParse({ principal: '100', termDays: '0' });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues[0].message).toMatch(/Minimum term/i);
+    }
+  });
+
+  it('rejects term above the 60-day beta envelope', () => {
+    const parsed = BorrowFormSchema.safeParse({ principal: '100', termDays: '90' });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues[0].message).toMatch(/Maximum term/i);
+    }
+  });
+
+  it('rejects non-integer day counts', () => {
+    expect(BorrowFormSchema.safeParse({ principal: '100', termDays: '7.5' }).success).toBe(false);
+    expect(BorrowFormSchema.safeParse({ principal: '100', termDays: '-5' }).success).toBe(false);
+    expect(BorrowFormSchema.safeParse({ principal: '100', termDays: 'two' }).success).toBe(false);
+    expect(BorrowFormSchema.safeParse({ principal: '100', termDays: '' }).success).toBe(false);
   });
 });
 

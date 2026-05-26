@@ -33,7 +33,9 @@ const RequestQuoteInputSchema = BorrowFormSchema.extend({
   settlementAsset: z.enum(['USDC', 'pUSD']).optional(),
 });
 
-function termDaysToMaturityTs(termDays: '7' | '14' | '30' | '60'): number {
+function termDaysToMaturityTs(termDays: string): number {
+  // termDays is already validated by BorrowTermSchema to be a positive
+  // integer string within [BORROW_TERM_MIN_DAYS, BORROW_TERM_MAX_DAYS].
   const days = Number(termDays);
   return Math.floor(Date.now() / 1000) + days * 24 * 60 * 60;
 }

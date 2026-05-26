@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { ChevronDown, Gem, LogIn, LogOut, Menu, Settings, Wallet } from 'lucide-react';
+import { ChevronDown, FileText, Gem, LogIn, LogOut, Menu, Settings, Wallet } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/button';
 import {
@@ -193,7 +193,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <SheetTitle className="text-base">Menu</SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col py-2" aria-label="Mobile">
-                {[...NAV_ITEMS, { href: '/settings', label: 'Settings' }].map((n) =>
+                {[
+                  ...NAV_ITEMS,
+                  { href: '/loans', label: 'Your loans' },
+                  { href: '/settings', label: 'Settings' },
+                ].map((n) =>
                   n.external ? (
                     <a
                       key={n.href}
@@ -265,6 +269,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   className="min-w-[12rem]"
                   {...accountMenu.contentHoverProps}
                 >
+                  <DropdownMenuItem asChild>
+                    <Link
+                      href="/loans"
+                      className={isActive(pathname, '/loans') ? 'text-[var(--text)]' : ''}
+                    >
+                      <FileText className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+                      Your loans
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link
                       href="/settings"

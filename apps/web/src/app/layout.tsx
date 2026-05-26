@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { cookies } from 'next/headers';
 import { DM_Mono, Epilogue, Syne } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
@@ -10,7 +9,6 @@ import { GoogleTagManager } from '@next/third-parties/google';
 
 import { shouldLoadGa4, shouldLoadGtm, shouldLoadHotjar } from '@/lib/google-tags';
 import { REVALON_BEFORE_INTERACTIVE_BOOT } from '@/lib/revalon-before-interactive-boot';
-import { THEME_STORAGE_KEY } from '@/lib/theme-cookie';
 
 const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue' });
 const dmMono = DM_Mono({ subsets: ['latin'], variable: '--font-dm-mono', weight: ['400', '500'] });
@@ -156,16 +154,20 @@ const hotjarBootstrapScript = HOTJAR_ID
   ? `(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${Number(HOTJAR_ID)},hjsv:${Number(HOTJAR_SV)}};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;a.appendChild(r);})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');`
   : '';
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const cookieStore = await cookies();
-  const themeCookie = cookieStore.get(THEME_STORAGE_KEY)?.value;
-  const dataTheme = themeCookie === 'dark' ? 'dark' : 'light';
-
+/**
+ * Root layout is intentionally a *sync* RSC. We no longer `await cookies()` for
+ * the theme — that would force every navigation through dynamic rendering and
+ * defeat Next.js's link-prefetch caching for the static shell. The inlined
+ * `REVALON_BEFORE_INTERACTIVE_BOOT` script (see `<head>` below) sets
+ * `document.documentElement.dataset.theme` from cookie + localStorage before
+ * any pixel paints, so there is no FOUC. `suppressHydrationWarning` lets the
+ * boot-script-set attribute diverge from the SSR markup without warnings.
+ */
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
       className={`${epilogue.variable} ${dmMono.variable} ${syne.variable}`}
-      data-theme={dataTheme}
       suppressHydrationWarning
     >
       <head>

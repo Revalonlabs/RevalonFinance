@@ -34,7 +34,6 @@ export function useLoanModel(loanId: string | undefined) {
     queryFn: () => Loans.getLoan(getClient(), loanId!),
     select: (dto) => (dto ? new LoanModel(dto) : undefined),
     staleTime: 30_000,
-    refetchOnWindowFocus: true,
   });
 }
 
@@ -47,7 +46,6 @@ export function useLoansModel(address: string | undefined) {
     queryFn: () => Loans.listLoans(getClient(), address!),
     select: (data) => (data?.loans ?? []).map((dto) => new LoanModel(dto)),
     staleTime: 30_000,
-    refetchOnWindowFocus: true,
   });
 }
 
