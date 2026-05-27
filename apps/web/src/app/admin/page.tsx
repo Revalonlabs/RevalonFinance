@@ -351,7 +351,9 @@ export default function AdminPage() {
             />
           </div>
         )}
-        {shadow.error ? <AdminError text={`Shadow analyse failed: ${toUserMessage(shadow.error)}`} /> : null}
+        {shadow.error ? (
+          <AdminError text={`Shadow analyse failed: ${toUserMessage(shadow.error)}`} />
+        ) : null}
       </section>
 
       <section className="card">

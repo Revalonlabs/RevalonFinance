@@ -199,9 +199,7 @@ export default function FaucetPage() {
         </div>
 
         {claim.error ? (
-          <div className="text-sm text-rose-300/90">
-            Claim failed: {toUserMessage(claim.error)}
-          </div>
+          <div className="text-sm text-rose-300/90">Claim failed: {toUserMessage(claim.error)}</div>
         ) : null}
 
         {claim.data && (

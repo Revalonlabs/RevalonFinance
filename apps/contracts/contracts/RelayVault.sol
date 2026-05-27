@@ -285,7 +285,9 @@ contract RelayVault is AccessControl, ERC1155Holder, Pausable, ReentrancyGuard {
    * Caller must hold LIQUIDITY_ROLE (the LendingPool) and must have already
    * pulled funds from the lender into its own balance.
    */
-  function depositLiquidity(uint256 amount) external whenNotPaused nonReentrant onlyRole(LIQUIDITY_ROLE) {
+  function depositLiquidity(
+    uint256 amount
+  ) external whenNotPaused nonReentrant onlyRole(LIQUIDITY_ROLE) {
     address from = msg.sender;
     require(amount > 0, 'Vault: zero amount');
     liquidityReserve += amount;
