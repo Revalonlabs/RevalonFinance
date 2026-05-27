@@ -40,25 +40,29 @@ export default function EarnView() {
   const hasPosition = position.data?.rlUsdcBalance.isPositive();
 
   return (
-    <div className="space-y-10 pb-20">
-      <section className="reveal-section reveal-d-1 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 max-w-2xl space-y-3">
-          <p className="eyebrow">{configuredChainLabel()}</p>
-          <h1 className="flex flex-wrap items-center gap-3 text-4xl font-semibold tracking-tight text-[var(--text)] md:text-5xl">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
-              <Landmark className="h-6 w-6" strokeWidth={1.75} aria-hidden />
-            </span>
-            Earn yield
+    <div className="space-y-8 pb-20">
+      <header className="reveal-section reveal-d-1 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+            <Landmark
+              className="h-8 w-8 shrink-0 text-emerald-300/90"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            Earn
           </h1>
-          <p className="text-[15px] leading-relaxed text-[var(--text-muted)]">
+          <p className="mt-1 text-[var(--text-muted)]">
             Deposit USDC into{' '}
             <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span> and
             receive <span className="font-mono text-[13px]">rlUSDC</span>. Yield comes from borrower
-            origination fees — 60% lenders, 30% treasury, 10% reserve — accreting through the
-            exchange rate.
+            origination fees and accrues through the exchange rate.
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            {configuredChainLabel()}
+          </span>
           <Button variant="secondary" className="h-11 rounded-full px-6" asChild>
             <Link href="/earn/positions">My position</Link>
           </Button>
@@ -66,7 +70,7 @@ export default function EarnView() {
             <Link href="/faucet">Get test pUSD</Link>
           </Button>
         </div>
-      </section>
+      </header>
 
       <section className="reveal-section reveal-d-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricTile
@@ -143,7 +147,7 @@ export default function EarnView() {
         />
       </section>
 
-      <section className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-2">
+      <section className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-2">
         <DepositWithdrawCard
           wallet={wallet}
           position={position.data?.dto}

@@ -343,12 +343,12 @@ function GraceCountdownBanner({ loan, preview }: { loan: Loan; preview?: RepayPr
 
   if (expired) {
     return (
-      <section className="reveal-section reveal-d-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5">
-        <div className="flex items-start gap-3 text-sm text-rose-100">
+      <section className="reveal-section reveal-d-2 rounded-2xl border border-rose-300 bg-rose-50 p-5">
+        <div className="flex items-start gap-3 text-sm text-rose-900">
           <AlertTriangle className="mt-0.5 h-5 w-5" />
           <div>
             <p className="font-medium">Grace window expired</p>
-            <p className="mt-1 text-rose-200/90">
+            <p className="mt-1 text-rose-800">
               The keeper will trigger liquidation in the next polling cycle. Repayment is no longer
               accepted on-chain.
             </p>
@@ -361,8 +361,8 @@ function GraceCountdownBanner({ loan, preview }: { loan: Loan; preview?: RepayPr
   const tone = inGrace ? 'amber' : 'orange';
   const palette =
     tone === 'amber'
-      ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
-      : 'border-orange-500/40 bg-orange-500/10 text-orange-100';
+      ? 'border-amber-300 bg-amber-50 text-amber-900'
+      : 'border-orange-300 bg-orange-50 text-orange-900';
   return (
     <section className={`reveal-section reveal-d-2 rounded-2xl border p-5 ${palette}`}>
       <div className="flex items-start gap-3 text-sm">

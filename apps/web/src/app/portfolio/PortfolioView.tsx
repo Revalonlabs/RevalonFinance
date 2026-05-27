@@ -14,7 +14,6 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useLoans } from '@/hooks/useLoans';
 import { useFaucetStatus } from '@/hooks/useFaucet';
-import { useSystemStatus } from '@/hooks/useAdmin';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,7 +42,6 @@ export default function PortfolioView() {
   const faucetStatus = useFaucetStatus(wallet);
   const lender = useLenderPositionModel(wallet);
   const stats = usePoolStats();
-  const status = useSystemStatus();
   const loans = useLoans(wallet);
 
   const hasLenderPosition = !!lender.data && lender.data.rlUsdcBalance.isPositive();
@@ -324,7 +322,7 @@ export default function PortfolioView() {
               <Money variant="display" atomic={loanTotals.outstandingAtomic} />
             ) : (
               <span className="text-[clamp(1.25rem,2.5vw,1.75rem)] font-semibold tracking-tight text-[var(--green)]">
-                {status.data?.mode ?? 'NORMAL'}
+                NORMAL
               </span>
             )
           }

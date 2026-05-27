@@ -55,17 +55,17 @@ export function TestnetTools({ loans }: TestnetToolsProps) {
   const pendingLiquidation = loans.filter((l) => l.isLiquidating);
 
   return (
-    <section className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5 space-y-5">
+    <section className="space-y-5 rounded-lg border border-amber-200 bg-amber-50/70 p-5">
       <header className="flex items-start gap-3">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300/90" aria-hidden />
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden />
         <div>
-          <h2 className="text-base font-semibold text-amber-200">
+          <h2 className="text-base font-semibold text-amber-900">
             Testnet tools — bad-debt liquidation harness
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-amber-200/70">
+          <p className="mt-1 text-xs leading-relaxed text-amber-800/80">
             Disabled on Polygon mainnet (server returns 403 with{' '}
-            <code className="font-mono text-amber-200/90">testnet_only</code>). Each button submits
-            an on-chain tx via the API&apos;s keeper hot wallet.
+            <code className="font-mono text-amber-900">testnet_only</code>). Each button submits an
+            on-chain tx via the API&apos;s keeper hot wallet.
           </p>
         </div>
       </header>
@@ -73,11 +73,11 @@ export function TestnetTools({ loans }: TestnetToolsProps) {
       <GracePeriodControl />
 
       <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-amber-200/90">
+        <h3 className="text-sm font-semibold text-amber-900">
           Step 2 — Force matured loans to <span className="font-mono">overdue</span>
         </h3>
         {maturedActive.length === 0 ? (
-          <p className="text-xs text-amber-200/60">
+          <p className="text-xs text-amber-800/80">
             No matured Active loans found. Open a short-term loan via{' '}
             <code className="font-mono">/borrow</code> and wait for its maturity to pass first.
           </p>
@@ -91,12 +91,12 @@ export function TestnetTools({ loans }: TestnetToolsProps) {
       </div>
 
       <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-amber-200/90">
+        <h3 className="text-sm font-semibold text-amber-900">
           Step 3 — Drive executor (<span className="font-mono">openPlan</span> +{' '}
           <span className="font-mono">finalize</span>) on liquidation-pending loans
         </h3>
         {pendingLiquidation.length === 0 ? (
-          <p className="text-xs text-amber-200/60">
+          <p className="text-xs text-amber-800/80">
             No loans in <span className="font-mono">liquidation_pending</span>. After Step 2, wait
             for the keeper to fire <span className="font-mono">triggerLiquidation</span> (or shorten{' '}
             <span className="font-mono">gracePeriod</span> in Step 1) before this button appears.
@@ -140,17 +140,17 @@ function GracePeriodControl() {
   };
 
   return (
-    <div className="space-y-2 rounded-md border border-amber-500/20 bg-black/20 p-3">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200/90">
+    <div className="space-y-2 rounded-md border border-amber-200 bg-white/70 p-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900">
         <Timer className="h-4 w-4 shrink-0" aria-hidden /> Step 1 — Shorten on-chain grace period
       </h3>
-      <p className="text-xs text-amber-200/60">
+      <p className="text-xs text-amber-800/80">
         Lowers <span className="font-mono">RelayLoanManager.gracePeriod</span> so the keeper
         transitions Overdue → LiquidationPending within seconds instead of the 48h default.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="grow min-w-[180px]">
-          <Label htmlFor="grace-seconds" className="text-xs text-amber-200/80">
+          <Label htmlFor="grace-seconds" className="text-xs text-amber-900">
             New gracePeriod (seconds)
           </Label>
           <Input
@@ -198,12 +198,12 @@ function ForceOverdueButton({ loan }: { loan: LoanModel }) {
   };
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/20 bg-black/20 px-3 py-2">
-      <div className="min-w-0 text-xs text-amber-200/80">
-        <code className="font-mono text-amber-100/90" title={loan.id}>
+    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white/70 px-3 py-2">
+      <div className="min-w-0 text-xs text-amber-900">
+        <code className="font-mono text-amber-950" title={loan.id}>
           {shortHash(loan.id)}
         </code>
-        <span className="ml-2 text-amber-200/60">matured {loan.maturityDate.toLocaleString()}</span>
+        <span className="ml-2 text-amber-800/80">matured {loan.maturityDate.toLocaleString()}</span>
       </div>
       <Button
         type="button"
@@ -255,12 +255,12 @@ function ExecutePlanButton({ loan }: { loan: LoanModel }) {
   };
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/20 bg-black/20 px-3 py-2">
-      <div className="min-w-0 text-xs text-amber-200/80">
-        <code className="font-mono text-amber-100/90" title={loan.id}>
+    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white/70 px-3 py-2">
+      <div className="min-w-0 text-xs text-amber-900">
+        <code className="font-mono text-amber-950" title={loan.id}>
           {shortHash(loan.id)}
         </code>
-        <span className="ml-2 text-amber-200/60">
+        <span className="ml-2 text-amber-800/80">
           outstanding {loan.outstandingDebt.format({ decimals: 2 })} USDC
         </span>
       </div>

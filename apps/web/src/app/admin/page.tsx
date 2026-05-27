@@ -53,7 +53,7 @@ export default function AdminPage() {
           <Shield className="h-8 w-8 shrink-0 text-emerald-300/80" aria-hidden />
           Admin
         </h1>
-        <p className="text-revalon-300/80 mt-1">
+        <p className="mt-1 text-[var(--text-muted)]">
           Operational console — system status, allowlist, audit, shadow analyses.
         </p>
       </header>
@@ -105,25 +105,25 @@ export default function AdminPage() {
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Polymarket markets allowlist</h2>
-          <span className="text-xs text-revalon-300/60">
+          <span className="text-xs text-[var(--text-faint)]">
             {markets.data?.markets?.length ?? 0} active
           </span>
         </div>
-        <div className="px-5 pt-4 text-sm text-revalon-300/80 space-y-2">
+        <div className="space-y-2 px-5 pt-4 text-sm text-[var(--text-muted)]">
           <p>
             Portfolio and borrow flows only price CTF positions for{' '}
-            <strong className="text-revalon-200">active</strong> markets in this table. After the
+            <strong className="text-[var(--text)]">active</strong> markets in this table. After the
             sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
-            <strong className="text-revalon-200">add markets manually</strong> (e.g. for MockCTF
+            <strong className="text-[var(--text)]">add markets manually</strong> (e.g. for MockCTF
             test markets on Amoy).
           </p>
-          <ul className="list-disc pl-5 space-y-1 text-xs text-revalon-300/70">
+          <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--text-faint)]">
             <li>
               <strong>Condition ID</strong> — Gnosis Conditional Tokens{' '}
               <span className="mono">prepareCondition</span> hash (bytes32). On Polymarket Gamma,
               each market exposes <span className="mono">conditionId</span>; see{' '}
               <a
-                className="text-revalon-400 underline"
+                className="text-[var(--blue)] underline"
                 href="https://docs.polymarket.com/developers/gamma-markets-api/get-markets"
                 target="_blank"
                 rel="noreferrer"
@@ -198,7 +198,7 @@ export default function AdminPage() {
         ) : null}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+            <thead className="text-xs uppercase tracking-wider text-[var(--text-faint)]">
               <tr>
                 <th className="text-left p-4">Title</th>
                 <th className="text-left p-4">Condition</th>
@@ -233,13 +233,13 @@ export default function AdminPage() {
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Active drift alerts</h2>
-          <span className="text-xs text-revalon-300/60">
+          <span className="text-xs text-[var(--text-faint)]">
             {driftAlerts.data?.alerts?.length ?? 0} unresolved
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+            <thead className="text-xs uppercase tracking-wider text-[var(--text-faint)]">
               <tr>
                 <th className="text-left p-4">Loan</th>
                 <th className="text-left p-4">Borrower</th>
@@ -271,7 +271,7 @@ export default function AdminPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6} className="p-4 text-revalon-300/60 text-center">
+                  <td colSpan={6} className="p-4 text-center text-[var(--text-faint)]">
                     No active drift alerts.
                   </td>
                 </tr>
@@ -284,7 +284,7 @@ export default function AdminPage() {
       <section className="card card-padded">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Category utilisation</h2>
-          <span className="text-xs text-revalon-300/60">
+          <span className="text-xs text-[var(--text-faint)]">
             One unified pool · per-category caps from pool_category_state
           </span>
         </div>
@@ -296,7 +296,7 @@ export default function AdminPage() {
                 <div key={c.Category} className="rounded-lg border border-revalon-line/50 p-3">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-[var(--text)] capitalize">{c.Category}</span>
-                    <span className="mono text-xs text-revalon-300/70">cap {max}%</span>
+                    <span className="mono text-xs text-[var(--text-faint)]">cap {max}%</span>
                   </div>
                   <div className="mt-2 h-2 w-full rounded-full bg-revalon-line/30 overflow-hidden">
                     <div
@@ -304,21 +304,21 @@ export default function AdminPage() {
                       style={{ width: `${Math.min(100, c.MaxPctBPS / 100)}%` }}
                     />
                   </div>
-                  <div className="mt-2 text-xs text-revalon-300/70 mono">
+                  <div className="mono mt-2 text-xs text-[var(--text-faint)]">
                     Outstanding: {c.OutstandingAtomic} (atomic)
                   </div>
                 </div>
               );
             })
           ) : (
-            <div className="text-revalon-300/60 text-sm">Loading category state…</div>
+            <div className="text-sm text-[var(--text-faint)]">Loading category state…</div>
           )}
         </div>
       </section>
 
       <section className="card card-padded">
         <h2 className="text-lg font-semibold text-[var(--text)]">Shadow analyse</h2>
-        <p className="text-revalon-300/70 text-sm mt-1">
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
           Run the underwriting decomposition without writing a quote. Useful for verifying
           borrowers&apos; positions before whitelisting markets.
         </p>
@@ -359,13 +359,13 @@ export default function AdminPage() {
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-[var(--text)]">Audit events</h2>
-          <span className="text-xs text-revalon-300/60">
+          <span className="text-xs text-[var(--text-faint)]">
             {audit.data?.events?.length ?? 0} recent
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
+            <thead className="text-xs uppercase tracking-wider text-[var(--text-faint)]">
               <tr>
                 <th className="text-left p-4">Type</th>
                 <th className="text-left p-4">Actor</th>
@@ -398,7 +398,7 @@ export default function AdminPage() {
 
 function AdminError({ text }: { text: string }) {
   return (
-    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200">
+    <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
       {text}
     </div>
   );
@@ -407,7 +407,7 @@ function AdminError({ text }: { text: string }) {
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="card card-padded">
-      <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
+      <div className="text-xs uppercase tracking-wider text-[var(--text-faint)]">{label}</div>
       <div className="mt-2 text-lg text-[var(--text)]">{value}</div>
     </div>
   );

@@ -107,7 +107,7 @@ export default function FaucetPage() {
             <Droplets className="h-8 w-8 shrink-0 text-emerald-300/90" aria-hidden />
             Testnet faucet
           </h1>
-          <p className="mt-1 text-revalon-300/80 max-w-2xl">
+          <p className="mt-1 text-[var(--text-muted)] max-w-2xl">
             Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket YES/NO positions for
             each allowlisted market. Everything is free, on Polygon Amoy, and resets every 24 hours.
           </p>

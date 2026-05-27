@@ -190,20 +190,27 @@ export default function BorrowPage() {
   const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
 
   return (
-    <div className="space-y-10 pb-20">
-      <section className="reveal-section reveal-d-1 space-y-3">
-        <p className="eyebrow">{configuredChainLabel()}</p>
-        <h1 className="flex flex-wrap items-center gap-3 text-4xl font-semibold tracking-tight text-[var(--text)] md:text-5xl">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
-            <HandCoins className="h-6 w-6" strokeWidth={1.75} aria-hidden />
-          </span>
-          Borrow
-        </h1>
-        <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--text-muted)]">
-          Draw USDC against floor pairs without unwinding your thesis. Choose principal and term —
-          we sign a single-use quote; you settle on-chain in one flow.
-        </p>
-      </section>
+    <div className="space-y-8 pb-20">
+      <header className="reveal-section reveal-d-1 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+            <HandCoins
+              className="h-8 w-8 shrink-0 text-emerald-300/90"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            Borrow
+          </h1>
+          <p className="mt-1 max-w-2xl text-[var(--text-muted)]">
+            Draw USDC against floor pairs without unwinding your thesis. Choose principal and term,
+            then settle the signed quote on-chain in one flow.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          {configuredChainLabel()}
+        </span>
+      </header>
 
       {activeLoanCount > 0 ? (
         <section className="reveal-section reveal-d-2">
@@ -274,7 +281,7 @@ export default function BorrowPage() {
         </Card>
       </section>
 
-      <div className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card className={surfacePremium}>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-4">
             <CardTitle className="text-lg font-semibold tracking-tight">Loan parameters</CardTitle>
