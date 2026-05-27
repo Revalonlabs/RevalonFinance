@@ -59,7 +59,7 @@ export default defineConfig({
     command: 'PORT=3001 pnpm exec next dev --turbopack -p 3001',
     url: 'http://localhost:3001',
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 120_000,
     stdout: 'ignore',
     stderr: 'pipe',
     env: {
@@ -76,6 +76,10 @@ export default defineConfig({
       NEXT_PUBLIC_GTM_ID: 'GTM-XXXXXXX', // template placeholder — should NOT inject GTM
       NEXT_PUBLIC_HOTJAR_ID: 'YOUR_HOTJAR_ID', // garbage — should NOT inject Hotjar
       NEXT_PUBLIC_CONTENTSQUARE_UXA_URL: '',
+      // E2E mocks the API and never redeems invites — skip the private-beta gate.
+      NEXT_PUBLIC_BETA_GATE_DISABLED: '1',
+      NEXT_PUBLIC_E2E_BYPASS_AUTH: '1',
+      E2E_SKIP_RSC_PREFETCH: '1',
     },
   },
 });

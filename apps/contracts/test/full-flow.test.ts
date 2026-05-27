@@ -35,6 +35,7 @@ describe('Revalon end-to-end flow', () => {
       admin.address,
       admin.address,
       admin.address,
+      admin.address,
     );
 
     const vault: RelayVault = await new RelayVault__factory(admin).deploy(
@@ -84,6 +85,7 @@ describe('Revalon end-to-end flow', () => {
 
     // policy signer = admin
     await registry.setPolicySigner(admin.address);
+    await registry.addToAllowlist(borrower.address);
 
     // ── Lender deposits 5,000 pUSD ───────────────────────────
     const seed = 5_000n * 1_000_000n;

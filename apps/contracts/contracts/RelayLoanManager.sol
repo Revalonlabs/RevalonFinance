@@ -275,6 +275,8 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     // (6) System operational
     RelayPolicyRegistry.SystemMode mode = policyRegistry.systemMode();
     if (mode != RelayPolicyRegistry.SystemMode.NORMAL) revert WrongMode();
+    // Private beta: on-chain borrower allowlist (no API/invite bypass).
+    if (!policyRegistry.isBorrowerAllowlisted(msg.sender)) revert WrongBorrower();
     // (1) Quote not expired
     if (q.expiresAt <= block.timestamp) revert QuoteExpired();
     // (4) Correct borrower

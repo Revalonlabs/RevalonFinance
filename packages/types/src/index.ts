@@ -7,3 +7,4 @@ export * from './liquidation';
 export * from './admin';
 export * from './faucet';
 export * from './schemas';
+export * from './invite';

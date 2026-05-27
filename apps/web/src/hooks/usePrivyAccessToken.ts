@@ -2,6 +2,7 @@
 
 import { usePrivy } from '@privy-io/react-auth';
 import { useEffect, useState } from 'react';
+import { isE2eBypassAuth } from '@/lib/e2e';
 
 /**
  * True once Privy reports a non-null access token for this session.
@@ -26,5 +27,6 @@ export function useHasUsableAccessToken(): boolean {
     };
   }, [authenticated, ready, getAccessToken]);
 
+  if (isE2eBypassAuth()) return true;
   return has;
 }

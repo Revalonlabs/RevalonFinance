@@ -307,14 +307,14 @@ type StepExecutedEvent struct {
 
 // PlanFinalizedEvent mirrors RelayLiquidationExecutor.PlanFinalized.
 type PlanFinalizedEvent struct {
-	LoanID                string
-	TotalRecoveredAtomic  string
-	OpsFeeAtomic          string
-	SurplusAtomic         string
-	LenderHaircutAtomic   string
-	BadDebt               bool
-	TxHash                string
-	BlockNumber           uint64
+	LoanID               string
+	TotalRecoveredAtomic string
+	OpsFeeAtomic         string
+	SurplusAtomic        string
+	LenderHaircutAtomic  string
+	BadDebt              bool
+	TxHash               string
+	BlockNumber          uint64
 }
 
 // BadDebtEvent mirrors RelayLendingPool.BadDebtAbsorbed.

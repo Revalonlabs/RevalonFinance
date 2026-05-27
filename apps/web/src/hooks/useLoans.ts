@@ -12,6 +12,7 @@ import type {
 } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
+import { isE2eBypassAuth } from '@/lib/e2e';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 import { track } from '@/lib/analytics';
@@ -62,13 +63,14 @@ export function useLoans(address: string | undefined) {
 export function useLoan(loanId: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  const authOk = isE2eBypassAuth() || (authenticated && hasToken);
   // Detail page polls at 2s while a repay (or other state transition) is
   // settling. Once the API returns `closed_*` we clear the settling flag
   // and the query falls back to "no auto refetch".
   const settling = useIsLoanSettling(loanId);
   return useQuery({
     queryKey: ['loan', loanId],
-    enabled: !!loanId && authenticated && hasToken,
+    enabled: !!loanId && authOk,
     queryFn: () => Loans.getLoan(getClient(), loanId!),
     refetchInterval: (query) => {
       const state = query.state.data?.state;
@@ -89,10 +91,11 @@ export function useLoan(loanId: string | undefined) {
 export function useRepayPreview(loanId: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
+  const authOk = isE2eBypassAuth() || (authenticated && hasToken);
   const settling = useIsLoanSettling(loanId);
   return useQuery({
     queryKey: ['repay-preview', loanId],
-    enabled: !!loanId && authenticated && hasToken,
+    enabled: !!loanId && authOk,
     queryFn: () => Loans.getRepayPreview(getClient(), loanId!),
     refetchInterval: settling ? 2_000 : false,
   });

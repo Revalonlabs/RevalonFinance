@@ -1,0 +1,55 @@
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { getClient } from '@/lib/api';
+import { getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
+import { Invites } from '@revalon/sdk';
+
+const PUBLIC_PREFIXES = ['/beta', '/api', '/_next', '/favicon', '/robots', '/sitemap'];
+
+function isPublicPath(pathname: string | null): boolean {
+  if (!pathname) return true;
+  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+export function BetaGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const skipGate = useMemo(() => !isBetaGateEnabled() || isPublicPath(pathname), [pathname]);
+  const [verified, setVerified] = useState<boolean | null>(() => (skipGate ? true : null));
+
+  useEffect(() => {
+    if (skipGate) return;
+
+    const token = getBetaAccessToken();
+    if (!token) {
+      router.replace('/beta');
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        await Invites.verifyBetaToken(getClient(), token);
+        if (!cancelled) setVerified(true);
+      } catch {
+        if (!cancelled) router.replace('/beta');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [skipGate, pathname, router]);
+
+  const ready = skipGate || verified === true;
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-sm text-[var(--text-muted)]">
+        Checking beta access…
+      </div>
+    );
+  }
+  return <>{children}</>;
+}

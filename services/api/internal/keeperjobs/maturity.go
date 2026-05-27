@@ -78,9 +78,9 @@ func NewMaturityChecker(
 
 // Tick performs one maturity-check pass. Returns counts for observability.
 type TickStats struct {
-	MarkedOverdue       int
+	MarkedOverdue        int
 	TriggeredLiquidation int
-	Errors              int
+	Errors               int
 }
 
 func (m *MaturityChecker) Tick(ctx context.Context) (TickStats, error) {

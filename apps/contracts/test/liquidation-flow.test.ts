@@ -61,6 +61,7 @@ async function deployStack(graceSeconds: number = GRACE_SECONDS): Promise<Wired>
     admin.address,
     admin.address,
     admin.address,
+    admin.address,
   );
   const vault = await new RelayVault__factory(admin).deploy(
     admin.address,
@@ -103,6 +104,7 @@ async function deployStack(graceSeconds: number = GRACE_SECONDS): Promise<Wired>
   await lm.grantRole(await lm.KEEPER_ROLE(), admin.address);
 
   await registry.setPolicySigner(admin.address);
+  await registry.addToAllowlist(borrower.address);
 
   // Seed lender pool with 10,000 pUSD
   const seed = 10_000n * 1_000_000n;

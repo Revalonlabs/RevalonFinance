@@ -7,3 +7,4 @@ export * as Kalshi from './kalshi';
 export * as Admin from './admin';
 export * as Faucet from './faucet';
 export * as Profile from './profile';
+export * as Invites from './invites';

@@ -36,14 +36,18 @@ func AbortJSON(c *gin.Context, e *APIError) {
 }
 
 // AbortFromError converts an arbitrary error to an APIError (500 if unknown) and
-// writes it. Always logs the underlying error via the supplied function.
+// writes it. Internal details are never returned to clients in production.
 func AbortFromError(c *gin.Context, err error, fallback string) {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		AbortJSON(c, apiErr)
 		return
 	}
-	AbortJSON(c, New(http.StatusInternalServerError, "internal", fallback))
+	msg := fallback
+	if gin.Mode() == gin.DebugMode && err != nil {
+		msg = err.Error()
+	}
+	AbortJSON(c, New(http.StatusInternalServerError, "internal", msg))
 }
 
 // Common errors.

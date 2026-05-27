@@ -155,7 +155,12 @@ async function main() {
     console.log(`RelayPolicyRegistry (cached): ${registryAddress}`);
   } else {
     const Registry = await ethers.getContractFactory('RelayPolicyRegistry');
-    const registry = await Registry.deploy(deployer.address, deployer.address, deployer.address);
+    const registry = await Registry.deploy(
+      deployer.address,
+      deployer.address,
+      deployer.address,
+      deployer.address,
+    );
     await registry.waitForDeployment();
     registryAddress = await registry.getAddress();
     d.contracts.RelayPolicyRegistry = registryAddress;

@@ -13,6 +13,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 	"github.com/revalon/api/internal/drift"
 	"github.com/revalon/api/internal/faucet"
 	"github.com/revalon/api/internal/httpapi"
+	"github.com/revalon/api/internal/invites"
 	"github.com/revalon/api/internal/kalshi"
 	"github.com/revalon/api/internal/lendingpool"
 	"github.com/revalon/api/internal/liquidation"
@@ -36,6 +38,7 @@ import (
 	"github.com/revalon/api/internal/markets"
 	"github.com/revalon/api/internal/marketsync"
 	"github.com/revalon/api/internal/middleware"
+	"github.com/revalon/api/internal/monitoring"
 	"github.com/revalon/api/internal/portfolio"
 	"github.com/revalon/api/internal/quotes"
 	"github.com/revalon/api/internal/reconciler"
@@ -100,7 +103,14 @@ func main() {
 	if err != nil {
 		log.Fatal("privy", zap.Error(err))
 	}
+	alerter := monitoring.NewAlerter(cfg.SecurityWebhookURL, log)
 	rateLimiter := middleware.NewRateLimiter(rdb)
+	rateLimiter.SetProbeHandler(func(bucket, key string, count int) {
+		if count < 10 {
+			return
+		}
+		alerter.Notify(rootCtx, "P1", "Rate limit probe", fmt.Sprintf("%s %s hit %d times", bucket, key, count))
+	})
 
 	marketsStore := markets.NewStore(pool)
 	loansStore := loans.NewStore(pool)
@@ -209,6 +219,20 @@ func main() {
 		}
 	}
 
+	var inviteSvc *invites.Service
+	if cfg.InviteSigningKey != "" {
+		var allowlist invites.AllowlistWriter
+		if keeperWallet != nil {
+			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: keeperWallet}
+		}
+		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist)
+		log.Info("private-beta invites enabled")
+	} else {
+		log.Warn("INVITE_SIGNING_KEY unset — invite redemption disabled")
+	}
+
+	go monitoring.NewVaultReconciler(pool, chainClient, alerter, log).Run(rootCtx)
+
 	router := httpapi.Build(httpapi.Deps{
 		Cfg:          cfg,
 		Log:          log,
@@ -230,6 +254,7 @@ func main() {
 		KeeperWallet: keeperWallet,
 		UserProfiles: userprofile.NewStore(pool),
 		Streams:      streamsHub,
+		Invites:      inviteSvc,
 	})
 
 	srv := &http.Server{

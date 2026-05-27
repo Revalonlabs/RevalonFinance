@@ -10,11 +10,15 @@
 import { HydrationBoundary } from '@tanstack/react-query';
 
 import { getServerSidePrivyToken, getServerSideWalletAddress } from '@/lib/auth/server';
+import { isE2eSkipRscPrefetch } from '@/lib/e2e';
 import { prefetchEarn } from '@/lib/prefetch/server';
 
 import EarnView from './EarnView';
 
 export default async function EarnPage() {
+  if (isE2eSkipRscPrefetch()) {
+    return <EarnView />;
+  }
   const [address, token] = await Promise.all([
     getServerSideWalletAddress(),
     getServerSidePrivyToken(),

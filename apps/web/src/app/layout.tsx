@@ -4,6 +4,7 @@ import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
 import { Shell } from '@/components/Shell';
+import { BetaGate } from '@/components/BetaGate';
 import { Ga4RouteChangeTracker } from '@/components/Ga4RouteChangeTracker';
 import { GoogleTagManager } from '@next/third-parties/google';
 
@@ -223,7 +224,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ) : null}
         <Providers>
           {GA_ID ? <Ga4RouteChangeTracker measurementId={GA_ID} /> : null}
-          <Shell>{children}</Shell>
+          <Shell>
+            <BetaGate>{children}</BetaGate>
+          </Shell>
         </Providers>
       </body>
     </html>

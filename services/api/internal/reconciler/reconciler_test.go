@@ -230,10 +230,10 @@ func TestOnPlanOpened_StepExecuted_PlanFinalized(t *testing.T) {
 	// PlanOpened (indexed: loanId, borrower; data: 4 uint256)
 	plan := packEvent(t, contracts.LiquidationExecutorABI, "PlanOpened",
 		[]common.Hash{loanIDHash("05"), addressTopic(borrower)},
-		big.NewInt(105000000),                 // outstandingDebt
-		big.NewInt(500000),                    // opsFlatFee
-		big.NewInt(500),                       // opsResidualPctBps
-		big.NewInt(time.Now().Unix()),         // createdAt
+		big.NewInt(105000000),         // outstandingDebt
+		big.NewInt(500000),            // opsFlatFee
+		big.NewInt(500),               // opsResidualPctBps
+		big.NewInt(time.Now().Unix()), // createdAt
 	)
 	plan.TxHash = common.HexToHash("0x" + strings.Repeat("1", 64))
 	if err := r.onPlanOpened(ctx, plan); err != nil {
@@ -251,11 +251,11 @@ func TestOnPlanOpened_StepExecuted_PlanFinalized(t *testing.T) {
 	conditionID := common.HexToHash("0xC1")
 	step := packEvent(t, contracts.LiquidationExecutorABI, "StepExecuted",
 		[]common.Hash{loanIDHash("05"), uintTopic(0)},
-		uint8(0),               // stepType = merge
-		[32]byte(conditionID),  // conditionId
-		big.NewInt(50000000),   // amount
-		big.NewInt(50000000),   // actualRecovery
-		uint8(2),               // state = succeeded
+		uint8(0),              // stepType = merge
+		[32]byte(conditionID), // conditionId
+		big.NewInt(50000000),  // amount
+		big.NewInt(50000000),  // actualRecovery
+		uint8(2),              // state = succeeded
 	)
 	step.TxHash = common.HexToHash("0x" + strings.Repeat("2", 64))
 	step.Index = 0

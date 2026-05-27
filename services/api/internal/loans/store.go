@@ -46,14 +46,14 @@ type LoanRecord struct {
 	PolicyVersion         uint64          `json:"policyVersion"`
 
 	// Grace + liquidation accounting (populated post-maturity).
-	GracePeriodEndsAt      *int64  `json:"gracePeriodEndsAt,omitempty"`
-	GracePeriodSeconds     int     `json:"gracePeriodSeconds,omitempty"`
-	BadDebt                bool    `json:"badDebt,omitempty"`
-	RecoveredUsdcAtomic    *string `json:"recoveredUsdcAtomic,omitempty"`
-	OpsFeeAtomic           *string `json:"opsFeeAtomic,omitempty"`
-	SurplusReturnedAtomic  *string `json:"surplusReturnedAtomic,omitempty"`
-	LenderHaircutAtomic    *string `json:"lenderHaircutAtomic,omitempty"`
-	ReserveDrawnAtomic     *string `json:"reserveDrawnAtomic,omitempty"`
+	GracePeriodEndsAt     *int64  `json:"gracePeriodEndsAt,omitempty"`
+	GracePeriodSeconds    int     `json:"gracePeriodSeconds,omitempty"`
+	BadDebt               bool    `json:"badDebt,omitempty"`
+	RecoveredUsdcAtomic   *string `json:"recoveredUsdcAtomic,omitempty"`
+	OpsFeeAtomic          *string `json:"opsFeeAtomic,omitempty"`
+	SurplusReturnedAtomic *string `json:"surplusReturnedAtomic,omitempty"`
+	LenderHaircutAtomic   *string `json:"lenderHaircutAtomic,omitempty"`
+	ReserveDrawnAtomic    *string `json:"reserveDrawnAtomic,omitempty"`
 }
 
 // PendingLoanOpen is an openLoan tx we have recorded before the reconciler
@@ -290,26 +290,26 @@ type RepayPreview struct {
 	// RelayLoanManager.sol:381). We expose it here so the repay modal can
 	// switch the active wagmi wallet to the right Privy-linked wallet
 	// (MetaMask, embedded, or otherwise) before broadcasting.
-	BorrowerAddress         string  `json:"borrowerAddress"`
-	LoanState               string  `json:"loanState"`
-	OutstandingDebtAtomic   string  `json:"outstandingDebtAtomic"`
-	OpsFeeAtomic            string  `json:"opsFeeAtomic"`
-	TotalRepayAtomic        string  `json:"totalRepayAtomic"`
-	BorrowerBalanceAtomic   string  `json:"borrowerBalanceAtomic"`
-	BorrowerAllowanceAtomic string  `json:"borrowerAllowanceAtomic"`
-	RequiredAllowanceAtomic string  `json:"requiredAllowanceAtomic"`
-	NeedsApproval           bool    `json:"needsApproval"`
-	HasSufficientBalance    bool    `json:"hasSufficientBalance"`
-	SettlementAsset         string  `json:"settlementAsset"`
-	VaultAddress            string  `json:"vaultAddress"`
-	LoanManagerAddress      string  `json:"loanManagerAddress"`
-	Repayable               bool    `json:"repayable"`
-	BlockedReason           string  `json:"blockedReason,omitempty"`
-	InGracePeriod           bool    `json:"inGracePeriod"`
-	GracePeriodEndsAt       *int64  `json:"gracePeriodEndsAt,omitempty"`
-	SecondsToGraceEnd       *int64  `json:"secondsToGraceEnd,omitempty"`
-	MaturityTs              int64   `json:"maturityTs"`
-	NowUnix                 int64   `json:"nowUnix"`
+	BorrowerAddress         string `json:"borrowerAddress"`
+	LoanState               string `json:"loanState"`
+	OutstandingDebtAtomic   string `json:"outstandingDebtAtomic"`
+	OpsFeeAtomic            string `json:"opsFeeAtomic"`
+	TotalRepayAtomic        string `json:"totalRepayAtomic"`
+	BorrowerBalanceAtomic   string `json:"borrowerBalanceAtomic"`
+	BorrowerAllowanceAtomic string `json:"borrowerAllowanceAtomic"`
+	RequiredAllowanceAtomic string `json:"requiredAllowanceAtomic"`
+	NeedsApproval           bool   `json:"needsApproval"`
+	HasSufficientBalance    bool   `json:"hasSufficientBalance"`
+	SettlementAsset         string `json:"settlementAsset"`
+	VaultAddress            string `json:"vaultAddress"`
+	LoanManagerAddress      string `json:"loanManagerAddress"`
+	Repayable               bool   `json:"repayable"`
+	BlockedReason           string `json:"blockedReason,omitempty"`
+	InGracePeriod           bool   `json:"inGracePeriod"`
+	GracePeriodEndsAt       *int64 `json:"gracePeriodEndsAt,omitempty"`
+	SecondsToGraceEnd       *int64 `json:"secondsToGraceEnd,omitempty"`
+	MaturityTs              int64  `json:"maturityTs"`
+	NowUnix                 int64  `json:"nowUnix"`
 }
 
 // RepayContext bundles chain-derived state needed by BuildRepayPreview. The
@@ -732,13 +732,13 @@ func (s *Store) MarkLiquidationTriggered(ctx context.Context, loanID string, tri
 // LiquidationOutcome captures the final accounting numbers the reconciler
 // extracts from LoanClosedByLiquidation events.
 type LiquidationOutcome struct {
-	RecoveredUsdcAtomic   string
-	OpsFeeAtomic          string
-	SurplusToBorrower     string
-	LenderHaircutAtomic   string
-	BadDebt               bool
-	ClosedTxHash          string
-	BlockNumber           uint64
+	RecoveredUsdcAtomic string
+	OpsFeeAtomic        string
+	SurplusToBorrower   string
+	LenderHaircutAtomic string
+	BadDebt             bool
+	ClosedTxHash        string
+	BlockNumber         uint64
 }
 
 // MarkLiquidated transitions a loan to closed_liquidated (or closed_bad_debt).

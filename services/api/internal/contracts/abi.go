@@ -266,7 +266,12 @@ const policyRegistryABIJSON = `[
   {"type":"function","name":"minLoanTermSeconds","stateMutability":"view","inputs":[],"outputs":[{"type":"uint64"}]},
   {"type":"function","name":"maxLoanTermSeconds","stateMutability":"view","inputs":[],"outputs":[{"type":"uint64"}]},
   {"type":"function","name":"kalshiSecurityDepositBps","stateMutability":"view","inputs":[],"outputs":[{"type":"uint256"}]},
-  {"type":"function","name":"kalshiFeePremiumBps","stateMutability":"view","inputs":[],"outputs":[{"type":"uint16"}]}
+  {"type":"function","name":"kalshiFeePremiumBps","stateMutability":"view","inputs":[],"outputs":[{"type":"uint16"}]},
+  {"type":"function","name":"allowlistRequired","stateMutability":"view","inputs":[],"outputs":[{"type":"bool"}]},
+  {"type":"function","name":"betaAllowlist","stateMutability":"view","inputs":[{"name":"borrower","type":"address"}],"outputs":[{"type":"bool"}]},
+  {"type":"function","name":"isBorrowerAllowlisted","stateMutability":"view","inputs":[{"name":"borrower","type":"address"}],"outputs":[{"type":"bool"}]},
+  {"type":"function","name":"addToAllowlist","stateMutability":"nonpayable","inputs":[{"name":"borrower","type":"address"}],"outputs":[]},
+  {"type":"function","name":"removeFromAllowlist","stateMutability":"nonpayable","inputs":[{"name":"borrower","type":"address"}],"outputs":[]}
 ]`
 
 const liquidationExecutorABIJSON = `[

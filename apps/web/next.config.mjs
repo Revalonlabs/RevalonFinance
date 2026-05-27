@@ -50,19 +50,40 @@ const nextConfig = {
   // and breaks HMR + RSC. Allow both loopback aliases explicitly.
   allowedDevOrigins: ['localhost', '127.0.0.1', '192.168.29.122'],
 
-  // ── Security headers — spec §15 Frontend Security ───────────────────
-  // We deliberately do NOT add a strict CSP yet because Privy + wagmi pull
-  // in inline scripts at runtime; tightening CSP is its own follow-up task
-  // (track with a Sentry CSP report endpoint first to enumerate violations).
+  // ── Security headers — DevSecOps plan Layer 5 ─────────────────────────
   async headers() {
+    const connectSrc = [
+      "'self'",
+      'https://auth.privy.io',
+      'https://api.privy.io',
+      'wss://relay.walletconnect.com',
+      'wss://relay.walletconnect.org',
+      'https://explorer-api.walletconnect.com',
+      'https://polygon-amoy.g.alchemy.com',
+      'https://polygon-mainnet.g.alchemy.com',
+      'https://*.sentry.io',
+    ].join(' ');
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://auth.privy.io https://www.googletagmanager.com https://www.google-analytics.com https://t.contentsquare.net",
+      `connect-src ${connectSrc}`,
+      "img-src 'self' data: blob: https:",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      'frame-src https://auth.privy.io',
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+    ].join('; ');
     return [
       {
         source: '/(.*)',
         headers: [
+          { key: 'Content-Security-Policy', value: csp },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
         ],
       },
     ];

@@ -21,6 +21,8 @@ import {AccessControl} from '@openzeppelin/contracts/access/AccessControl.sol';
 contract RelayPolicyRegistry is AccessControl {
   bytes32 public constant GOVERNANCE_ROLE = keccak256('GOVERNANCE_ROLE');
   bytes32 public constant EMERGENCY_ROLE = keccak256('EMERGENCY_ROLE');
+  /// @notice Beta ops: add/remove borrower allowlist entries (keeper hot wallet in testnet).
+  bytes32 public constant BETA_OPS_ROLE = keccak256('BETA_OPS_ROLE');
 
   enum SystemMode {
     NORMAL,
@@ -61,6 +63,11 @@ contract RelayPolicyRegistry is AccessControl {
 
   string public pauseReason;
 
+  /// @dev Private-beta borrower gate. When `allowlistRequired` is true, only
+  /// allowlisted addresses may open loans (enforced in RelayLoanManager).
+  mapping(address => bool) public betaAllowlist;
+  bool public allowlistRequired;
+
   event PolicySignerUpdated(
     address indexed oldSigner,
     address indexed newSigner,
@@ -84,12 +91,15 @@ contract RelayPolicyRegistry is AccessControl {
   );
   event KalshiParamsUpdated(uint256 securityDepositBps, uint16 feePremiumBps, uint64 newVersion);
   event FeeTiersUpdated(uint64 newVersion);
+  event BorrowerAllowlisted(address indexed borrower);
+  event BorrowerRemovedFromAllowlist(address indexed borrower);
+  event AllowlistRequiredUpdated(bool required, uint64 newVersion);
 
   error InvalidLTV();
   error InvalidTerm();
   error InvalidCap();
 
-  constructor(address admin, address governance, address emergency) {
+  constructor(address admin, address governance, address emergency, address betaOps) {
     require(
       admin != address(0) && governance != address(0) && emergency != address(0),
       'PolicyRegistry: zero addr'
@@ -97,6 +107,9 @@ contract RelayPolicyRegistry is AccessControl {
     _grantRole(DEFAULT_ADMIN_ROLE, admin);
     _grantRole(GOVERNANCE_ROLE, governance);
     _grantRole(EMERGENCY_ROLE, emergency);
+    if (betaOps != address(0)) {
+      _grantRole(BETA_OPS_ROLE, betaOps);
+    }
 
     ltvFloorBps = 8500;
     ltvRiskBps = 2500;
@@ -112,6 +125,7 @@ contract RelayPolicyRegistry is AccessControl {
     kalshiFeePremiumBps = 50;
     systemMode = SystemMode.NORMAL;
     policyVersion = 1;
+    allowlistRequired = true;
 
     // Default tiers per system design §7.2:
     //  Tier 1 — Floor heavy: floorShare ≥ 80% & term ≤ 30d  → 0.5%
@@ -199,6 +213,29 @@ contract RelayPolicyRegistry is AccessControl {
     systemMode = mode;
     pauseReason = reason;
     emit SystemModeUpdated(mode, reason, _bumpVersion());
+  }
+
+  /* ───────────────────  PRIVATE BETA ALLOWLIST  ─────────────────── */
+
+  function addToAllowlist(address borrower) external onlyRole(BETA_OPS_ROLE) {
+    require(borrower != address(0), 'PolicyRegistry: zero borrower');
+    betaAllowlist[borrower] = true;
+    emit BorrowerAllowlisted(borrower);
+  }
+
+  function removeFromAllowlist(address borrower) external onlyRole(BETA_OPS_ROLE) {
+    betaAllowlist[borrower] = false;
+    emit BorrowerRemovedFromAllowlist(borrower);
+  }
+
+  function setAllowlistRequired(bool required) external onlyRole(GOVERNANCE_ROLE) {
+    allowlistRequired = required;
+    emit AllowlistRequiredUpdated(required, _bumpVersion());
+  }
+
+  function isBorrowerAllowlisted(address borrower) external view returns (bool) {
+    if (!allowlistRequired) return true;
+    return betaAllowlist[borrower];
   }
 
   /* ───────────────────  VIEWS  ─────────────────── */

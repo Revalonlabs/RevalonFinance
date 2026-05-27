@@ -89,7 +89,15 @@ export async function installApiMocks(page: Page) {
       },
     });
   });
-  await page.route('**/api/v1/loans/**', async (route) => {
+  // List endpoint only — do not shadow GET /api/v1/loans/:loanId (specs add their own mocks).
+  await page.route(/\/api\/v1\/loans(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
     await route.fulfill({ status: 200, json: { loans: [], pendingOpens: [] } });
+  });
+  await page.route(/\/api\/v1\/loans\/0x[a-fA-F0-9]+\/drift$/, async (route) => {
+    await route.fulfill({ status: 200, json: { states: [] } });
   });
 }

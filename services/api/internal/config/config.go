@@ -55,6 +55,12 @@ type Config struct {
 
 	AllowedOrigins []string
 
+	// Private beta + admin hardening.
+	InviteSigningKey     string
+	AdminWalletAddresses []string
+	SecurityWebhookURL   string
+	BetaGateRequired     bool
+
 	// Predexy market-features feed.
 	PredexyBaseURL             string
 	PredexyAPIKey              string
@@ -136,7 +142,12 @@ func Load() (*Config, error) {
 
 		TreasuryAddress: strings.ToLower(os.Getenv("PROTOCOL_TREASURY_ADDRESS")),
 
-		AllowedOrigins: split(getenv("ALLOWED_ORIGINS", "http://localhost:3000")),
+		AllowedOrigins: split(getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")),
+
+		InviteSigningKey:     os.Getenv("INVITE_SIGNING_KEY"),
+		AdminWalletAddresses: split(os.Getenv("ADMIN_WALLET_ADDRESSES")),
+		SecurityWebhookURL:   os.Getenv("SECURITY_WEBHOOK_URL"),
+		BetaGateRequired:     os.Getenv("BETA_GATE_REQUIRED") == "1",
 
 		PredexyBaseURL:             getenv("PREDEXY_BASE_URL", "https://app.revalonlabs.xyz"),
 		PredexyAPIKey:              os.Getenv("PREDEXY_API_KEY"),

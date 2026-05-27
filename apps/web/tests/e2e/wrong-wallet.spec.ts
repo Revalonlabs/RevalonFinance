@@ -20,9 +20,12 @@ test.describe('Wrong wallet banner', () => {
           borrowerAddress: '0x1111111111111111111111111111111111111111',
           state: 'active',
           principalAtomic: '100000000',
+          feeAtomic: '5000000',
           outstandingDebtAtomic: '105000000',
+          debtAtMaturityAtomic: '105000000',
+          settlementAsset: 'pUSD',
+          openedAt: Math.floor(Date.now() / 1000) - 3600,
           maturityTs: Math.floor(Date.now() / 1000) + 86400,
-          settlementAsset: '0xFF255E06eFc490B4364becc964A3f70F14409F3d',
         },
       });
     });

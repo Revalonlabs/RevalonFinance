@@ -15,12 +15,18 @@ import (
 // RateLimiter is a Redis token-bucket. Per system design §14.4: 60 req/min/IP +
 // 20 quotes/min/address.
 type RateLimiter struct {
-	rdb    *redis.Client
-	prefix string
+	rdb     *redis.Client
+	prefix  string
+	onProbe func(bucket, key string, count int)
 }
 
 func NewRateLimiter(rdb *redis.Client) *RateLimiter {
 	return &RateLimiter{rdb: rdb, prefix: "revalon:ratelimit:"}
+}
+
+// SetProbeHandler logs when a client repeatedly hits rate limits (probing).
+func (r *RateLimiter) SetProbeHandler(fn func(bucket, key string, count int)) {
+	r.onProbe = fn
 }
 
 // Limit applies a fixed-window counter for `bucket` keyed by `key`. Returns 429
@@ -51,6 +57,9 @@ func (r *RateLimiter) Limit(bucket string, limit int, window time.Duration) gin.
 			r.rdb.Expire(ctx, key, window)
 		}
 		if int(n) > limit {
+			if r.onProbe != nil {
+				r.onProbe(bucket, key, int(n))
+			}
 			c.Header("Retry-After", fmt.Sprintf("%d", int(window.Seconds())))
 			httpx.AbortJSON(c, httpx.ErrRateLimit)
 			return

@@ -22,6 +22,7 @@ import (
 	"github.com/revalon/api/internal/db"
 	"github.com/revalon/api/internal/drift"
 	"github.com/revalon/api/internal/faucet"
+	"github.com/revalon/api/internal/invites"
 	"github.com/revalon/api/internal/kalshi"
 	"github.com/revalon/api/internal/lendingpool"
 	"github.com/revalon/api/internal/liquidation"
@@ -64,6 +65,7 @@ type Deps struct {
 	// /streams/* routes are not registered.
 	Streams      *streams.Hub
 	UserProfiles *userprofile.Store
+	Invites      *invites.Service
 }
 
 // PolicyProvider abstracts the async-cached policy fetch the API uses inside
@@ -108,6 +110,8 @@ func Build(deps Deps) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(requestid.New())
 	r.Use(middleware.AccessLog(deps.Log))
+	r.Use(middleware.SecurityHeaders())
+	r.Use(middleware.MaxBodyBytes())
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     deps.Cfg.AllowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
@@ -134,6 +138,13 @@ func Build(deps Deps) *gin.Engine {
 	registerAdmin(v1, deps, policyProvider)
 	registerLiquidation(v1, deps)
 	registerUserProfile(v1, deps)
+	if deps.Invites != nil {
+		adminGate := []gin.HandlerFunc{deps.PrivyAuth.Required()}
+		if len(deps.Cfg.AdminWalletAddresses) > 0 {
+			adminGate = append(adminGate, middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses))
+		}
+		(&invites.Handler{Svc: deps.Invites}).Register(v1, adminGate...)
+	}
 
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
 	// (e.g. on mainnet where faucet is intentionally disabled).
@@ -652,7 +663,11 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 
 func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	auth := d.PrivyAuth.Required()
-	gp := g.Group("/admin", auth)
+	chain := []gin.HandlerFunc{auth}
+	if len(d.Cfg.AdminWalletAddresses) > 0 {
+		chain = append(chain, middleware.AdminAllowlist(d.Cfg.AdminWalletAddresses))
+	}
+	gp := g.Group("/admin", chain...)
 
 	// Testnet-only liquidation harness — set-grace-period / force-overdue /
 	// execute-plan. Refuses to run on mainnet (chain id 137) and when the

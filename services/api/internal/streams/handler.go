@@ -32,9 +32,9 @@ const heartbeatInterval = 25 * time.Second
 
 // Handler holds dependencies for the SSE endpoint.
 type Handler struct {
-	Hub   *Hub
-	Auth  *middleware.PrivyAuth
-	Log   *zap.Logger
+	Hub  *Hub
+	Auth *middleware.PrivyAuth
+	Log  *zap.Logger
 	// AllowAnonymous bypasses Privy verification for local dev — gated by
 	// env var. Never set in production.
 	AllowAnonymous bool

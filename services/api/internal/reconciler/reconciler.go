@@ -56,8 +56,8 @@ type Reconciler struct {
 	bootstrapFromEnv uint64
 	// hub is the SSE pub/sub used to push events to the RealtimeProvider
 	// on the frontend. Optional — nil means polling-only mode (legacy).
-	hub *streams.Hub
-	lookbackBlocks   uint64
+	hub            *streams.Hub
+	lookbackBlocks uint64
 }
 
 func New(
@@ -99,6 +99,7 @@ func New(
 	}
 	return rec
 }
+
 // SetHub plugs the SSE pub/sub into the reconciler. Optional — call this
 // after constructor in main.go. Without it, the reconciler still updates the
 // DB but never pushes events (the frontend falls back to polling).
@@ -135,7 +136,6 @@ func (r *Reconciler) borrowerForLoan(ctx context.Context, loanID string) string 
 	}
 	return strings.ToLower(l.BorrowerAddress)
 }
-
 
 // Run blocks until ctx is done. Polls every `pollInterval`.
 func (r *Reconciler) Run(ctx context.Context) error {
@@ -680,12 +680,12 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 		}
 		if r.liquidation != nil {
 			_ = r.liquidation.RecordBadDebt(ctx, liquidation.BadDebtEvent{
-				ShortfallAtomic:      b.Shortfall.String(),
-				FromReserveAtomic:    b.FromReserveFund.String(),
-				LenderHaircutAtomic:  b.LenderHaircut.String(),
-				BlockNumber:          lg.BlockNumber,
-				TxHash:               lg.TxHash.Hex(),
-				LogIndex:             int(lg.Index),
+				ShortfallAtomic:     b.Shortfall.String(),
+				FromReserveAtomic:   b.FromReserveFund.String(),
+				LenderHaircutAtomic: b.LenderHaircut.String(),
+				BlockNumber:         lg.BlockNumber,
+				TxHash:              lg.TxHash.Hex(),
+				LogIndex:            int(lg.Index),
 			})
 		}
 		return r.loans.AppendEvent(ctx, "", "BadDebtAbsorbed", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
@@ -808,15 +808,15 @@ func (r *Reconciler) onStepExecuted(ctx context.Context, lg types.Log) error {
 	conditionHex := "0x" + common.Bytes2Hex(b.ConditionId[:])
 	if r.liquidation != nil {
 		_ = r.liquidation.RecordStepExecuted(ctx, liquidation.StepExecutedEvent{
-			LoanID:                 strings.ToLower(loanID),
-			StepIdx:                stepIdx,
-			StepType:               b.StepType,
-			ConditionID:            conditionHex,
-			AmountAtomic:           b.Amount.String(),
-			ActualRecoveryAtomic:   b.ActualRecovery.String(),
-			State:                  b.State,
-			TxHash:                 lg.TxHash.Hex(),
-			BlockNumber:            lg.BlockNumber,
+			LoanID:               strings.ToLower(loanID),
+			StepIdx:              stepIdx,
+			StepType:             b.StepType,
+			ConditionID:          conditionHex,
+			AmountAtomic:         b.Amount.String(),
+			ActualRecoveryAtomic: b.ActualRecovery.String(),
+			State:                b.State,
+			TxHash:               lg.TxHash.Hex(),
+			BlockNumber:          lg.BlockNumber,
 		})
 	}
 	return r.loans.AppendEvent(ctx, loanID, "StepExecuted", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
@@ -845,14 +845,14 @@ func (r *Reconciler) onPlanFinalized(ctx context.Context, lg types.Log) error {
 	loanID := lg.Topics[1].Hex()
 	if r.liquidation != nil {
 		_ = r.liquidation.RecordPlanFinalized(ctx, liquidation.PlanFinalizedEvent{
-			LoanID:                strings.ToLower(loanID),
-			TotalRecoveredAtomic:  b.TotalRecovered.String(),
-			OpsFeeAtomic:          b.OpsFeeCharged.String(),
-			SurplusAtomic:         b.SurplusToBorrower.String(),
-			LenderHaircutAtomic:   b.LenderHaircut.String(),
-			BadDebt:               b.BadDebt,
-			TxHash:                lg.TxHash.Hex(),
-			BlockNumber:           lg.BlockNumber,
+			LoanID:               strings.ToLower(loanID),
+			TotalRecoveredAtomic: b.TotalRecovered.String(),
+			OpsFeeAtomic:         b.OpsFeeCharged.String(),
+			SurplusAtomic:        b.SurplusToBorrower.String(),
+			LenderHaircutAtomic:  b.LenderHaircut.String(),
+			BadDebt:              b.BadDebt,
+			TxHash:               lg.TxHash.Hex(),
+			BlockNumber:          lg.BlockNumber,
 		})
 	}
 	return r.loans.AppendEvent(ctx, loanID, "PlanFinalized", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
