@@ -176,6 +176,7 @@ func resetSchema(t *testing.T, p *db.Pool) {
 		"portfolio_snapshots",
 		"markets",
 		"lender_positions",
+		"lender_pool_submissions",
 		"pool_apy_points",
 		"kalshi_api_keys",
 		"uma_requests",

@@ -188,6 +188,13 @@ func (r *Reconciler) tick(ctx context.Context) error {
 	if err := r.backfillPendingRepaySubmissions(ctx); err != nil {
 		r.log.Warn("reconciler: backfill pending repays", zap.Error(err))
 	}
+	// Same fast-path for pool deposit / withdraw submissions: receipt-based
+	// (not subject to the 10-block log-scan limit), so /portfolio reflects a
+	// fresh lender action within one tick (~8s) instead of waiting hours for
+	// the block-by-block cursor. See backfill.go for the full rationale.
+	if err := r.backfillPendingPoolSubmissions(ctx); err != nil {
+		r.log.Warn("reconciler: backfill pool submissions", zap.Error(err))
+	}
 	if err := r.rehydrateLoansMissingCollateral(ctx); err != nil {
 		r.log.Warn("reconciler: rehydrate collateral", zap.Error(err))
 	}
@@ -607,6 +614,29 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
 		lenderLower := strings.ToLower(lender)
+		// Dedup at the (tx_hash, log_index) layer first. Both the slow
+		// block-scan and the receipt-backfill path land here for the same
+		// chain log, and ApplyDeposit is *additive* on lender_positions —
+		// double-applying would mint phantom rlUSDC in the ledger. The
+		// TryAppendEvent insert returns inserted=false if the row is
+		// already present, in which case we no-op the rest of this branch.
+		inserted, err := r.loans.TryAppendEvent(ctx, "", "Deposited", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+			"lender":       lenderLower,
+			"usdcIn":       b.UsdcIn.String(),
+			"rlUsdcOut":    b.RlUsdcOut.String(),
+			"exchangeRate": b.ExchangeRate.String(),
+		})
+		if err != nil {
+			return err
+		}
+		if !inserted {
+			return nil // already processed; SSE was emitted on first pass
+		}
+		if r.pool != nil {
+			if err := r.pool.ApplyDeposit(ctx, lenderLower, b.UsdcIn, b.RlUsdcOut); err != nil {
+				return fmt.Errorf("Deposited: ApplyDeposit: %w", err)
+			}
+		}
 		// Notify the specific lender + push a pool.updated to everyone
 		// subscribed (cheap — pool stats are public).
 		r.publish(lenderLower, streams.Event{
@@ -620,12 +650,7 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			},
 		})
 		r.publishAll(streams.Event{Type: "pool.updated", Payload: map[string]any{"reason": "deposit"}})
-		return r.loans.AppendEvent(ctx, "", "Deposited", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
-			"lender":       lenderLower,
-			"usdcIn":       b.UsdcIn.String(),
-			"rlUsdcOut":    b.RlUsdcOut.String(),
-			"exchangeRate": b.ExchangeRate.String(),
-		})
+		return nil
 	}
 	if y, ok := abi.Events["YieldAccrued"]; ok && lg.Topics[0] == y.ID {
 		var b struct {
@@ -680,6 +705,27 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 		}
 		lender := common.BytesToAddress(lg.Topics[1][12:]).Hex()
 		lenderLower := strings.ToLower(lender)
+		// Same dedup-first pattern as Deposited above. ApplyWithdraw is
+		// subtractive on lender_positions — double-applying would over-burn
+		// the ledger and the UI would conclude the lender has negative
+		// principal.
+		inserted, err := r.loans.TryAppendEvent(ctx, "", "Withdrawn", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
+			"lender":       lenderLower,
+			"rlUsdcIn":     b.RlUsdcIn.String(),
+			"usdcOut":      b.UsdcOut.String(),
+			"exchangeRate": b.ExchangeRate.String(),
+		})
+		if err != nil {
+			return err
+		}
+		if !inserted {
+			return nil
+		}
+		if r.pool != nil {
+			if err := r.pool.ApplyWithdraw(ctx, lenderLower, b.UsdcOut, b.RlUsdcIn); err != nil {
+				return fmt.Errorf("Withdrawn: ApplyWithdraw: %w", err)
+			}
+		}
 		r.publish(lenderLower, streams.Event{
 			Type: "lender.withdrew",
 			Payload: map[string]any{
@@ -691,12 +737,7 @@ func (r *Reconciler) handleLendingPoolEvent(ctx context.Context, lg types.Log) e
 			},
 		})
 		r.publishAll(streams.Event{Type: "pool.updated", Payload: map[string]any{"reason": "withdraw"}})
-		return r.loans.AppendEvent(ctx, "", "Withdrawn", lg.BlockNumber, lg.TxHash.Hex(), int(lg.Index), loans.EventPayload{
-			"lender":       lenderLower,
-			"rlUsdcIn":     b.RlUsdcIn.String(),
-			"usdcOut":      b.UsdcOut.String(),
-			"exchangeRate": b.ExchangeRate.String(),
-		})
+		return nil
 	}
 	return nil
 }

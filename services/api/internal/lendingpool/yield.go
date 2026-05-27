@@ -9,24 +9,33 @@ var ratePrecision = new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
 // rlUSDC balance and the lender's tracked deposit history.
 //
 //	currentValue = rlBalance × currentRate / 1e18
-//	avgDepositRate = netDeposited × 1e18 / trackedRlMinted  (when tracked mint > 0)
+//	avgDepositRate = netDeposited × 1e18 / trackedRlBalance  (when tracked > 0)
 //	costBasis      = rlBalance × avgDepositRate / 1e18
 //	yieldEarned    = currentValue − costBasis  (≥ 0)
 //
-// When the exchange rate has not moved above the lender's average entry rate,
-// yieldEarned is zero — even if rl balance exceeds tracked mint (e.g. untracked seed).
+// `indexerSynced` is FALSE when on-chain `rlBalance` disagrees with the
+// indexer-tracked `trackedRlBalance` (i.e. some Deposited/Withdrawn event was
+// missed and our deposit ledger is incomplete). In that case the cost-basis
+// formula above multiplies the FULL on-chain balance by an avg-rate derived
+// only from the small slice of deposits we *did* index — fabricating a number
+// that looks correct but is wrong by exactly the un-indexed principal. To
+// avoid lying to the user we return `costBasis = 0` and `yieldEarned = 0`
+// when drift is detected; the UI should render those as "—" / "indexing" and
+// surface a drift banner. `currentValue` is always trustworthy because it
+// derives only from on-chain reads.
 func computeLenderYield(
 	rlBalance *big.Int,
 	currentRateE18 *big.Int,
 	netDeposited *big.Int,
-	trackedRlMinted *big.Int,
-) (currentValue, costBasis, yieldEarned *big.Int) {
+	trackedRlBalance *big.Int,
+) (currentValue, costBasis, yieldEarned *big.Int, indexerSynced bool) {
 	currentValue = big.NewInt(0)
 	costBasis = big.NewInt(0)
 	yieldEarned = big.NewInt(0)
+	indexerSynced = true
 
 	if rlBalance == nil || rlBalance.Sign() <= 0 {
-		return currentValue, costBasis, yieldEarned
+		return currentValue, costBasis, yieldEarned, indexerSynced
 	}
 	if currentRateE18 == nil || currentRateE18.Sign() <= 0 {
 		currentRateE18 = new(big.Int).Set(ratePrecision)
@@ -34,10 +43,25 @@ func computeLenderYield(
 
 	currentValue = mulDiv(rlBalance, currentRateE18, ratePrecision)
 
+	// Drift check. ApplyDeposit/ApplyWithdraw mirror chain mint/burn exactly,
+	// so any non-zero gap means an event was missed (or applied twice). We
+	// allow exactly 1 atomic unit of slack because chain reads and DB writes
+	// are not strongly atomic in time — but anything larger is real drift.
+	tracked := big.NewInt(0)
+	if trackedRlBalance != nil {
+		tracked = trackedRlBalance
+	}
+	diff := new(big.Int).Sub(rlBalance, tracked)
+	diff.Abs(diff)
+	if diff.Cmp(big.NewInt(1)) > 0 {
+		indexerSynced = false
+		// Leave costBasis & yieldEarned at zero — caller renders as "—".
+		return currentValue, costBasis, yieldEarned, indexerSynced
+	}
+
 	avgRateE18 := new(big.Int).Set(currentRateE18)
-	if trackedRlMinted != nil && trackedRlMinted.Sign() > 0 &&
-		netDeposited != nil && netDeposited.Sign() > 0 {
-		avgRateE18 = mulDiv(netDeposited, ratePrecision, trackedRlMinted)
+	if tracked.Sign() > 0 && netDeposited != nil && netDeposited.Sign() > 0 {
+		avgRateE18 = mulDiv(netDeposited, ratePrecision, tracked)
 	}
 
 	costBasis = mulDiv(rlBalance, avgRateE18, ratePrecision)
@@ -45,7 +69,7 @@ func computeLenderYield(
 	if yieldEarned.Sign() < 0 {
 		yieldEarned.SetInt64(0)
 	}
-	return currentValue, costBasis, yieldEarned
+	return currentValue, costBasis, yieldEarned, indexerSynced
 }
 
 func mulDiv(a, b, denom *big.Int) *big.Int {

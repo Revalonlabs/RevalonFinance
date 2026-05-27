@@ -14,6 +14,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, ExternalLink, Loader2, X, XCircle } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { TxProgressBar } from '@/components/tx/TxProgressBar';
 import { selectPendingTxs, useTxStore, type Tx, type TxStatus } from '@/lib/tx/store';
 import { txItemVariants, transitions } from '@/lib/motion';
 import { txUrl, shortHash } from '@/lib/explorer';
@@ -75,7 +76,7 @@ export function TxDrawer() {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-            <ProgressBar status={tx.status} />
+            <TxProgressBar status={tx.status} />
             {tx.hashes.length > 0 && (
               <div className="mt-2 space-y-1">
                 {tx.hashes.map((h, i) => (
@@ -132,32 +133,4 @@ function statusLabel(s: TxStatus): string {
     case 'reorged':
       return 'Reorged';
   }
-}
-
-function ProgressBar({ status }: { status: TxStatus }) {
-  const pct =
-    status === 'awaiting_signature'
-      ? 25
-      : status === 'submitted'
-        ? 60
-        : status === 'mined'
-          ? 90
-          : status === 'confirmed'
-            ? 100
-            : status === 'failed' || status === 'reorged'
-              ? 100
-              : 0;
-  const color =
-    status === 'failed' || status === 'reorged' ? '#dc2626' : 'var(--brand-accent,#9021f5)';
-  return (
-    <div className="h-1 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text)_8%,transparent)]">
-      <motion.div
-        className="h-full rounded-full"
-        initial={false}
-        animate={{ width: `${pct}%`, background: color }}
-        transition={{ type: 'spring', stiffness: 220, damping: 28 }}
-        style={{ background: color }}
-      />
-    </div>
-  );
 }

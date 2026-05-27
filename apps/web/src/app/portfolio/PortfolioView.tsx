@@ -6,7 +6,8 @@ import clsx from 'clsx';
 import { Calendar, CircleDollarSign, HandCoins, Lock } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { usePortfolio } from '@/hooks/usePortfolio';
-import { useLenderPosition, usePoolStats } from '@/hooks/usePool';
+import { usePoolStats } from '@/hooks/usePool';
+import { useLenderPositionModel } from '@/hooks/useLoanModel';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -40,12 +41,12 @@ export default function PortfolioView() {
 
   const portfolio = usePortfolio(wallet);
   const faucetStatus = useFaucetStatus(wallet);
-  const lender = useLenderPosition(wallet);
+  const lender = useLenderPositionModel(wallet);
   const stats = usePoolStats();
   const status = useSystemStatus();
   const loans = useLoans(wallet);
 
-  const hasLenderPosition = !!lender.data && BigInt(lender.data.rlUsdcBalanceAtomic ?? '0') > 0n;
+  const hasLenderPosition = !!lender.data && lender.data.rlUsdcBalance.isPositive();
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
   const hasStablecoins =
     BigInt(faucetStatus.data?.balancePusdAtomic ?? '0') > 0n ||
@@ -290,12 +291,20 @@ export default function PortfolioView() {
           label="Yield earned"
           value={
             hasLenderPosition ? (
-              <Money variant="display" atomic={lender.data!.yieldEarnedAtomic} />
+              !lender.data!.indexerSynced ? (
+                <span className="font-mono text-[var(--text-muted)]">—</span>
+              ) : (
+                <Money variant="display" atomic={lender.data!.yieldEarned.toAtomic()} />
+              )
             ) : (
               <Money variant="display" atomic="0" />
             )
           }
-          sub={`${trailApyPct}% trailing (30d avg) · ${spotApyPct}% lender tier rate`}
+          sub={
+            hasLenderPosition && lender.data!.indexerSynced === false
+              ? 'indexer rebuilding — value & rate above are accurate'
+              : `${trailApyPct}% trailing (30d avg) · ${spotApyPct}% lender tier rate`
+          }
         />
         <DashboardMetric
           icon={<Lock className="h-4 w-4" strokeWidth={1.75} />}
@@ -473,28 +482,35 @@ export default function PortfolioView() {
               <DetailStat
                 label="Cost basis"
                 value={
-                  <Money
-                    variant="display"
-                    atomic={lender.data!.costBasisAtomic ?? lender.data!.usdcDepositedAtomic}
-                  />
+                  !lender.data!.indexerSynced ? (
+                    <span className="font-mono text-[var(--text-muted)]">—</span>
+                  ) : (
+                    <Money variant="display" atomic={lender.data!.costBasis.toAtomic()} />
+                  )
                 }
               />
               <DetailStat
                 label="Current value"
                 value={
-                  <Money variant="display" accent atomic={lender.data!.currentUsdcValueAtomic} />
+                  <Money variant="display" accent atomic={lender.data!.currentValue.toAtomic()} />
                 }
               />
               <DetailStat
                 label="Yield earned"
-                value={<Money variant="display" atomic={lender.data!.yieldEarnedAtomic} />}
+                value={
+                  !lender.data!.indexerSynced ? (
+                    <span className="font-mono text-[var(--text-muted)]">—</span>
+                  ) : (
+                    <Money variant="display" atomic={lender.data!.yieldEarned.toAtomic()} />
+                  )
+                }
               />
               <div className="rounded-2xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
                 <p className="eyebrow">rlUSDC balance</p>
                 <div className="mt-2">
                   <Money
                     variant="display"
-                    atomic={lender.data!.rlUsdcBalanceAtomic}
+                    atomic={lender.data!.rlUsdcBalance.toAtomic()}
                     symbol="rlUSDC"
                   />
                 </div>

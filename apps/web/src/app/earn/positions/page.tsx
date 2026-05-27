@@ -1,17 +1,19 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Wallet } from 'lucide-react';
-import { useLenderPosition } from '@/hooks/usePool';
+import { AlertTriangle, Wallet } from 'lucide-react';
+import { useLenderPositionModel, usePoolModel } from '@/hooks/useLoanModel';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { Card, CardContent } from '@/components/ui/card';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
+import { DepositWithdrawCard } from '../DepositWithdrawCard';
 
 export default function EarnPositionsPage() {
   const wallet = useWalletAddress();
-  const pos = useLenderPosition(wallet);
+  const pos = useLenderPositionModel(wallet);
+  const stats = usePoolModel();
 
   return (
     <div className="space-y-10 pb-20">
@@ -33,35 +35,88 @@ export default function EarnPositionsPage() {
         <p className="text-sm text-rose-300">Failed: {(pos.error as Error).message}</p>
       ) : null}
 
+      {pos.data && !pos.data.indexerSynced ? (
+        <section
+          className="reveal-section reveal-d-2 rounded-2xl border border-amber-300/40 bg-amber-50/40 px-5 py-4 text-amber-900 ring-1 ring-amber-200/40 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-100"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+            <div className="space-y-1 text-sm leading-relaxed">
+              <p className="font-medium">Position history is being rebuilt</p>
+              <p className="text-amber-900/80 dark:text-amber-100/80">
+                Your on-chain rlUSDC balance does not match the indexed deposit ledger — likely one
+                or more Deposited events were missed. Your
+                <span className="font-mono"> rlUSDC balance</span> and{' '}
+                <span className="font-mono">current value</span> below are accurate (read from
+                chain), but cost basis and yield are shown as &ldquo;—&rdquo; until the indexer
+                catches up.
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {pos.data ? (
         <section className="reveal-section reveal-d-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Stat
             label="rlUSDC balance"
-            value={<Money atomic={pos.data.rlUsdcBalanceAtomic} symbol="rlUSDC" />}
+            value={<Money atomic={pos.data.rlUsdcBalance.toAtomic()} symbol="rlUSDC" />}
           />
           <Stat
             label="Cost basis"
-            value={<Money atomic={pos.data.costBasisAtomic ?? pos.data.usdcDepositedAtomic} />}
+            value={
+              !pos.data.indexerSynced ? (
+                <UnknownStat hint="indexer rebuilding" />
+              ) : (
+                <Money atomic={pos.data.costBasis.toAtomic()} />
+              )
+            }
           />
           <Stat
             label="Current value"
-            value={<Money accent atomic={pos.data.currentUsdcValueAtomic} />}
+            value={<Money accent atomic={pos.data.currentValue.toAtomic()} />}
           />
-          <Stat label="Yield earned" value={<Money atomic={pos.data.yieldEarnedAtomic} />} />
+          <Stat
+            label="Yield earned"
+            value={
+              !pos.data.indexerSynced ? (
+                <UnknownStat hint="indexer rebuilding" />
+              ) : (
+                <Money atomic={pos.data.yieldEarned.toAtomic()} />
+              )
+            }
+          />
           <Stat
             label="Exchange rate"
-            value={<span className="font-mono">{pos.data.exchangeRate}</span>}
+            value={<span className="font-mono">{pos.data.dto.exchangeRate}</span>}
           />
           <Stat
             label="Last updated"
             value={
               <span className="font-mono text-sm">
-                {new Date(pos.data.lastUpdatedAt * 1000).toLocaleString()}
+                {new Date(pos.data.dto.lastUpdatedAt * 1000).toLocaleString()}
               </span>
             }
           />
         </section>
       ) : null}
+
+      {/*
+        Manage section — Deposit / Withdraw tabs. We render the same tabbed
+        card that lives on /earn so users have one canonical action surface,
+        but default to the Withdraw tab here since users arriving on
+        /earn/positions almost always intend to redeem.
+      */}
+      <section className="reveal-section reveal-d-3">
+        <DepositWithdrawCard
+          wallet={wallet}
+          position={pos.data?.dto}
+          stats={stats.data?.dto}
+          initialTab="withdraw"
+        />
+      </section>
     </div>
   );
 }
@@ -74,5 +129,14 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
         <div className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text)]">{value}</div>
       </CardContent>
     </Card>
+  );
+}
+
+function UnknownStat({ hint }: { hint: string }) {
+  return (
+    <span className="inline-flex items-baseline gap-2">
+      <span className="font-mono text-[var(--text-muted)]">—</span>
+      <span className="text-xs font-normal text-[var(--text-muted)]">({hint})</span>
+    </span>
   );
 }

@@ -5,7 +5,7 @@ import { PrivyProvider, usePrivy } from '@privy-io/react-auth';
 import { WagmiProvider } from '@privy-io/wagmi';
 import { QueryClient, HydrationBoundary, type DehydratedState } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
+import { createIdbPersister } from '@/lib/persist/idb-persister';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { wagmiConfig } from '@/lib/wagmi';
 import { DEFAULT_CHAIN_ID, PRIVY_APP_ID } from '@/lib/chains';
@@ -13,7 +13,6 @@ import { getClient } from '@/lib/api';
 import { polygon, polygonAmoy } from 'wagmi/chains';
 import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
-import { createNoopStorage } from '@/lib/noop-storage';
 import { Toaster } from 'sonner';
 import { RealtimeProvider } from '@/lib/realtime/RealtimeProvider';
 import { TxDrawer } from '@/components/tx/TxDrawer';
@@ -95,14 +94,7 @@ export function Providers({
     return () => clearInterval(id);
   }, []);
 
-  const persister = useMemo(
-    () =>
-      createSyncStoragePersister({
-        storage: typeof window !== 'undefined' ? window.localStorage : createNoopStorage(),
-        key: 'revalon_rq_cache_v1',
-      }),
-    [],
-  );
+  const persister = useMemo(() => createIdbPersister(), []);
 
   const defaultChain = DEFAULT_CHAIN_ID === 137 ? polygon : polygonAmoy;
 

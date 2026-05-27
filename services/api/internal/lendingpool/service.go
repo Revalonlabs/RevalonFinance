@@ -38,12 +38,18 @@ type LenderPosition struct {
 	RlUsdcBalanceAtomic string `json:"rlUsdcBalanceAtomic"`
 	/** Net USDC paid in via indexed deposits minus withdrawals (event ledger). */
 	UsdcDepositedAtomic string `json:"usdcDepositedAtomic"`
-	/** USDC cost basis for the current rlUSDC balance at the weighted entry rate. */
+	/** USDC cost basis for the current rlUSDC balance at the weighted entry rate.
+	 *  Zero (and `IndexerSynced=false`) when the chain rlBalance disagrees with
+	 *  the indexed deposit ledger — UI should render as "—" in that case. */
 	CostBasisAtomic        string `json:"costBasisAtomic"`
 	CurrentUsdcValueAtomic string `json:"currentUsdcValueAtomic"`
 	YieldEarnedAtomic      string `json:"yieldEarnedAtomic"`
 	ExchangeRate           string `json:"exchangeRate"`
 	LastUpdatedAt          int64  `json:"lastUpdatedAt"`
+	/** True when chain `balanceOf(lender)` matches the indexed event ledger.
+	 *  False signals the reconciler missed a Deposited/Withdrawn event, so
+	 *  CostBasisAtomic and YieldEarnedAtomic are unreliable. */
+	IndexerSynced bool `json:"indexerSynced"`
 }
 
 type ApyDataPoint struct {
@@ -164,9 +170,9 @@ func (s *Service) Position(ctx context.Context, address string) (*LenderPosition
 	if netDeposited.IsNegative() {
 		netDeposited = money.Zero()
 	}
-	trackedRlMinted := mustAtomic(trackedRl).BigInt()
+	trackedRlBalance := mustAtomic(trackedRl).BigInt()
 
-	valueBI, costBasisBI, yieldBI := computeLenderYield(rl, rateE18, netDeposited.BigInt(), trackedRlMinted)
+	valueBI, costBasisBI, yieldBI, indexerSynced := computeLenderYield(rl, rateE18, netDeposited.BigInt(), trackedRlBalance)
 
 	return &LenderPosition{
 		Address:                addr,
@@ -177,6 +183,7 @@ func (s *Service) Position(ctx context.Context, address string) (*LenderPosition
 		YieldEarnedAtomic:      money.FromBigInt(yieldBI).AtomicString(),
 		ExchangeRate:           formatRateE18(rateE18.String()),
 		LastUpdatedAt:          time.Now().Unix(),
+		IndexerSynced:          indexerSynced,
 	}, nil
 }
 

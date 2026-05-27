@@ -86,6 +86,8 @@ export interface TxFlowOptions {
   successMessage?: { title: string; description?: string; announce?: string };
   /** Toast copy shown on failure. */
   failureMessage?: { title: string };
+  /** Fired at the start of each on-chain step (drives modal step indicators). */
+  onStepStart?: (index: number, label: string) => void;
 }
 
 export interface TxFlowResult {
@@ -133,6 +135,7 @@ export function useTxFlow(): TxFlowResult {
 
         for (let i = 0; i < opts.steps.length; i++) {
           const step = opts.steps[i];
+          opts.onStepStart?.(i, step.label);
           store().update(txId, { status: 'awaiting_signature', stepLabel: step.label });
           markTxPhase(opts.action.kind, txId, 'awaiting_signature');
 
@@ -199,6 +202,12 @@ export function useTxFlow(): TxFlowResult {
         markTxComplete(opts.action.kind, txId, 'failed');
         if (opts.failureMessage) {
           toast.error(opts.failureMessage.title, { description: error.message });
+          announce(
+            error.userRejected
+              ? 'Transaction cancelled in wallet'
+              : `${opts.failureMessage.title}. ${error.message}`,
+            error.userRejected ? 'polite' : 'assertive',
+          );
         }
         // Surface to Sentry asynchronously — never block the throw.
         reportSentryException(err, { action: opts.action.kind, txId });

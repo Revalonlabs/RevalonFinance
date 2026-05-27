@@ -75,3 +75,73 @@ export function maxAtomic(a: AtomicAmount, b: AtomicAmount): AtomicAmount {
 export function minAtomic(a: AtomicAmount, b: AtomicAmount): AtomicAmount {
   return BigInt(a) <= BigInt(b) ? a : b;
 }
+
+/**
+ * Parse a decimal exchange-rate string (the Go API exposes the on-chain e18
+ * rate downscaled to 6 decimals — see `formatRateE18` in
+ * `services/api/internal/lendingpool/service.go:316`) into a bigint scaled by
+ * 1e6. So `"1.000119"` → `1_000_119n` and `"2"` → `2_000_000n`.
+ *
+ * Throws on malformed input. Empty / undefined / "0" return `1_000_000n`
+ * (= rate 1.0) so callers don't have to special-case the cold-start case
+ * where the pool is brand new and the API hasn't returned a rate yet.
+ */
+const RATE_SCALE_6DP = 1_000_000n;
+
+export function parseExchangeRate6dp(rate: string | undefined | null): bigint {
+  if (rate == null) return RATE_SCALE_6DP;
+  const trimmed = rate.trim();
+  if (trimmed === '' || trimmed === '0') return RATE_SCALE_6DP;
+  if (!/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    throw new Error(`Invalid exchange rate: ${rate}`);
+  }
+  const negative = trimmed.startsWith('-');
+  const body = negative ? trimmed.slice(1) : trimmed;
+  const [w = '0', f = ''] = body.split('.');
+  const fracPadded = (f + '000000').slice(0, 6);
+  const total = BigInt(w) * RATE_SCALE_6DP + BigInt(fracPadded || '0');
+  return negative ? -total : total;
+}
+
+/**
+ * Computes the USDC payout for burning `rlUsdcAtomic` rlUSDC at the given
+ * exchange rate, matching `RelayLendingPool.withdraw`'s on-chain math:
+ *
+ *   usdcOut = (rlUsdcAmount * rate) / RATE_PRECISION
+ *
+ * On-chain `RATE_PRECISION = 1e18`. The Go API exposes the rate as a 6dp
+ * decimal string (lossless for the precision the UI ever displays), so we
+ * scale by 1e6 here. The relative error vs. the on-chain computation is
+ * bounded by `0.5 / 1e6 = 5e-7` of the input — invisible at any USDC
+ * display precision the product uses.
+ *
+ * All math is bigint; never use JS number for money (per CLAUDE.md).
+ */
+export function withdrawUsdcOutAtomic(
+  rlUsdcAtomic: AtomicAmount | bigint,
+  rate: string | undefined | null,
+): AtomicAmount {
+  const amount = typeof rlUsdcAtomic === 'bigint' ? rlUsdcAtomic : BigInt(rlUsdcAtomic);
+  const rateScaled = parseExchangeRate6dp(rate);
+  return ((amount * rateScaled) / RATE_SCALE_6DP).toString();
+}
+
+/**
+ * Inverse of `withdrawUsdcOutAtomic` — given a USDC deposit amount and the
+ * current exchange rate, returns the rlUSDC that will be minted:
+ *
+ *   rlUsdcMinted = (usdcAmount * RATE_PRECISION) / rate
+ *
+ * Mirrors `RelayLendingPool.deposit` (line 129).
+ */
+export function depositRlUsdcMintedAtomic(
+  usdcAtomic: AtomicAmount | bigint,
+  rate: string | undefined | null,
+): AtomicAmount {
+  const amount = typeof usdcAtomic === 'bigint' ? usdcAtomic : BigInt(usdcAtomic);
+  const rateScaled = parseExchangeRate6dp(rate);
+  if (rateScaled === 0n) {
+    throw new Error('depositRlUsdcMintedAtomic: rate must be > 0');
+  }
+  return ((amount * RATE_SCALE_6DP) / rateScaled).toString();
+}

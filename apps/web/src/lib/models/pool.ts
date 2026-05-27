@@ -98,6 +98,13 @@ export class LenderPositionModel {
     return this.rlUsdcBalance.isPositive();
   }
 
+  /** False when chain rlBalance disagrees with the indexed deposit ledger:
+   *  cost basis & yield are not reliable and UI should render "—". Treat
+   *  undefined as true for back-compat with older API payloads. */
+  get indexerSynced(): boolean {
+    return this.dto.indexerSynced !== false;
+  }
+
   /** Yield as a percentage of cost basis. */
   get yieldPct(): number {
     if (this.costBasis.isZero()) return 0;

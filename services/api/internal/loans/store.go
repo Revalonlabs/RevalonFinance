@@ -412,15 +412,32 @@ func (s *Store) RecordRepaySubmission(ctx context.Context, loanID, txHash string
 // EventPayload is the canonical loan_events row body.
 type EventPayload map[string]any
 
-// AppendEvent inserts an event row idempotently.
+// AppendEvent inserts an event row idempotently. Use TryAppendEvent instead
+// when the caller also needs to mutate denormalised state — that variant
+// returns whether the row was newly inserted, so additive side-effects (e.g.
+// lender_positions += deposit) only fire once even if the same chain log
+// reaches the dispatcher twice (slow scan + receipt backfill).
 func (s *Store) AppendEvent(ctx context.Context, loanID, eventType string, blockNum uint64, txHash string, logIndex int, payload EventPayload) error {
+	_, err := s.TryAppendEvent(ctx, loanID, eventType, blockNum, txHash, logIndex, payload)
+	return err
+}
+
+// TryAppendEvent is the rows-affected-aware variant of AppendEvent. Returns
+// inserted=true when the row is freshly written, inserted=false when the
+// ON CONFLICT path swallowed the insert (already indexed). Callers that
+// mutate non-idempotent denormalised state (e.g. ApplyDeposit on
+// lender_positions) MUST gate their mutation on inserted==true.
+func (s *Store) TryAppendEvent(ctx context.Context, loanID, eventType string, blockNum uint64, txHash string, logIndex int, payload EventPayload) (bool, error) {
 	body, _ := json.Marshal(payload)
-	_, err := s.db.Exec(ctx, `
+	tag, err := s.db.Exec(ctx, `
         INSERT INTO loan_events (loan_id, event_type, block_number, tx_hash, log_index, payload_json)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (tx_hash, log_index) DO NOTHING`,
 		nullIfEmpty(loanID), eventType, int64(blockNum), strings.ToLower(txHash), logIndex, body)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // SetLastEventBlock records the highest block we've ingested for a contract.

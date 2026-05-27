@@ -19,6 +19,15 @@ vi.mock('wagmi', () => ({
     isPending: false,
     error: null,
   }),
+  usePublicClient: () => ({}),
+}));
+
+vi.mock('@/lib/tx/useTxFlow', () => ({
+  useTxFlow: () => ({
+    execute: vi.fn().mockResolvedValue(['0x' + 'a'.repeat(64)]),
+    isPending: false,
+    error: null,
+  }),
 }));
 
 vi.mock('@/hooks/useWallet', () => ({

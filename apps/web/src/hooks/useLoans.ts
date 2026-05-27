@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useWriteContract, usePublicClient } from 'wagmi';
+import { usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
 import type {
   Loan,
@@ -15,9 +15,7 @@ import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 import { track } from '@/lib/analytics';
-import { eip1559GasOverrides } from '@/lib/eip1559-gas';
-import { formatTransactionError } from '@/lib/tx-errors';
-import { toast } from 'sonner';
+import { useTxFlow, type TxStep } from '@/lib/tx/useTxFlow';
 import {
   clearLoanSettling,
   markLoanSettling,
@@ -205,15 +203,8 @@ const loanManagerOpenAbi = [
  * the API so the reconciler can match the LoanOpened event to the quoteId.
  */
 export function useOpenLoan(target?: string) {
-  const qc = useQueryClient();
   const publicClient = usePublicClient();
-  const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
-  // openLoan guard #4 (`msg.sender == q.borrower`) and the implicit
-  // ERC-1155 transferFrom on CTF both require the active wagmi wallet to
-  // be the same address recorded in the signed quote. We bind the hook to
-  // an optional `target` so consumers that already know the borrower can
-  // render a wrong-wallet warning preemptively; the mutation also re-pins
-  // to `quote.borrower` at submit time so we never rely on stale UI state.
+  const txFlow = useTxFlow();
   const ensureSigner = useEnsureSigner(target);
 
   const mutation = useMutation({
@@ -222,37 +213,12 @@ export function useOpenLoan(target?: string) {
       if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
 
       const borrowerAddr = borrower as `0x${string}`;
-
-      // Bind wagmi to the quote's borrower address BEFORE any tx. We always
-      // re-pin against `quote.borrower` here (not the render-time `target`)
-      // so the active connector matches what the policy signer attested to.
-      // This is the imperative escape-hatch — even if a caller forgot to
-      // wire `target` for the render-time banner, the actual signer is
-      // still enforced. The CTF approval (setApprovalForAll) MUST come from
-      // this same wallet, otherwise the vault would receive operator rights
-      // from the wrong address and the subsequent openLoan would pull from
-      // the wrong CTF balance.
-      await ensureSigner.resolve(quote.borrower);
-
       const isApproved = (await publicClient.readContract({
         address: CTF_ADDRESS,
         abi: erc1155ApprovalAbi,
         functionName: 'isApprovedForAll',
         args: [borrowerAddr, VAULT_ADDRESS],
       })) as boolean;
-
-      if (!isApproved) {
-        const gas0 = await eip1559GasOverrides(publicClient);
-        const approvalHash = await writeContractAsync({
-          address: CTF_ADDRESS,
-          abi: erc1155ApprovalAbi,
-          functionName: 'setApprovalForAll',
-          args: [VAULT_ADDRESS, true],
-          maxFeePerGas: gas0.maxFeePerGas,
-          maxPriorityFeePerGas: gas0.maxPriorityFeePerGas,
-        });
-        await publicClient.waitForTransactionReceipt({ hash: approvalHash });
-      }
 
       const bundle = quote.bundle.map((leg) => ({
         tokenId: BigInt(leg.tokenId),
@@ -272,47 +238,66 @@ export function useOpenLoan(target?: string) {
         settlementAsset: quote.settlementAsset as `0x${string}`,
       };
 
-      const gas = await eip1559GasOverrides(publicClient);
-
-      const txHash = await writeContractAsync({
-        address: LOAN_MANAGER_ADDRESS,
-        abi: loanManagerOpenAbi,
-        functionName: 'openLoan',
-        args: [onChainQuote, quote.signatureHex as `0x${string}`, bundle],
-        maxFeePerGas: gas.maxFeePerGas,
-        maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+      const steps: TxStep[] = [];
+      if (!isApproved) {
+        steps.push({
+          label: 'Approving vault for collateral',
+          build: () => ({
+            address: CTF_ADDRESS,
+            abi: erc1155ApprovalAbi,
+            functionName: 'setApprovalForAll',
+            args: [VAULT_ADDRESS, true] as const,
+          }),
+        });
+      }
+      steps.push({
+        label: 'Opening loan',
+        build: () => ({
+          address: LOAN_MANAGER_ADDRESS,
+          abi: loanManagerOpenAbi,
+          functionName: 'openLoan',
+          args: [onChainQuote, quote.signatureHex as `0x${string}`, bundle] as const,
+        }),
       });
 
-      await Loans.recordOpenSubmission(getClient(), {
-        quoteId: quote.quoteId,
-        txHash,
+      const hashes = await txFlow.execute({
+        action: {
+          kind: 'open_loan',
+          quoteId: quote.quoteId,
+          principalAtomic: quote.principalAtomic,
+          borrower: quote.borrower,
+        },
+        signer: quote.borrower,
+        steps,
+        invalidate: [['loans'], ['portfolio']],
+        onSuccess: async (txHashes) => {
+          const txHash = txHashes[txHashes.length - 1]!;
+          await Loans.recordOpenSubmission(getClient(), {
+            quoteId: quote.quoteId,
+            txHash,
+          });
+          track.loanSubmitted({
+            quoteId: quote.quoteId,
+            principalUsdc: quote.principalAtomic,
+            txHash,
+          });
+        },
+        successMessage: {
+          title: 'Loan submitted on-chain',
+          description: 'May take a few blocks to appear in Your loans.',
+          announce: 'Loan submitted on-chain. Collateral locked in vault.',
+        },
+        failureMessage: { title: 'Could not open loan' },
       });
 
-      track.loanSubmitted({
-        quoteId: quote.quoteId,
-        principalUsdc: quote.principalAtomic,
-        txHash,
-      });
-
-      return txHash;
-    },
-    onSuccess: (txHash) => {
-      qc.invalidateQueries({ queryKey: ['loans'] });
-      qc.invalidateQueries({ queryKey: ['portfolio'] });
-      toast.success('Loan submitted on-chain', {
-        description: `${txHash.slice(0, 10)}…${txHash.slice(-8)} · may take a few blocks to show in Your loans.`,
-      });
-    },
-    onError: (err) => {
-      toast.error('Could not open loan', { description: formatTransactionError(err) });
+      return hashes[hashes.length - 1]!;
     },
   });
 
   return {
     ...mutation,
-    isPending: mutation.isPending || walletBusy,
-    error: mutation.error ?? walletErr,
-    /** Wrong-wallet diagnostics for the borrow UI. Undefined when no `target` was bound. */
+    isPending: mutation.isPending || txFlow.isPending,
+    error: mutation.error ?? txFlow.error,
     signer: target ? ensureSigner : undefined,
   };
 }
@@ -415,12 +400,8 @@ export function useRepayLoan(
 ): UseRepayLoanResult {
   const qc = useQueryClient();
   const publicClient = usePublicClient();
-  const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
-  const recordSubmission = useRecordRepaySubmission();
+  const txFlow = useTxFlow();
   const ensureSigner = useEnsureSigner(previewBorrower);
-
-  // Step indicator state — drives the modal's progress UI. Each tx phase
-  // triggers a re-render so the modal can swap the label / spinner.
   const [step, setStep] = useState<RepayStep>('idle');
 
   const mutation = useMutation({
@@ -428,161 +409,170 @@ export function useRepayLoan(
       if (!loanId) throw new Error('useRepayLoan: loanId is required');
       if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
 
-      // 1) Fetch a fresh preview so we read the *current* outstanding debt
-      //    & allowance straight from chain (defends against stale UI state).
+      setStep('idle');
       const preview = await Loans.getRepayPreview(getClient(), loanId);
       if (!preview.repayable) {
         throw new Error(preview.blockedReason || 'Loan is not repayable.');
       }
 
-      // 2) Re-pin the active wagmi wallet to the loan's borrower. We always
-      //    trust the freshly fetched preview here over the render-time
-      //    `previewBorrower` (via `.resolve`, the imperative variant) so
-      //    the UI can never silently sign with the wrong wallet even if the
-      //    modal forgot to pass `previewBorrower` or the cached preview
-      //    drifted. The on-chain preview is treated as authoritative.
-      if (preview.borrowerAddress) {
-        await ensureSigner.resolve(preview.borrowerAddress);
-      }
-
       const settlement = preview.settlementAsset as `0x${string}`;
       const loanManager = preview.loanManagerAddress as `0x${string}`;
       const required = BigInt(preview.requiredAllowanceAtomic);
+      const borrower = preview.borrowerAddress ?? previewBorrower ?? '';
 
-      // 3) Approve if allowance < required. We approve exactly the required
-      //    amount (not max-uint) to keep the on-chain footprint conservative.
+      const steps: TxStep[] = [];
       if (preview.needsApproval) {
-        setStep('approve');
-        const gas = await eip1559GasOverrides(publicClient);
-        const approveTx = await writeContractAsync({
-          address: settlement,
-          abi: erc20RepayAbi,
-          functionName: 'approve',
-          args: [loanManager, required],
-          maxFeePerGas: gas.maxFeePerGas,
-          maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+        steps.push({
+          label: 'Approving USDC',
+          build: () => ({
+            address: settlement,
+            abi: erc20RepayAbi,
+            functionName: 'approve',
+            args: [loanManager, required] as const,
+          }),
         });
-        await publicClient.waitForTransactionReceipt({ hash: approveTx });
       }
-
-      // 4) repayFullAndClose
-      setStep('repay');
-      const gas2 = await eip1559GasOverrides(publicClient);
-      const repayTx = await writeContractAsync({
-        address: loanManager,
-        abi: loanManagerRepayAbi,
-        functionName: 'repayFullAndClose',
-        args: [loanId as `0x${string}`],
-        maxFeePerGas: gas2.maxFeePerGas,
-        maxPriorityFeePerGas: gas2.maxPriorityFeePerGas,
+      steps.push({
+        label: 'Repaying loan',
+        build: () => ({
+          address: loanManager,
+          abi: loanManagerRepayAbi,
+          functionName: 'repayFullAndClose',
+          args: [loanId as `0x${string}`] as const,
+        }),
       });
 
-      // 5) Record submission (best-effort; chain truth still wins via reconciler).
-      setStep('recording');
-      try {
-        await recordSubmission.mutateAsync({ loanId, txHash: repayTx });
-      } catch {
-        // ignore — reconciler still picks it up from the LoanRepaid event
-      }
-
-      setStep('done');
-      track.loanSubmitted({
-        quoteId: '', // not a quote-driven flow; reused event hook
-        principalUsdc: preview.outstandingDebtAtomic,
-        txHash: repayTx,
-      });
-      return repayTx;
-    },
-    onSuccess: (txHash) => {
-      toast.success('Repayment confirmed', {
-        description: 'Loan closed, collateral released to your wallet.',
-      });
-      if (!loanId) return;
-
-      // ── Optimistic cache updates ───────────────────────────────────
-      // The on-chain tx is already mined (writeContractAsync resolves on
-      // confirmation), so we know with certainty the loan is closed. Patch
-      // every query that touches this loan immediately so the UI flips in
-      // milliseconds rather than waiting for the reconciler (~8-20s) + the
-      // next refetch tick.
       const closedAt = Math.floor(Date.now() / 1000);
 
-      qc.setQueryData<Loan | undefined>(['loan', loanId], (old) =>
-        old
-          ? {
-              ...old,
-              state: 'closed_repaid',
-              outstandingDebtAtomic: '0',
-              closedAt,
-              closeReason: 'repaid',
-              closedTxHash: txHash,
-              healthFactor: '0', // closed loans have no health factor
-            }
-          : old,
-      );
+      const hashes = await txFlow.execute({
+        action: {
+          kind: 'repay_loan',
+          loanId,
+          borrower,
+          outstandingDebtAtomic: preview.outstandingDebtAtomic,
+        },
+        signer: borrower,
+        steps,
+        onStepStart: (_i, label) => {
+          if (label.includes('Approving')) setStep('approve');
+          else if (label.includes('Repaying')) setStep('repay');
+        },
+        optimistic: [
+          {
+            queryKey: ['loan', loanId],
+            updater: (old) => {
+              const prev = old as Loan | undefined;
+              return prev
+                ? {
+                    ...prev,
+                    state: 'closed_repaid',
+                    outstandingDebtAtomic: '0',
+                    closedAt,
+                    closeReason: 'repaid',
+                    healthFactor: '0',
+                  }
+                : prev;
+            },
+          },
+          {
+            queryKey: ['loans'],
+            updater: (old) => {
+              const prev = old as LoanListResponse | undefined;
+              if (!prev) return prev;
+              return {
+                ...prev,
+                loans: prev.loans.map((l) =>
+                  l.loanId.toLowerCase() === loanId.toLowerCase()
+                    ? {
+                        ...l,
+                        state: 'closed_repaid',
+                        outstandingDebtAtomic: '0',
+                        closedAt,
+                        closeReason: 'repaid',
+                      }
+                    : l,
+                ),
+              };
+            },
+          },
+          {
+            queryKey: ['repay-preview', loanId],
+            updater: (old) => {
+              const prev = old as RepayPreview | undefined;
+              return prev
+                ? {
+                    ...prev,
+                    loanState: 'closed_repaid',
+                    repayable: false,
+                    blockedReason: 'loan already repaid',
+                    outstandingDebtAtomic: '0',
+                    totalRepayAtomic: '0',
+                    needsApproval: false,
+                    hasSufficientBalance: true,
+                  }
+                : prev;
+            },
+          },
+        ],
+        invalidate: [
+          ['loans'],
+          ['loan', loanId],
+          ['repay-preview', loanId],
+          ['portfolio'],
+          ['pool-stats'],
+        ],
+        onSuccess: async (txHashes) => {
+          const repayTx = txHashes[txHashes.length - 1]!;
+          setStep('recording');
+          try {
+            await Loans.recordRepaySubmission(getClient(), loanId, { txHash: repayTx });
+          } catch {
+            /* reconciler backfill */
+          }
+          setStep('done');
 
-      qc.setQueriesData<LoanListResponse | undefined>({ queryKey: ['loans'] }, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          loans: old.loans.map((l) =>
-            l.loanId.toLowerCase() === loanId.toLowerCase()
-              ? {
-                  ...l,
-                  state: 'closed_repaid',
-                  outstandingDebtAtomic: '0',
-                  closedAt,
-                  closeReason: 'repaid',
-                  closedTxHash: txHash,
-                }
-              : l,
-          ),
-        };
+          qc.setQueryData<Loan | undefined>(['loan', loanId], (old) =>
+            old ? { ...old, closedTxHash: repayTx } : old,
+          );
+          qc.setQueriesData<LoanListResponse | undefined>({ queryKey: ['loans'] }, (old) => {
+            if (!old) return old;
+            return {
+              ...old,
+              loans: old.loans.map((l) =>
+                l.loanId.toLowerCase() === loanId.toLowerCase()
+                  ? { ...l, closedTxHash: repayTx }
+                  : l,
+              ),
+            };
+          });
+
+          markLoanSettling(loanId, 60_000);
+          track.loanSubmitted({
+            quoteId: '',
+            principalUsdc: preview.outstandingDebtAtomic,
+            txHash: repayTx,
+          });
+        },
+        successMessage: {
+          title: 'Repayment confirmed',
+          description: 'Loan closed, collateral released to your wallet.',
+          announce: 'Loan repaid in full. Collateral released to your wallet.',
+        },
+        failureMessage: { title: 'Could not repay loan' },
       });
 
-      qc.setQueryData<RepayPreview | undefined>(['repay-preview', loanId], (old) =>
-        old
-          ? {
-              ...old,
-              loanState: 'closed_repaid',
-              repayable: false,
-              blockedReason: 'loan already repaid',
-              outstandingDebtAtomic: '0',
-              totalRepayAtomic: '0',
-              needsApproval: false,
-              hasSufficientBalance: true,
-            }
-          : old,
-      );
-
-      // ── Active polling until reconciler catches up ─────────────────
-      // The optimistic patch above could be wrong in pathological cases
-      // (e.g. the user's tx reverted in a reorg). Mark the loan as
-      // "settling" so useLoan / useLoans / usePortfolio drop to a 2-3s
-      // poll for the next 60s and confirm the closed state from the API
-      // / chain. clearLoanSettling fires automatically once the API
-      // returns closed_* (handled in useLoan above).
-      markLoanSettling(loanId, 60_000);
-
-      // Force one immediate refetch on top of the optimistic patch so
-      // the API-backed truth lands as soon as possible (and so portfolio
-      // totals refresh even though we didn't patch them directly).
-      qc.invalidateQueries({ queryKey: ['loans'] });
-      qc.invalidateQueries({ queryKey: ['loan', loanId] });
-      qc.invalidateQueries({ queryKey: ['repay-preview', loanId] });
-      qc.invalidateQueries({ queryKey: ['portfolio'] });
-      qc.invalidateQueries({ queryKey: ['pool-stats'] });
+      return hashes[hashes.length - 1]!;
     },
-    onError: (err) => {
-      toast.error('Could not repay loan', { description: formatTransactionError(err) });
+    onError: () => {
+      setStep('idle');
     },
   });
 
   return {
     repay: () => mutation.mutateAsync(),
     step,
-    isPending: mutation.isPending || walletBusy,
-    error: mutation.error ?? walletErr,
+    isPending: mutation.isPending || txFlow.isPending,
+    error: mutation.error ?? txFlow.error,
     txHash: mutation.data,
     signer: ensureSigner,
   };

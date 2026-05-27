@@ -130,7 +130,12 @@ task('bad-debt:run', 'Drive a loan to closed_bad_debt end-to-end on Amoy testnet
     '',
     types.string,
   )
-  .addOptionalParam('yesQty', 'YES quantity to mint, in atomic 6dp units', '100000000', types.string)
+  .addOptionalParam(
+    'yesQty',
+    'YES quantity to mint, in atomic 6dp units',
+    '100000000',
+    types.string,
+  )
   .addFlag('skipCreate', 'Skip the position mint + UI loan-creation pause')
   .addFlag('skipSetup', 'Skip the setGracePeriod + setTerms governance writes')
   .addOptionalParam('pollMs', 'Poll interval (ms) while waiting for keeper', 5_000, types.int)
@@ -168,16 +173,8 @@ task('bad-debt:run', 'Drive a loan to closed_bad_debt end-to-end on Amoy testnet
     console.log(`├─ PolicyRegistry:      ${policyAddr}`);
     console.log(`└─ MockCTF:             ${ctfAddr}\n`);
 
-    const loanManager = await ethers.getContractAt(
-      'RelayLoanManager',
-      loanManagerAddr,
-      signer,
-    );
-    const executor = await ethers.getContractAt(
-      'RelayLiquidationExecutor',
-      executorAddr,
-      signer,
-    );
+    const loanManager = await ethers.getContractAt('RelayLoanManager', loanManagerAddr, signer);
+    const executor = await ethers.getContractAt('RelayLiquidationExecutor', executorAddr, signer);
     const policy = await ethers.getContractAt('RelayPolicyRegistry', policyAddr, signer);
     const ctf = await ethers.getContractAt('MockCTF', ctfAddr, signer);
 
@@ -313,5 +310,7 @@ task('bad-debt:run', 'Drive a loan to closed_bad_debt end-to-end on Amoy testnet
       `   • Reconciler will pick up PlanFinalized + LoanClosedByLiquidation and set state=closed_bad_debt`,
     );
     console.log(`   • Check /loans/${targetLoanId} — badge should flip to "Bad debt" via SSE`);
-    console.log(`   • Verify:  curl -s http://localhost:8080/api/v1/loans/${targetLoanId} | jq .state`);
+    console.log(
+      `   • Verify:  curl -s http://localhost:8080/api/v1/loans/${targetLoanId} | jq .state`,
+    );
   });

@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -131,18 +130,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
         >
           <Link
             href="/portfolio"
-            className="flex shrink-0 items-center gap-2.5 rounded-full outline-none"
+            className="group shrink-0 rounded-lg px-0.5 py-1 outline-none transition-opacity hover:opacity-[0.92] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)]"
+            aria-label="Revalon Finance home"
           >
-            <Image
-              src="/RevalonLogo.jpg"
-              alt=""
-              width={28}
-              height={28}
-              priority
-              className="h-7 w-7 rounded-full border border-[color-mix(in_srgb,var(--text)_10%,transparent)] shadow-[0_1px_0_0_var(--portfolio-inset)]"
-            />
-            <span className="min-w-0 truncate text-[15px] font-semibold leading-none tracking-tight sm:text-[17px] [font-family:var(--font-syne),var(--font-epilogue),system-ui,sans-serif]">
-              Revalon Finance
+            <span
+              className="flex min-w-0 items-baseline gap-1.5 sm:gap-2 [font-family:var(--font-syne),var(--font-epilogue),system-ui,sans-serif]"
+              aria-hidden
+            >
+              <span className="truncate text-[17px] font-extrabold leading-none tracking-[-0.04em] text-black sm:text-[18px] dark:text-white">
+                Revalon
+              </span>
+              <span className="truncate text-[11px] font-medium uppercase leading-none tracking-[0.2em] text-[var(--text-muted)] sm:text-[12px]">
+                Finance
+              </span>
             </span>
           </Link>
 

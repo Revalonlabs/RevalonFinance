@@ -98,6 +98,9 @@ export const track = {
   withdrawalRequested(params: { amountUsdc: string }) {
     push('withdrawal_requested', { amount_usdc: params.amountUsdc });
   },
+  withdrawalSubmitted(params: { amountRlUsdc: string; txHash: string }) {
+    push('withdrawal_submitted', { amount_rlusdc: params.amountRlUsdc, tx_hash: params.txHash });
+  },
 
   /**
    * Kalshi integration — indicator of cross-platform adoption

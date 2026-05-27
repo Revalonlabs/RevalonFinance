@@ -42,8 +42,11 @@ jobs:
       - name: Prettier
         run: pnpm format:check
 
-      - name: Run web unit tests
+      - name: Run web unit + integration tests
         run: pnpm --filter @revalon/web test
+
+      - name: Run Playwright E2E (smoke)
+        run: pnpm --filter @revalon/web exec playwright test tests/e2e/loan-lifecycle.spec.ts tests/e2e/wrong-wallet.spec.ts
 
       - name: Build web app (Next.js production)
         run: pnpm --filter @revalon/web build

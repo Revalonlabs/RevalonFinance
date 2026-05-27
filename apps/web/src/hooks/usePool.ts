@@ -1,14 +1,13 @@
 'use client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useWriteContract, usePublicClient } from 'wagmi';
+
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Pool } from '@revalon/sdk';
 import { usePrivy } from '@privy-io/react-auth';
+
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { track } from '@/lib/analytics';
-import { eip1559GasOverrides } from '@/lib/eip1559-gas';
-import { formatTransactionError } from '@/lib/tx-errors';
-import { toast } from 'sonner';
+import { useTxFlow } from '@/lib/tx/useTxFlow';
 
 const SETTLEMENT_ASSET_ADDRESS = (process.env.NEXT_PUBLIC_SETTLEMENT_ASSET_ADDRESS ??
   '0xFF255E06eFc490B4364becc964A3f70F14409F3d') as `0x${string}`;
@@ -36,16 +35,21 @@ const lendingPoolAbi = [
     inputs: [{ name: 'usdcAmount', type: 'uint256' }],
     outputs: [{ name: 'rlUsdcMinted', type: 'uint256' }],
   },
+  {
+    type: 'function',
+    name: 'withdraw',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'rlUsdcAmount', type: 'uint256' }],
+    outputs: [{ name: 'usdcOut', type: 'uint256' }],
+  },
 ] as const;
 
 export function usePoolStats() {
-  // Push-driven via RealtimeProvider `pool.updated` events. The fallback
-  // long-poll catches drift if the user has SSE disabled.
   return useQuery({
     queryKey: ['pool-stats'],
     queryFn: () => Pool.getPoolStats(getClient()),
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000, // safety net only; SSE is primary
+    refetchInterval: 5 * 60_000,
   });
 }
 
@@ -59,7 +63,6 @@ export function useApyHistory(days = 30) {
 export function useLenderPosition(address: string | undefined) {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
-  // SSE pushes `lender.deposited` / `lender.withdrew` per address.
   return useQuery({
     queryKey: ['lender-position', address],
     enabled: !!address && authenticated && hasToken,
@@ -70,61 +73,108 @@ export function useLenderPosition(address: string | undefined) {
 }
 
 export function useDepositToPool(address: string | undefined) {
-  const qc = useQueryClient();
-  const publicClient = usePublicClient();
-  const { writeContractAsync, isPending: isWalletPending, error: walletError } = useWriteContract();
+  const txFlow = useTxFlow();
 
   const mutation = useMutation({
     mutationFn: async (usdcAtomic: string) => {
       if (!address) throw new Error('Connect a wallet before depositing');
-      if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
       const amount = BigInt(usdcAtomic);
       if (amount <= 0n) throw new Error('Deposit amount must be greater than zero');
 
       track.depositInitiated({ amountUsdc: usdcAtomic });
 
-      const gasApprove = await eip1559GasOverrides(publicClient);
-      await writeContractAsync({
-        abi: erc20ApproveAbi,
-        address: SETTLEMENT_ASSET_ADDRESS,
-        functionName: 'approve',
-        args: [LENDING_POOL_ADDRESS, amount],
-        maxFeePerGas: gasApprove.maxFeePerGas,
-        maxPriorityFeePerGas: gasApprove.maxPriorityFeePerGas,
+      const hashes = await txFlow.execute({
+        action: { kind: 'deposit_pool', amountAtomic: usdcAtomic, lender: address },
+        signer: address,
+        steps: [
+          {
+            label: 'Approving USDC',
+            build: () => ({
+              address: SETTLEMENT_ASSET_ADDRESS,
+              abi: erc20ApproveAbi,
+              functionName: 'approve',
+              args: [LENDING_POOL_ADDRESS, amount] as const,
+            }),
+          },
+          {
+            label: 'Depositing to pool',
+            build: () => ({
+              address: LENDING_POOL_ADDRESS,
+              abi: lendingPoolAbi,
+              functionName: 'deposit',
+              args: [amount] as const,
+            }),
+          },
+        ],
+        invalidate: [['pool-stats'], ['lender-position', address]],
+        onSuccess: async (hashes) => {
+          const txHash = hashes[hashes.length - 1]!;
+          await Pool.recordDepositSubmission(getClient(), { txHash, usdcAtomic });
+          track.depositSubmitted({ amountUsdc: usdcAtomic, txHash });
+        },
+        successMessage: {
+          title: 'Deposit submitted',
+          description: 'Your rlUSDC balance will update shortly.',
+          announce: 'Deposit submitted. rlUSDC balance updating.',
+        },
+        failureMessage: { title: 'Deposit failed' },
       });
-
-      const gasDeposit = await eip1559GasOverrides(publicClient);
-      const txHash = await writeContractAsync({
-        abi: lendingPoolAbi,
-        address: LENDING_POOL_ADDRESS,
-        functionName: 'deposit',
-        args: [amount],
-        maxFeePerGas: gasDeposit.maxFeePerGas,
-        maxPriorityFeePerGas: gasDeposit.maxPriorityFeePerGas,
-      });
-
-      await Pool.recordDepositSubmission(getClient(), {
-        txHash,
-        usdcAtomic,
-      });
-      return txHash;
-    },
-    onSuccess: (txHash, usdcAtomic) => {
-      track.depositSubmitted({ amountUsdc: usdcAtomic, txHash });
-      qc.invalidateQueries({ queryKey: ['pool-stats'] });
-      qc.invalidateQueries({ queryKey: ['lender-position', address] });
-      toast.success('Deposit submitted', {
-        description: `${txHash.slice(0, 10)}…${txHash.slice(-8)}`,
-      });
-    },
-    onError: (err) => {
-      toast.error('Deposit failed', { description: formatTransactionError(err) });
+      return hashes[hashes.length - 1]!;
     },
   });
 
   return {
     ...mutation,
-    isPending: mutation.isPending || isWalletPending,
-    error: mutation.error ?? walletError,
+    isPending: mutation.isPending || txFlow.isPending,
+    error: mutation.error ?? txFlow.error,
+  };
+}
+
+export function useWithdrawFromPool(address: string | undefined) {
+  const txFlow = useTxFlow();
+
+  const mutation = useMutation({
+    mutationFn: async (rlUsdcAtomic: string) => {
+      if (!address) throw new Error('Connect a wallet before withdrawing');
+      const amount = BigInt(rlUsdcAtomic);
+      if (amount <= 0n) throw new Error('Withdraw amount must be greater than zero');
+
+      track.withdrawalRequested({ amountUsdc: rlUsdcAtomic });
+
+      const hashes = await txFlow.execute({
+        action: { kind: 'withdraw_pool', rlUsdcAtomic, lender: address },
+        signer: address,
+        steps: [
+          {
+            label: 'Withdrawing from pool',
+            build: () => ({
+              address: LENDING_POOL_ADDRESS,
+              abi: lendingPoolAbi,
+              functionName: 'withdraw',
+              args: [amount] as const,
+            }),
+          },
+        ],
+        invalidate: [['pool-stats'], ['lender-position', address]],
+        onSuccess: async (hashes) => {
+          const txHash = hashes[0]!;
+          await Pool.recordWithdrawSubmission(getClient(), { txHash, rlUsdcAtomic });
+          track.withdrawalSubmitted({ amountRlUsdc: rlUsdcAtomic, txHash });
+        },
+        successMessage: {
+          title: 'Withdrawal submitted',
+          description: 'USDC will arrive in your wallet shortly.',
+          announce: 'Withdrawal submitted. USDC redeeming at current exchange rate.',
+        },
+        failureMessage: { title: 'Withdrawal failed' },
+      });
+      return hashes[0]!;
+    },
+  });
+
+  return {
+    ...mutation,
+    isPending: mutation.isPending || txFlow.isPending,
+    error: mutation.error ?? txFlow.error,
   };
 }

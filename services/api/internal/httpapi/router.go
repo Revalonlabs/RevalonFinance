@@ -524,7 +524,29 @@ func registerPool(g *gin.RouterGroup, d Deps) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
-		// Submission is observational — reconciler will materialise the actual mint.
+		// Persist the submission so the reconciler's pool-backfill loop can
+		// fast-path the Deposited event from `eth_getTransactionReceipt`,
+		// which (unlike eth_getLogs) is not subject to the 10-block window
+		// limit on free-tier Alchemy. Without this, a fresh deposit can be
+		// invisible in /portfolio for hours while the cursor walks forward.
+		lender := middleware.AddressFrom(c)
+		if err := d.LendingPool.RecordSubmission(
+			c.Request.Context(), lender,
+			lendingpool.SubmissionDeposit, body.TxHash, body.UsdcAtomic,
+		); err != nil {
+			// Don't fail the whole submission — the slow log-scan will still
+			// catch this eventually. Log loudly so we notice the regression.
+			d.Log.Warn("pool deposit submission: record failed",
+				zap.String("txHash", body.TxHash),
+				zap.String("lender", lender),
+				zap.Error(err),
+			)
+		}
+		d.Log.Info("pool deposit submitted",
+			zap.String("txHash", body.TxHash),
+			zap.String("usdcAtomic", body.UsdcAtomic),
+			zap.String("lender", lender),
+		)
 		c.JSON(http.StatusOK, gin.H{"accepted": true})
 	})
 	g.POST("/pool/withdraw-submission", auth, func(c *gin.Context) {
@@ -536,6 +558,22 @@ func registerPool(g *gin.RouterGroup, d Deps) {
 			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", err.Error()))
 			return
 		}
+		lender := middleware.AddressFrom(c)
+		if err := d.LendingPool.RecordSubmission(
+			c.Request.Context(), lender,
+			lendingpool.SubmissionWithdraw, body.TxHash, body.RlUsdcAtomic,
+		); err != nil {
+			d.Log.Warn("pool withdraw submission: record failed",
+				zap.String("txHash", body.TxHash),
+				zap.String("lender", lender),
+				zap.Error(err),
+			)
+		}
+		d.Log.Info("pool withdraw submitted",
+			zap.String("txHash", body.TxHash),
+			zap.String("rlUsdcAtomic", body.RlUsdcAtomic),
+			zap.String("lender", lender),
+		)
 		c.JSON(http.StatusOK, gin.H{"accepted": true})
 	})
 }

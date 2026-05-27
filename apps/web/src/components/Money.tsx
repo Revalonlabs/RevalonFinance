@@ -1,6 +1,10 @@
 'use client';
+
 import { formatUSDC, type AtomicAmount } from '@revalon/types';
 import clsx from 'clsx';
+
+import { AnimatedNumber } from '@/components/financial/AnimatedNumber';
+import { Money as MoneyModel } from '@/lib/models/money';
 
 export function Money({
   atomic,
@@ -10,20 +14,19 @@ export function Money({
   decimals = 2,
   variant = 'default',
   accent,
+  animate = true,
 }: {
   atomic: AtomicAmount | string | undefined;
   symbol?: string;
   className?: string;
-  /** Override currency / unit label color */
   symbolClassName?: string;
   decimals?: number;
-  /** `display` — large dashboard figures, tabular sans + accent unit */
   variant?: 'default' | 'display';
-  /** Positive / highlight amount (e.g. current value) — number only; unit keeps currency accent */
   accent?: boolean;
+  /** Count-up animation for display figures (respects prefers-reduced-motion). */
+  animate?: boolean;
 }) {
   if (!atomic) return <span className={clsx('mono text-[var(--text-muted)]', className)}>—</span>;
-  const human = formatUSDC(atomic, { decimals });
 
   const numberClass =
     variant === 'display'
@@ -40,6 +43,22 @@ export function Money({
     symbolClassName,
   );
 
+  if (variant === 'display' && animate) {
+    const money = MoneyModel.fromAtomic(atomic);
+    return (
+      <span className={className}>
+        <AnimatedNumber
+          value={money}
+          decimals={decimals}
+          className={numberClass}
+          aria-label={`${money.format({ decimals })} ${symbol}`.trim()}
+        />
+        {symbol ? <span className={unitClass}>{symbol}</span> : null}
+      </span>
+    );
+  }
+
+  const human = formatUSDC(atomic, { decimals });
   return (
     <span className={clsx(numberClass, className)}>
       {human}

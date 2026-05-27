@@ -17,6 +17,8 @@
 import { animated, useSpring } from '@react-spring/web';
 import { useEffect, useMemo, useRef } from 'react';
 
+import { USDC_SCALE } from '@revalon/types';
+
 import { Money } from '@/lib/models/money';
 import { prefersReducedMotion } from '@/lib/motion';
 
@@ -39,16 +41,22 @@ interface Props {
   'aria-label'?: string;
 }
 
+/** Map API atomic strings / bigint micro-units to a JS float for tweening only. */
 function toNumber(v: Money | number | string | bigint): number {
   if (v instanceof Money) return v.toNumber();
   if (typeof v === 'number') return v;
   if (typeof v === 'bigint') {
-    // Assume already micro-units → convert to decimal — but only if it's a
-    // huge integer. Otherwise treat as a plain number.
-    if (v >= 1_000_000n || v <= -1_000_000n) return Number(v) / 1_000_000;
-    return Number(v);
+    return Number(v) / Number(USDC_SCALE);
   }
-  const n = Number(v);
+  const s = v.trim();
+  if (/^-?\d+$/.test(s)) {
+    try {
+      return Number(BigInt(s)) / Number(USDC_SCALE);
+    } catch {
+      return 0;
+    }
+  }
+  const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 }
 

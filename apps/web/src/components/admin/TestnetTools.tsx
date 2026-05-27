@@ -63,8 +63,8 @@ export function TestnetTools({ loans }: TestnetToolsProps) {
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-amber-200/70">
             Disabled on Polygon mainnet (server returns 403 with{' '}
-            <code className="font-mono text-amber-200/90">testnet_only</code>). Each button
-            submits an on-chain tx via the API&apos;s keeper hot wallet.
+            <code className="font-mono text-amber-200/90">testnet_only</code>). Each button submits
+            an on-chain tx via the API&apos;s keeper hot wallet.
           </p>
         </div>
       </header>
@@ -91,16 +91,14 @@ export function TestnetTools({ loans }: TestnetToolsProps) {
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-amber-200/90">
-          Step 3 — Drive executor (
-          <span className="font-mono">openPlan</span> +{' '}
+          Step 3 — Drive executor (<span className="font-mono">openPlan</span> +{' '}
           <span className="font-mono">finalize</span>) on liquidation-pending loans
         </h3>
         {pendingLiquidation.length === 0 ? (
           <p className="text-xs text-amber-200/60">
-            No loans in <span className="font-mono">liquidation_pending</span>. After Step 2,
-            wait for the keeper to fire <span className="font-mono">triggerLiquidation</span> (or
-            shorten <span className="font-mono">gracePeriod</span> in Step 1) before this button
-            appears.
+            No loans in <span className="font-mono">liquidation_pending</span>. After Step 2, wait
+            for the keeper to fire <span className="font-mono">triggerLiquidation</span> (or shorten{' '}
+            <span className="font-mono">gracePeriod</span> in Step 1) before this button appears.
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -204,9 +202,7 @@ function ForceOverdueButton({ loan }: { loan: LoanModel }) {
         <code className="font-mono text-amber-100/90" title={loan.id}>
           {shortHash(loan.id)}
         </code>
-        <span className="ml-2 text-amber-200/60">
-          matured {loan.maturityDate.toLocaleString()}
-        </span>
+        <span className="ml-2 text-amber-200/60">matured {loan.maturityDate.toLocaleString()}</span>
       </div>
       <Button
         type="button"

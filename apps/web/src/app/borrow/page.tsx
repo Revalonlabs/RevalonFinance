@@ -109,7 +109,7 @@ export default function BorrowPage() {
   const portfolio = usePortfolio(wallet);
   const pool = usePoolStats();
   const createQuote = useCreateQuote();
-  const openLoan = useOpenLoan();
+  const openLoan = useOpenLoan(wallet);
   const borrowerLoans = useLoans(wallet);
 
   const activeLoanCount = useMemo(

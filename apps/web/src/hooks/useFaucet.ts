@@ -1,18 +1,15 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useWriteContract } from 'wagmi';
 import { Faucet } from '@revalon/sdk';
+
 import { getClient } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import { useTxFlow } from '@/lib/tx/useTxFlow';
 
 const MOCK_CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
   '0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D') as `0x${string}`;
 
-/**
- * Public — no wallet needed. Loads the allowlisted Polymarket markets +
- * configured drip amounts so the page can render before the user signs in.
- */
 export function useFaucetMarkets() {
   return useQuery({
     queryKey: ['faucet', 'markets'],
@@ -21,10 +18,6 @@ export function useFaucetMarkets() {
   });
 }
 
-/**
- * Per-wallet faucet status — balances, cooldown, last claim. Polled every 30s
- * while the page is open so the cooldown countdown stays fresh.
- */
 export function useFaucetStatus(address: string | undefined) {
   return useQuery({
     queryKey: ['faucet', 'status', address],
@@ -35,10 +28,6 @@ export function useFaucetStatus(address: string | undefined) {
   });
 }
 
-/**
- * Mutation — POST /faucet/claim. On success we invalidate the status query so
- * balances + cooldown refresh immediately, and fire analytics events.
- */
 export function useClaimFaucet() {
   const qc = useQueryClient();
   return useMutation({
@@ -65,13 +54,6 @@ export function useClaimFaucet() {
   });
 }
 
-/**
- * MockCTF.mintTestPositions(conditionId, yesQty, noQty) — invoked with the
- * user's signer (paid for with the POL we just dripped). One call per market.
- *
- * The frontend exposes this as a per-market button so users can pick which
- * markets they want to test against.
- */
 const mintTestPositionsAbi = [
   {
     type: 'function',
@@ -87,31 +69,57 @@ const mintTestPositionsAbi = [
 ] as const;
 
 export function useMintCtfPositions(walletAddress: string | undefined) {
-  const qc = useQueryClient();
-  const { writeContractAsync, isPending, error } = useWriteContract();
+  const txFlow = useTxFlow();
+
   return {
-    isPending,
-    error,
+    isPending: txFlow.isPending,
+    error: txFlow.error,
     mintAsync: async (params: {
       conditionId: `0x${string}`;
       yesAtomic: string;
       noAtomic: string;
     }) => {
-      const hash = await writeContractAsync({
-        abi: mintTestPositionsAbi,
-        address: MOCK_CTF_ADDRESS,
-        functionName: 'mintTestPositions',
-        args: [params.conditionId, BigInt(params.yesAtomic), BigInt(params.noAtomic)],
+      if (!walletAddress) throw new Error('Connect a wallet before minting positions');
+
+      const hashes = await txFlow.execute({
+        action: { kind: 'claim_faucet', asset: 'ctf', claimant: walletAddress },
+        signer: walletAddress,
+        steps: [
+          {
+            label: 'Minting test positions',
+            build: () => ({
+              address: MOCK_CTF_ADDRESS,
+              abi: mintTestPositionsAbi,
+              functionName: 'mintTestPositions',
+              args: [
+                params.conditionId,
+                BigInt(params.yesAtomic),
+                BigInt(params.noAtomic),
+              ] as const,
+            }),
+          },
+        ],
+        invalidate: walletAddress
+          ? [
+              ['portfolio', walletAddress],
+              ['faucet', 'status', walletAddress],
+            ]
+          : [],
+        onSuccess: (txHashes) => {
+          const hash = txHashes[0]!;
+          track.faucetCtfMinted({
+            condition_id_prefix: params.conditionId.slice(0, 10),
+            tx_hash: hash,
+          });
+        },
+        successMessage: {
+          title: 'Positions minted',
+          announce: 'Test market positions minted to your wallet.',
+        },
+        failureMessage: { title: 'Mint failed' },
       });
-      track.faucetCtfMinted({
-        condition_id_prefix: params.conditionId.slice(0, 10),
-        tx_hash: hash,
-      });
-      if (walletAddress) {
-        qc.invalidateQueries({ queryKey: ['portfolio', walletAddress] });
-        qc.invalidateQueries({ queryKey: ['faucet', 'status', walletAddress] });
-      }
-      return hash;
+
+      return hashes[0]!;
     },
   };
 }

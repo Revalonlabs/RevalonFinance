@@ -1,12 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Activity,
-  ArrowDownToLine,
   CircleHelp,
   Gauge,
   Landmark,
@@ -17,53 +14,30 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { parseUSDC, DepositFormSchema, type DepositFormValues } from '@revalon/types';
-import { useApyHistory, useDepositToPool, useLenderPosition, usePoolStats } from '@/hooks/usePool';
+import { useApyHistory } from '@/hooks/usePool';
+import { useLenderPositionModel, usePoolModel } from '@/hooks/useLoanModel';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
-import { TxLink } from '@/components/TxLink';
 import { track } from '@/lib/analytics';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
+import { DepositWithdrawCard } from './DepositWithdrawCard';
 
 export default function EarnView() {
   const wallet = useWalletAddress();
-  const stats = usePoolStats();
+  const stats = usePoolModel();
   const apy = useApyHistory(30);
-  const position = useLenderPosition(wallet);
-  const deposit = useDepositToPool(wallet);
-  const {
-    register,
-    setValue,
-    control,
-    formState: { errors, isValid },
-  } = useForm<DepositFormValues>({
-    resolver: zodResolver(DepositFormSchema),
-    mode: 'onChange',
-    defaultValues: { amount: '100' },
-  });
-  const amountInput = useWatch({ control, name: 'amount' });
-  const amountError = errors.amount?.message;
-
-  const amountAtomic = useMemo(() => {
-    try {
-      return parseUSDC(amountInput || '0');
-    } catch {
-      return '0';
-    }
-  }, [amountInput]);
+  const position = useLenderPositionModel(wallet);
 
   useEffect(() => {
     track.earnPageViewed();
   }, []);
 
-  const hasPosition = position.data && BigInt(position.data.rlUsdcBalanceAtomic ?? '0') > 0n;
+  const hasPosition = position.data?.rlUsdcBalance.isPositive();
 
   return (
     <div className="space-y-10 pb-20">
@@ -98,12 +72,12 @@ export default function EarnView() {
         <MetricTile
           icon={<Wallet className="h-4 w-4" strokeWidth={1.75} />}
           label="Total deposits"
-          value={<Money variant="display" atomic={stats.data?.totalDepositsAtomic} />}
+          value={<Money variant="display" atomic={stats.data?.totalDeposits.toAtomic()} />}
         />
         <MetricTile
           icon={<Activity className="h-4 w-4" strokeWidth={1.75} />}
           label="Deployed capital"
-          value={<Money variant="display" atomic={stats.data?.deployedCapitalAtomic} />}
+          value={<Money variant="display" atomic={stats.data?.deployedCapital.toAtomic()} />}
         />
         <MetricTile
           icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
@@ -111,7 +85,7 @@ export default function EarnView() {
           tooltip="Tiered lender APY model: 6% floor below ~30% utilisation, rising with pool load. Aligns with RelayLendingPool economics."
           value={
             <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
-              {((stats.data?.apyBps ?? 0) / 100).toFixed(2)}%
+              {stats.data?.apyPct ?? '0.00%'}
             </span>
           }
         />
@@ -121,7 +95,7 @@ export default function EarnView() {
           tooltip="Average of hourly APY snapshots; until history fills in, matches the current tier rate."
           value={
             <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
-              {((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2)}%
+              {stats.data?.trailing30dApyPct ?? '0.00%'}
             </span>
           }
         />
@@ -131,26 +105,27 @@ export default function EarnView() {
           tooltip="deployedCapital ÷ totalLenderAssets — same definition as on-chain utilisationBps()."
           value={
             <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--text)]">
-              {((stats.data?.utilisationBps ?? 0) / 100).toFixed(2)}%
+              {stats.data?.utilisationPct ?? '0.00%'}
             </span>
           }
           sub={
             <span className="text-[13px] font-medium text-[var(--green)]">
-              Pool health: {poolZoneLabel(stats.data?.zone).toLowerCase()}
+              Pool health:{' '}
+              {stats.data?.zoneLabel.toLowerCase() ?? poolZoneLabel(stats.data?.zone).toLowerCase()}
             </span>
           }
         />
         <MetricTile
           icon={<PiggyBank className="h-4 w-4" strokeWidth={1.75} />}
           label="Reserve fund"
-          value={<Money variant="display" atomic={stats.data?.reserveFundAtomic} />}
+          value={<Money variant="display" atomic={stats.data?.reserveFund.toAtomic()} />}
         />
         <MetricTile
           icon={<RefreshCw className="h-4 w-4" strokeWidth={1.75} />}
           label="Exchange rate"
           value={
             <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--text)]">
-              {stats.data?.exchangeRate ?? '1.000000'}
+              {stats.data?.dto.exchangeRate ?? '1.000000'}
             </span>
           }
         />
@@ -162,137 +137,18 @@ export default function EarnView() {
               variant="default"
               className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]"
             >
-              {poolZoneLabel(stats.data?.zone)}
+              {stats.data?.zoneLabel ?? poolZoneLabel(stats.data?.zone)}
             </Badge>
           }
         />
       </section>
 
       <section className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-2">
-        <Card className={surfacePremium}>
-          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-5">
-            <div className="space-y-2">
-              <CardTitle className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-                <ArrowDownToLine className="h-5 w-5 text-[var(--text-muted)]" aria-hidden />
-                Deposit
-              </CardTitle>
-              <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
-                Approve settlement asset, mint rlUSDC, and let the pool route liquidity to
-                borrowers.
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-[var(--text-faint)]">
-              {wallet ? `${wallet.slice(0, 8)}…${wallet.slice(-6)}` : 'Connect wallet'}
-            </span>
-          </CardHeader>
-          <CardContent className="space-y-5 px-6 pb-8 pt-6">
-            <div className="space-y-2">
-              <Label htmlFor="earn-deposit" className="eyebrow">
-                Amount (pUSD)
-              </Label>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  id="earn-deposit"
-                  {...register('amount')}
-                  inputMode="decimal"
-                  className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
-                  aria-label="Deposit amount in pUSD"
-                  aria-invalid={!!amountError}
-                  aria-describedby={amountError ? 'earn-deposit-error' : undefined}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="h-11 shrink-0 rounded-full px-4"
-                  onClick={() =>
-                    setValue('amount', formatUsdcInputFromAtomic(amountAtomic), {
-                      shouldValidate: true,
-                      shouldDirty: true,
-                    })
-                  }
-                >
-                  Max
-                </Button>
-              </div>
-              {amountError ? (
-                <p
-                  id="earn-deposit-error"
-                  role="alert"
-                  className="text-[13px] font-medium text-rose-400"
-                >
-                  {amountError}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4 font-mono text-[13px] text-[var(--text-muted)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
-              <p>
-                You deposit <span className="text-[var(--text)]">{amountInput || '0'} USDC</span> ·
-                You receive <span className="text-[var(--text)]">{amountInput || '0'} rlUSDC</span>{' '}
-                (1:1 at current rate).
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                className="h-11 rounded-full px-7"
-                disabled={!wallet || !isValid || BigInt(amountAtomic) <= 0n || deposit.isPending}
-                onClick={() => deposit.mutate(amountAtomic)}
-              >
-                {deposit.isPending ? (
-                  <span className="inline-flex items-center gap-2">
-                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
-                    Depositing…
-                  </span>
-                ) : (
-                  'Approve + deposit'
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                className="h-11 rounded-full border border-[var(--line)] px-6"
-                asChild
-              >
-                <Link href="/borrow">Borrower path</Link>
-              </Button>
-            </div>
-
-            {deposit.error ? (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
-                {deposit.error instanceof Error ? deposit.error.message : 'Unknown error'}
-              </div>
-            ) : null}
-
-            {deposit.data ? (
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] px-4 py-3 text-sm text-[var(--text)]">
-                <span>Deposit confirmed.</span>
-                <TxLink hash={deposit.data} variant="pill" label="Polygonscan" />
-              </div>
-            ) : null}
-
-            {hasPosition && position.data ? (
-              <div className="grid gap-3 border-t border-[var(--line)] pt-6 sm:grid-cols-3">
-                <MiniStat
-                  label="Cost basis"
-                  value={
-                    <Money
-                      atomic={position.data.costBasisAtomic ?? position.data.usdcDepositedAtomic}
-                    />
-                  }
-                />
-                <MiniStat
-                  label="Current value"
-                  value={<Money accent atomic={position.data.currentUsdcValueAtomic} />}
-                  highlight
-                />
-                <MiniStat
-                  label="Yield earned"
-                  value={<Money atomic={position.data.yieldEarnedAtomic} />}
-                />
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
+        <DepositWithdrawCard
+          wallet={wallet}
+          position={position.data?.dto}
+          stats={stats.data?.dto}
+        />
 
         <Card className={surfacePremium}>
           <CardHeader className="border-b border-[var(--line)] pb-5">
@@ -318,13 +174,13 @@ export default function EarnView() {
                   <p className="eyebrow">rlUSDC</p>
                   <Money
                     variant="display"
-                    atomic={position.data.rlUsdcBalanceAtomic}
+                    atomic={position.data.rlUsdcBalance.toAtomic()}
                     symbol="rlUSDC"
                   />
                 </div>
                 <div className="space-y-1">
                   <p className="eyebrow">Current value</p>
-                  <Money variant="display" accent atomic={position.data.currentUsdcValueAtomic} />
+                  <Money variant="display" accent atomic={position.data.currentValue.toAtomic()} />
                 </div>
                 <div className="sm:col-span-2">
                   <div className="rounded-2xl border border-[color-mix(in_srgb,var(--gold)_40%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_14%,var(--surface))] px-4 py-3 text-sm text-[var(--gold-text)]">
@@ -361,17 +217,6 @@ export default function EarnView() {
       </Card>
     </div>
   );
-}
-
-function formatUsdcInputFromAtomic(atomic: string): string {
-  try {
-    const n = BigInt(atomic);
-    const whole = n / 1_000_000n;
-    const frac = (n % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-    return frac ? `${whole.toString()}.${frac}` : whole.toString();
-  } catch {
-    return '0';
-  }
 }
 
 function MetricTile({
@@ -413,29 +258,6 @@ function MetricTile({
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-  highlight,
-}: {
-  label: string;
-  value: ReactNode;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className={
-        highlight
-          ? 'rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_6%,var(--surface))] p-4 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]'
-          : 'rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] p-4'
-      }
-    >
-      <p className="eyebrow">{label}</p>
-      <div className="mt-2 text-lg font-semibold">{value}</div>
-    </div>
   );
 }
 

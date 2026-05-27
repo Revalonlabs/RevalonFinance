@@ -94,10 +94,9 @@ export interface TestnetSetGracePeriodResponse {
  * keeper hot wallet. The contract requires `0 < seconds <= 30 days`.
  */
 export function testnetSetGracePeriod(client: RevalonClient, seconds: number) {
-  return client.post<TestnetSetGracePeriodResponse>(
-    '/api/v1/admin/testnet/set-grace-period',
-    { seconds },
-  );
+  return client.post<TestnetSetGracePeriodResponse>('/api/v1/admin/testnet/set-grace-period', {
+    seconds,
+  });
 }
 
 export interface TestnetForceOverdueResponse {
@@ -111,10 +110,9 @@ export interface TestnetForceOverdueResponse {
  * the tx reverts and the API surfaces the eth_call revert reason.
  */
 export function testnetForceOverdue(client: RevalonClient, loanId: string) {
-  return client.post<TestnetForceOverdueResponse>(
-    '/api/v1/admin/testnet/force-overdue',
-    { loanId },
-  );
+  return client.post<TestnetForceOverdueResponse>('/api/v1/admin/testnet/force-overdue', {
+    loanId,
+  });
 }
 
 export interface TestnetExecutePlanRequest {
