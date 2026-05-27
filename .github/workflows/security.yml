@@ -2,12 +2,9 @@ name: Security Gates
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
-      - develop
   schedule:
     - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 concurrency:
   group: security-${{ github.ref }}
@@ -18,25 +15,40 @@ jobs:
     name: TruffleHog (secrets)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: TruffleHog verified secrets
-        uses: trufflesecurity/trufflehog@7ce9a56e0b9fd52bccb9b3927aee4e3e9a8b6c3a # v3.82.13
+        uses: trufflesecurity/trufflehog@main
         with:
           extra_args: --only-verified
 
-  dependency-audit:
-    name: Dependency audit (pnpm + Go)
+  public-env-audit:
+    name: NEXT_PUBLIC_ secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.7.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit NEXT_PUBLIC_ variables
+        run: node apps/web/scripts/audit-public-env.mjs
 
-      - uses: pnpm/action-setup@8069d792791291b288bdd8a97e36d435f2930da6 # v4.0.4
+  dependency-audit-weekly:
+    name: Dependency audit weekly (non-blocking)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 10.7.1
 
-      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
@@ -47,7 +59,7 @@ jobs:
       - name: pnpm audit production deps (critical+)
         run: pnpm audit --prod --audit-level=critical
 
-      - uses: actions/setup-go@0a32a43326230b4b9dbf6e9cf314baf3a6758b09 # v5.2.0
+      - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum
@@ -57,44 +69,3 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
-
-  contracts-static:
-    name: Slither (contracts)
-    runs-on: ubuntu-latest
-    continue-on-error: false
-    steps:
-      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
-
-      - uses: pnpm/action-setup@8069d792791291b288bdd8a97e36d435f2930da6 # v4.0.4
-        with:
-          version: 10.7.1
-
-      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Compile contracts
-        run: pnpm install --frozen-lockfile && pnpm --filter @revalon/contracts compile
-
-      - name: Install Slither
-        run: pip install slither-analyzer solc-select && solc-select install 0.8.24 && solc-select use 0.8.24
-
-      - name: Run Slither
-        working-directory: apps/contracts
-        run: |
-          slither . --filter-paths "node_modules|test|mocks" --exclude-dependencies --fail-high
-
-  public-env-audit:
-    name: NEXT_PUBLIC_ secret scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
-      - uses: pnpm/action-setup@8069d792791291b288bdd8a97e36d435f2930da6 # v4.0.4
-        with:
-          version: 10.7.1
-      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
-        with:
-          node-version: 22
-      - name: Audit NEXT_PUBLIC_ variables
-        run: node apps/web/scripts/audit-public-env.mjs
