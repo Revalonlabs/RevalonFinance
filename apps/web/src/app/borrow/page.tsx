@@ -60,6 +60,7 @@ import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
+import { toUserMessage } from '@/lib/api-errors';
 
 const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
   { label: '7d', days: 7 },
@@ -522,7 +523,7 @@ export default function BorrowPage() {
 
             {createQuote.isError ? (
               <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
-                {(createQuote.error as Error).message}
+                {toUserMessage(createQuote.error)}
               </div>
             ) : null}
           </CardContent>
@@ -700,7 +701,7 @@ export default function BorrowPage() {
 
                   {openLoan.error && !submittedTx ? (
                     <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
-                      {openLoan.error instanceof Error ? openLoan.error.message : 'Unknown error'}
+                      {toUserMessage(openLoan.error)}
                     </div>
                   ) : null}
 

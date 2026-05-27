@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Shield } from 'lucide-react';
 import { TestnetTools } from '@/components/admin/TestnetTools';
 import { isTestnet } from '@/lib/network';
+import { toUserMessage } from '@/lib/api-errors';
 
 export default function AdminPage() {
   const status = useSystemStatus();
@@ -58,6 +59,10 @@ export default function AdminPage() {
       </header>
 
       {isTestnet() ? <TestnetTools loans={adminLoans} /> : null}
+
+      {status.error ? <AdminError text={`System status: ${toUserMessage(status.error)}`} /> : null}
+      {markets.error ? <AdminError text={`Markets: ${toUserMessage(markets.error)}`} /> : null}
+      {audit.error ? <AdminError text={`Audit events: ${toUserMessage(audit.error)}`} /> : null}
 
       <section className="grid md:grid-cols-4 gap-4">
         <Stat
@@ -186,6 +191,11 @@ export default function AdminPage() {
             {upsert.isPending ? 'Saving…' : 'Add / update market'}
           </Button>
         </div>
+        {upsert.error ? (
+          <div className="px-5 pb-3">
+            <AdminError text={`Upsert market failed: ${toUserMessage(upsert.error)}`} />
+          </div>
+        ) : null}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
@@ -341,6 +351,7 @@ export default function AdminPage() {
             />
           </div>
         )}
+        {shadow.error ? <AdminError text={`Shadow analyse failed: ${toUserMessage(shadow.error)}`} /> : null}
       </section>
 
       <section className="card">
@@ -379,6 +390,14 @@ export default function AdminPage() {
           </table>
         </div>
       </section>
+    </div>
+  );
+}
+
+function AdminError({ text }: { text: string }) {
+  return (
+    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200">
+      {text}
     </div>
   );
 }

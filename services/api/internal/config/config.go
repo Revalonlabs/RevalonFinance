@@ -60,6 +60,8 @@ type Config struct {
 	AdminWalletAddresses []string
 	SecurityWebhookURL   string
 	BetaGateRequired     bool
+	ResendAPIKey         string
+	ResendFromEmail      string
 
 	// Predexy market-features feed.
 	PredexyBaseURL             string
@@ -142,12 +144,14 @@ func Load() (*Config, error) {
 
 		TreasuryAddress: strings.ToLower(os.Getenv("PROTOCOL_TREASURY_ADDRESS")),
 
-		AllowedOrigins: split(getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")),
+		AllowedOrigins: split(getenv("ALLOWED_ORIGINS", defaultAllowedOrigins(getenv("GO_ENV", "development")))),
 
 		InviteSigningKey:     os.Getenv("INVITE_SIGNING_KEY"),
 		AdminWalletAddresses: split(os.Getenv("ADMIN_WALLET_ADDRESSES")),
 		SecurityWebhookURL:   os.Getenv("SECURITY_WEBHOOK_URL"),
 		BetaGateRequired:     os.Getenv("BETA_GATE_REQUIRED") == "1",
+		ResendAPIKey:         os.Getenv("RESEND_API_KEY"),
+		ResendFromEmail:      os.Getenv("RESEND_FROM_EMAIL"),
 
 		PredexyBaseURL:             getenv("PREDEXY_BASE_URL", "https://app.revalonlabs.xyz"),
 		PredexyAPIKey:              os.Getenv("PREDEXY_API_KEY"),
@@ -184,6 +188,23 @@ func Load() (*Config, error) {
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, errors.New("config: DATABASE_URL required")
+	}
+	if !cfg.IsDev() {
+		if len(cfg.AdminWalletAddresses) == 0 {
+			return nil, errors.New("config: ADMIN_WALLET_ADDRESSES required outside development")
+		}
+		if len(cfg.AllowedOrigins) == 0 {
+			return nil, errors.New("config: ALLOWED_ORIGINS required outside development")
+		}
+		for _, origin := range cfg.AllowedOrigins {
+			o := strings.ToLower(strings.TrimSpace(origin))
+			if strings.Contains(o, "localhost") || strings.Contains(o, "127.0.0.1") {
+				return nil, fmt.Errorf("config: ALLOWED_ORIGINS contains local origin in non-dev env: %s", origin)
+			}
+		}
+	}
+	if cfg.ResendAPIKey != "" && strings.TrimSpace(cfg.ResendFromEmail) == "" {
+		return nil, errors.New("config: RESEND_FROM_EMAIL required when RESEND_API_KEY is set")
 	}
 	return cfg, nil
 }
@@ -222,4 +243,11 @@ func split(s string) []string {
 		}
 	}
 	return out
+}
+
+func defaultAllowedOrigins(goEnv string) string {
+	if goEnv == "development" || goEnv == "test" {
+		return "http://localhost:3000,http://127.0.0.1:3000"
+	}
+	return ""
 }

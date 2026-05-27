@@ -48,6 +48,7 @@ import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import { useDepositToPool, useWithdrawFromPool } from '@/hooks/usePool';
+import { toUserMessage } from '@/lib/api-errors';
 
 interface DepositWithdrawCardProps {
   wallet: string | undefined;
@@ -463,6 +464,5 @@ function formatUsdcInputFromAtomic(atomic: string): string {
 }
 
 function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return 'Unknown error';
+  return toUserMessage(err);
 }

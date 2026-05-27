@@ -5,15 +5,17 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-contrib/requestid"
 	"github.com/gin-gonic/gin"
 )
 
 // APIError is sanitised before being returned to clients.
 type APIError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Status  int    `json:"-"`
-	Details any    `json:"details,omitempty"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	RequestID string `json:"requestId,omitempty"`
+	Status    int    `json:"-"`
+	Details   any    `json:"details,omitempty"`
 }
 
 func (e *APIError) Error() string { return e.Code + ": " + e.Message }
@@ -32,7 +34,11 @@ func Wrap(e *APIError, details any) *APIError {
 
 // AbortJSON writes the API error envelope to the response and aborts the chain.
 func AbortJSON(c *gin.Context, e *APIError) {
-	c.AbortWithStatusJSON(e.Status, gin.H{"error": e})
+	cp := *e
+	if cp.RequestID == "" {
+		cp.RequestID = requestid.Get(c)
+	}
+	c.AbortWithStatusJSON(cp.Status, gin.H{"error": &cp})
 }
 
 // AbortFromError converts an arbitrary error to an APIError (500 if unknown) and

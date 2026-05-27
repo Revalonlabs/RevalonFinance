@@ -8,7 +8,7 @@ import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from '@openzeppelin/contracts/utils/ReentrancyGuard.sol';
 
 interface IRelayVault {
-  function depositLiquidity(address from, uint256 amount) external;
+  function depositLiquidity(uint256 amount) external;
   function payOut(address to, uint256 amount, bytes32 loanId, string calldata reason) external;
   function liquidityReserve() external view returns (uint256);
 }
@@ -136,9 +136,9 @@ contract RelayLendingPool is ERC20, AccessControl, ReentrancyGuard {
 
     // Interactions: pull USDC into this contract, then forward to vault.
     settlementAsset.safeTransferFrom(msg.sender, address(this), usdcAmount);
-    // Approve vault to pull from this contract.
+    // Approve vault to pull from this contract (LIQUIDITY_ROLE).
     settlementAsset.forceApprove(address(vault), usdcAmount);
-    vault.depositLiquidity(address(this), usdcAmount);
+    vault.depositLiquidity(usdcAmount);
 
     emit Deposited(msg.sender, usdcAmount, rlUsdcMinted, rate);
   }

@@ -13,6 +13,7 @@ import {
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
+import { toUserMessage } from '@/lib/api-errors';
 import { Button } from '@/components/ui/button';
 
 const POL_DECIMALS = 18;
@@ -199,7 +200,7 @@ export default function FaucetPage() {
 
         {claim.error ? (
           <div className="text-sm text-rose-300/90">
-            Claim failed: {claim.error instanceof Error ? claim.error.message : 'unknown error'}
+            Claim failed: {toUserMessage(claim.error)}
           </div>
         ) : null}
 
@@ -248,8 +249,7 @@ export default function FaucetPage() {
         )}
         {markets.error ? (
           <div className="text-sm text-rose-300/80">
-            Could not load markets:{' '}
-            {markets.error instanceof Error ? markets.error.message : 'unknown'}
+            Could not load markets: {toUserMessage(markets.error)}
           </div>
         ) : null}
 
@@ -326,7 +326,7 @@ export default function FaucetPage() {
 
         {mintCtf.error ? (
           <div className="text-sm text-rose-300/80">
-            Mint failed: {mintCtf.error instanceof Error ? mintCtf.error.message : 'unknown'}
+            Mint failed: {toUserMessage(mintCtf.error)}
           </div>
         ) : null}
       </section>

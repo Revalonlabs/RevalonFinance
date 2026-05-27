@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { txUrl } from '@/lib/explorer';
+import { toUserMessage } from '@/lib/api-errors';
 import {
   useTestnetExecutePlan,
   useTestnetForceOverdue,
@@ -134,7 +135,7 @@ function GracePeriodControl() {
         },
       });
     } catch (e) {
-      toast.error(`setGracePeriod failed: ${(e as Error).message}`);
+      toast.error('setGracePeriod failed', { description: toUserMessage(e) });
     }
   };
 
@@ -192,7 +193,7 @@ function ForceOverdueButton({ loan }: { loan: LoanModel }) {
         },
       });
     } catch (e) {
-      toast.error(`markOverdue failed: ${(e as Error).message}`);
+      toast.error('markOverdue failed', { description: toUserMessage(e) });
     }
   };
 
@@ -249,7 +250,7 @@ function ExecutePlanButton({ loan }: { loan: LoanModel }) {
         ),
       });
     } catch (e) {
-      toast.error(`executePlan failed: ${(e as Error).message}`);
+      toast.error('execute-plan failed', { description: toUserMessage(e) });
     }
   };
 

@@ -1,0 +1,40 @@
+import { RevalonAPIError } from '@revalon/sdk';
+
+export function toUserMessage(err: unknown): string {
+  if (err instanceof RevalonAPIError) {
+    switch (err.code) {
+      case 'unauthorized':
+        return 'Please sign in again and retry.';
+      case 'forbidden':
+        return 'Your wallet is not allowed to perform this action.';
+      case 'rate_limited':
+        return 'Too many requests right now. Please wait a moment and try again.';
+      case 'invalid_beta_token':
+        return 'Your beta session expired. Redeem your invite code again.';
+      case 'redeem_failed':
+        return 'Invite code could not be redeemed. Please verify the code and wallet, then try again.';
+      case 'quote_failed':
+        return 'Could not create a quote with the current inputs. Refresh portfolio and try again.';
+      case 'bad_json':
+      case 'bad_request':
+        return 'Some input values are invalid. Please review the form and try again.';
+      case 'not_found':
+        return 'Requested resource was not found.';
+      case 'conflict':
+      case 'bad_state':
+        return 'This action is not available in the current state. Refresh and try again.';
+      case 'testnet_only':
+        return 'This action is available on testnet only.';
+      case 'keeper_wallet_unset':
+        return 'Admin keeper wallet is not configured on the server.';
+      case 'internal':
+        return 'Something went wrong on the server. Please try again shortly.';
+      default:
+        return err.message || 'Request failed. Please try again.';
+    }
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return 'Something went wrong. Please try again.';
+}

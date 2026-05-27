@@ -1,10 +1,13 @@
 package invites
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/revalon/api/internal/middleware"
 	"github.com/revalon/api/pkg/httpx"
@@ -13,6 +16,7 @@ import (
 // Handler wires invite HTTP routes.
 type Handler struct {
 	Svc *Service
+	Log *zap.Logger
 }
 
 func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFunc) {
@@ -27,7 +31,18 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 		}
 		out, err := h.Svc.Redeem(c.Request.Context(), body)
 		if err != nil {
-			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "redeem_failed", err.Error()))
+			if h.Log != nil {
+				h.Log.Warn("invite redeem denied",
+					zap.String("reason", err.Error()),
+					zap.String("wallet", strings.ToLower(strings.TrimSpace(body.WalletAddress))),
+					zap.String("codeHash", hashInviteCode(body.Code)),
+				)
+			}
+			httpx.AbortJSON(c, httpx.New(
+				http.StatusBadRequest,
+				"redeem_failed",
+				"unable to redeem invite code",
+			))
 			return
 		}
 		c.JSON(http.StatusOK, out)
@@ -77,4 +92,10 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 		}
 		c.JSON(http.StatusOK, gin.H{"invites": recs})
 	})
+}
+
+func hashInviteCode(code string) string {
+	normalized := strings.ToUpper(strings.TrimSpace(code))
+	sum := sha256.Sum256([]byte(normalized))
+	return hex.EncodeToString(sum[:8])
 }

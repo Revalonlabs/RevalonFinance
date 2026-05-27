@@ -225,7 +225,17 @@ func main() {
 		if keeperWallet != nil {
 			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: keeperWallet}
 		}
-		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist)
+		var inviteMailer invites.InviteMailer
+		if cfg.ResendAPIKey != "" {
+			mailer, err := invites.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail)
+			if err != nil {
+				log.Warn("resend mailer disabled", zap.Error(err))
+			} else {
+				inviteMailer = mailer
+				log.Info("invite emails enabled via resend")
+			}
+		}
+		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist, inviteMailer)
 		log.Info("private-beta invites enabled")
 	} else {
 		log.Warn("INVITE_SIGNING_KEY unset — invite redemption disabled")

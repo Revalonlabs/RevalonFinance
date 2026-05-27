@@ -139,11 +139,11 @@ func Build(deps Deps) *gin.Engine {
 	registerLiquidation(v1, deps)
 	registerUserProfile(v1, deps)
 	if deps.Invites != nil {
-		adminGate := []gin.HandlerFunc{deps.PrivyAuth.Required()}
-		if len(deps.Cfg.AdminWalletAddresses) > 0 {
-			adminGate = append(adminGate, middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses))
+		adminGate := []gin.HandlerFunc{
+			deps.PrivyAuth.Required(),
+			middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses),
 		}
-		(&invites.Handler{Svc: deps.Invites}).Register(v1, adminGate...)
+		(&invites.Handler{Svc: deps.Invites, Log: deps.Log}).Register(v1, adminGate...)
 	}
 
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil
@@ -238,7 +238,18 @@ func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 		}
 		out, err := d.Quotes.CreateQuote(c.Request.Context(), req, pol)
 		if err != nil {
-			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "quote_failed", err.Error()))
+			d.Log.Warn("quote create failed",
+				zap.String("borrower", strings.ToLower(strings.TrimSpace(req.BorrowerAddress))),
+				zap.String("snapshotId", req.SnapshotID),
+				zap.String("principalAtomic", req.PrincipalAtomic),
+				zap.Int64("maturityTs", req.MaturityTs),
+				zap.Error(err),
+			)
+			httpx.AbortJSON(c, httpx.New(
+				http.StatusBadRequest,
+				"quote_failed",
+				"could not create quote with current inputs",
+			))
 			return
 		}
 		c.JSON(http.StatusOK, out)
@@ -663,9 +674,9 @@ func registerKalshi(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 
 func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	auth := d.PrivyAuth.Required()
-	chain := []gin.HandlerFunc{auth}
-	if len(d.Cfg.AdminWalletAddresses) > 0 {
-		chain = append(chain, middleware.AdminAllowlist(d.Cfg.AdminWalletAddresses))
+	chain := []gin.HandlerFunc{
+		auth,
+		middleware.AdminAllowlist(d.Cfg.AdminWalletAddresses),
 	}
 	gp := g.Group("/admin", chain...)
 

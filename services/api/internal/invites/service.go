@@ -44,16 +44,22 @@ type Service struct {
 	ttl     time.Duration
 	chain   AllowlistWriter
 	codeTTL time.Duration
+	mailer  InviteMailer
 }
 
-func NewService(store *Store, signingSecret string, chain AllowlistWriter) *Service {
+func NewService(store *Store, signingSecret string, chain AllowlistWriter, mailer InviteMailer) *Service {
 	return &Service{
 		store:   store,
 		secret:  signingSecret,
 		chain:   chain,
 		ttl:     30 * 24 * time.Hour,
 		codeTTL: 48 * time.Hour,
+		mailer:  mailer,
 	}
+}
+
+type InviteMailer interface {
+	SendInvite(ctx context.Context, email, inviteCode string) error
 }
 
 type CreateInput struct {
@@ -98,6 +104,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Record, error) {
 	}
 	if err := s.store.Create(ctx, rec); err != nil {
 		return nil, err
+	}
+	if s.mailer != nil {
+		if err := s.mailer.SendInvite(ctx, rec.Email, rec.InviteCode); err != nil {
+			return nil, err
+		}
 	}
 	return rec, nil
 }

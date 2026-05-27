@@ -518,12 +518,17 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
     // (1) Ops fee → treasury. Bounded by what was recovered.
     uint256 paidOpsFee = opsFeeAtomic;
     if (paidOpsFee > recoveredUsdc) paidOpsFee = recoveredUsdc;
+    uint256 available = recoveredUsdc - paidOpsFee;
+    bool badDebtPath = available < owed;
+    // Effects-first annotation for analyzers/reviewers: once liquidation closes,
+    // snapshot bad-debt intent before any downstream external value movement.
+    l.badDebt = badDebtPath;
+
     if (paidOpsFee > 0) {
       vault.payOut(treasury, paidOpsFee, loanId, 'liquidation_ops_fee');
     }
-    uint256 available = recoveredUsdc - paidOpsFee;
 
-    if (available >= owed) {
+    if (!badDebtPath) {
       // (2) Lenders whole. Fee component of recovered USDC fuels the
       // 60/30/10 split through accrueYield.
       surplusToBorrower = available - owed;
@@ -539,7 +544,6 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
       // (3) Shortfall. Reserve fund first, then proportional lender haircut.
       uint256 shortfall = owed - available;
       lenderHaircut = lendingPool.absorbBadDebt(shortfall);
-      l.badDebt = true;
       isBadDebt = true;
     }
 
@@ -598,7 +602,7 @@ contract RelayLoanManager is AccessControl, EIP712, ReentrancyGuard {
   }
 
   function _hashBundle(CollateralLeg[] calldata bundle) internal pure returns (bytes32) {
-    bytes memory packed;
+    bytes memory packed = new bytes(0);
     for (uint256 i = 0; i < bundle.length; i++) {
       packed = abi.encodePacked(packed, bundle[i].tokenId, bundle[i].amount);
     }

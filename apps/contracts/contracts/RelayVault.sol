@@ -281,13 +281,13 @@ contract RelayVault is AccessControl, ERC1155Holder, Pausable, ReentrancyGuard {
   /* ───────────────────  USDC LIQUIDITY  ─────────────────── */
 
   /**
-   * Pull USDC from `from` into the vault as pool liquidity.
-   * Caller must hold LIQUIDITY_ROLE (the LendingPool).
+   * Pull USDC from the caller into the vault as pool liquidity.
+   * Caller must hold LIQUIDITY_ROLE (the LendingPool) and must have already
+   * pulled funds from the lender into its own balance.
    */
-  function depositLiquidity(
-    address from,
-    uint256 amount
-  ) external whenNotPaused nonReentrant onlyRole(LIQUIDITY_ROLE) {
+  function depositLiquidity(uint256 amount) external whenNotPaused nonReentrant onlyRole(LIQUIDITY_ROLE) {
+    address from = msg.sender;
+    require(amount > 0, 'Vault: zero amount');
     liquidityReserve += amount;
     IERC20(settlementAsset).safeTransferFrom(from, address(this), amount);
     emit LiquidityIn(from, amount);

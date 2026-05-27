@@ -344,9 +344,12 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     if (p.finalized) revert PlanFinalised();
     if (amount == 0) revert ZeroAmount();
 
-    // Defender flow already topped up vault liquidity; just record the credit.
-    vault.recordRecoveryCredit(usdcReceived);
+    // Effects first (CEI): record plan recovery before touching vault accounting.
     p.recoveredResidual += usdcReceived;
+
+    // Defender flow already topped up vault liquidity; just record the credit.
+    // Trusted boundary: immutable vault + KEEPER_ROLE + non-reentrant flow.
+    vault.recordRecoveryCredit(usdcReceived);
 
     StepResult memory s = StepResult({
       stepType: StepType.ResidualSale,
@@ -399,6 +402,8 @@ contract RelayLiquidationExecutor is AccessControl, ReentrancyGuard {
     p.finalized = true;
     p.finalizedAt = block.timestamp;
 
+    // Trusted external boundary: immutable LoanManager controlled by protocol
+    // roles. We persist returned accounting outputs for auditability.
     (surplus, haircut, badDebt) = loanManager.closeLiquidated(loanId, totalRecovered, opsFee);
     p.surplusToBorrower = surplus;
     p.lenderHaircut = haircut;
