@@ -18,7 +18,7 @@ require (
 	github.com/lestrrat-go/jwx/v2 v2.1.2
 	github.com/redis/go-redis/v9 v9.7.0
 	github.com/shopspring/decimal v1.4.0
-	go.uber.org/zap v1.27.0
+	go.uber.org/zap v1.28.0
 )
 
 require (
