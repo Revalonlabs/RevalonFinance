@@ -64,7 +64,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.7.1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Audit NEXT_PUBLIC_ variables
@@ -81,7 +81,7 @@ jobs:
         with:
           version: 10.7.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -113,7 +113,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.7.1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
