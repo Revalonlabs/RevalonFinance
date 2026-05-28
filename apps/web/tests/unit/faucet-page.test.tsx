@@ -95,35 +95,17 @@ describe('Faucet page', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the gas-covered badge + step 1 + step 2 headers', async () => {
+  it('renders meta hints and step sections', async () => {
     renderWithQuery(<FaucetPage />);
+    expect(screen.getByText(/Gas covered/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Faucet/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Stablecoins' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mock positions' })).toBeInTheDocument();
     expect(screen.getByText(/Gas covered by Revalon/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /Step 1 — Get your test stablecoins/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /Step 2 — Mint mock positions/i }),
-    ).toBeInTheDocument();
   });
 
-  it('shows a Claim both pUSD + USDC button when no cooldown is active', async () => {
+  it('shows claim button when no cooldown is active', async () => {
     renderWithQuery(<FaucetPage />);
-    expect(
-      await screen.findByRole('button', { name: /Claim both pUSD \+ USDC/i }),
-    ).toBeInTheDocument();
-  });
-
-  it('renders the three onward CTAs (portfolio / borrow / earn)', async () => {
-    renderWithQuery(<FaucetPage />);
-    // /portfolio is referenced in multiple places (success-state link + onward CTA).
-    const portfolioLinks = await screen.findAllByRole('link', {
-      name: /portfolio|borrow base/i,
-    });
-    expect(portfolioLinks.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('link', { name: /Open a loan/i })).toHaveAttribute('href', '/borrow');
-    expect(screen.getByRole('link', { name: /Earn yield as a lender/i })).toHaveAttribute(
-      'href',
-      '/earn',
-    );
+    expect(await screen.findByRole('button', { name: /Claim pUSD \+ USDC/i })).toBeInTheDocument();
   });
 });

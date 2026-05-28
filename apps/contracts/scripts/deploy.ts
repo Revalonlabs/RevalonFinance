@@ -378,6 +378,10 @@ async function main() {
         const re = new RegExp(`^${k}=.*$`, 'm');
         env = re.test(env) ? env.replace(re, `${k}=${v}`) : env + `\n${k}=${v}`;
       }
+      const ctfPublic = `NEXT_PUBLIC_CTF_CONTRACT_ADDRESS=${ctfAddress}`;
+      env = /^NEXT_PUBLIC_CTF_CONTRACT_ADDRESS=/m.test(env)
+        ? env.replace(/^NEXT_PUBLIC_CTF_CONTRACT_ADDRESS=.*$/m, ctfPublic)
+        : env + `\n${ctfPublic}`;
       fs.writeFileSync(envPath, env);
       console.log('Patched root .env with deployed addresses.');
     }

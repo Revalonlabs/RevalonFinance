@@ -30,6 +30,7 @@ type ChainTxClient interface {
 	BalanceAt(ctx context.Context, account common.Address, blockNumber *big.Int) (*big.Int, error)
 	EstimateGas(ctx context.Context, msg ethereum.CallMsg) (uint64, error)
 	SendTransaction(ctx context.Context, tx *types.Transaction) error
+	TransactionReceipt(ctx context.Context, txHash common.Hash) (*types.Receipt, error)
 }
 
 // erc20Reader is the read-only ERC20 calls we need (balanceOf only — symbol &
@@ -176,6 +177,53 @@ func (w *Wallet) sendRaw(ctx context.Context, opts callOpts) (common.Hash, error
 	return signed.Hash(), nil
 }
 
+// sendConfirmed simulates, broadcasts, and waits until the tx succeeds on-chain.
+// Returns the hash even when confirmation fails so callers can surface it in errors.
+func (w *Wallet) sendConfirmed(ctx context.Context, opts callOpts) (common.Hash, error) {
+	msg := ethereum.CallMsg{
+		From:  w.addr,
+		To:    &opts.to,
+		Value: opts.value,
+		Data:  opts.data,
+	}
+	if msg.Value == nil {
+		msg.Value = new(big.Int)
+	}
+	if _, err := w.rpc.EstimateGas(ctx, msg); err != nil {
+		return common.Hash{}, fmt.Errorf("faucet: simulation reverted: %w", err)
+	}
+
+	hash, err := w.sendRaw(ctx, opts)
+	if err != nil {
+		return hash, err
+	}
+	if err := w.waitForReceipt(ctx, hash); err != nil {
+		return hash, err
+	}
+	return hash, nil
+}
+
+func (w *Wallet) waitForReceipt(ctx context.Context, hash common.Hash) error {
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		receipt, err := w.rpc.TransactionReceipt(ctx, hash)
+		if err == nil && receipt != nil {
+			if receipt.Status == types.ReceiptStatusSuccessful {
+				return nil
+			}
+			return fmt.Errorf("transaction reverted on chain (%s)", hash.Hex())
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("transaction confirmation timeout (%s)", hash.Hex())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+}
+
 // SendCall is a public, ABI-aware wrapper around `sendRaw` so callers outside
 // the faucet package (e.g. the keeper) can submit signed transactions using
 // the same wallet semantics (mutex-serialised nonces, EIP-155 signing, 20%
@@ -204,7 +252,7 @@ func (w *Wallet) MintERC20(ctx context.Context, token, to common.Address, amount
 	if err != nil {
 		return common.Hash{}, fmt.Errorf("faucet: pack mint: %w", err)
 	}
-	return w.sendRaw(ctx, callOpts{to: token, data: data, gasLimit: 120_000})
+	return w.sendConfirmed(ctx, callOpts{to: token, data: data, gasLimit: 120_000})
 }
 
 // MintCTFPositions calls `mintTestPositions(conditionId, yesQty, noQty)` on MockCTF.
@@ -227,7 +275,7 @@ func (w *Wallet) MintCTFPositions(ctx context.Context, ctf common.Address, condi
 // connected wallets so they have enough gas for the ERC-1155 mint + the
 // borrow flow.
 func (w *Wallet) SendNative(ctx context.Context, to common.Address, wei *big.Int) (common.Hash, error) {
-	return w.sendRaw(ctx, callOpts{to: to, value: wei, gasLimit: 30_000})
+	return w.sendConfirmed(ctx, callOpts{to: to, value: wei, gasLimit: 30_000})
 }
 
 // BalanceOf returns the recipient's native (POL) balance in wei.

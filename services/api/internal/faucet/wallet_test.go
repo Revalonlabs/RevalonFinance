@@ -48,6 +48,19 @@ func (s *stubChainTxClient) SendTransaction(_ context.Context, tx *types.Transac
 	return nil
 }
 
+func (s *stubChainTxClient) TransactionReceipt(_ context.Context, txHash common.Hash) (*types.Receipt, error) {
+	for _, tx := range s.sent {
+		if tx.Hash() == txHash {
+			return &types.Receipt{
+				Status:      types.ReceiptStatusSuccessful,
+				TxHash:      txHash,
+				BlockNumber: big.NewInt(1),
+			}, nil
+		}
+	}
+	return nil, errors.New("receipt not found")
+}
+
 // freshKey generates a throwaway ECDSA key for the test. We sign tx with it and
 // recover the sender to verify the wallet plumbed the chain id correctly.
 func freshKey(t *testing.T) string {

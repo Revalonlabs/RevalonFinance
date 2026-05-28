@@ -128,11 +128,11 @@ export function useRecordOpenSubmission() {
 }
 
 const LOAN_MANAGER_ADDRESS = (process.env.NEXT_PUBLIC_LOAN_MANAGER_ADDRESS ??
-  '0x7D206bfA7ede448112058f0Ae34E96dc6f0c1F26') as `0x${string}`;
+  '0xA65FB0a758251f0783180Aa374f0744Ccb92D1c9') as `0x${string}`;
 const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS ??
-  '0x59Add6DF9A2992601E2e6cDfD18E188b31BBD580') as `0x${string}`;
+  '0x4D2E40f01F9cc82C622f42A4913D492A40d17eEE') as `0x${string}`;
 const CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
-  '0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D') as `0x${string}`;
+  '0x22A41bBc9DBE12D8867692eCc9630FF38C10BB63') as `0x${string}`;
 
 const erc1155ApprovalAbi = [
   {

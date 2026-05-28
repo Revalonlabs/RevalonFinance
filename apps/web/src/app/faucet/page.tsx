@@ -1,9 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Droplets, ExternalLink } from 'lucide-react';
+import clsx from 'clsx';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronRight,
+  CircleHelp,
+  Clock,
+  Droplets,
+  ExternalLink,
+  Wallet,
+} from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
+import { toast } from 'sonner';
 import {
   useFaucetConditions,
   useFaucetStatus,
@@ -14,9 +25,22 @@ import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
 import { toUserMessage } from '@/lib/api-errors';
+import { surfacePremium } from '@/lib/chrome';
+import { configuredChainLabel } from '@/lib/network';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const POL_DECIMALS = 18;
+
+const COPY = {
+  page: 'Free test tokens and mock Polymarket positions on Polygon Amoy. Claim stablecoins, mint collateral, then borrow in the app.',
+  claimEmpty:
+    'Tap claim to mint 1,000 pUSD and 1,000 USDC (6 decimals each). Revalon pays gas — no wallet signature.',
+  step2:
+    'Sign once per market to mint 100 YES + 100 NO to your wallet (you pay POL gas). Positions show on Portfolio.',
+} as const;
 
 function polClaimNote(receipt: {
   polDripped?: boolean;
@@ -24,19 +48,19 @@ function polClaimNote(receipt: {
   polSkipReason?: string;
 }): string {
   if (receipt.polDripped && receipt.polWei && receipt.polWei !== '0') {
-    return ' including a POL gas top-up.';
+    return ' POL included.';
   }
   switch (receipt.polSkipReason) {
     case 'already_sufficient':
-      return ' POL top-up skipped — your wallet already has enough gas for minting.';
+      return ' POL skipped (sufficient gas).';
     case 'deployer_low':
-      return ' POL top-up skipped — faucet deployer is low on POL (ask an admin to fund it).';
+      return ' POL skipped (faucet low).';
     case 'disabled':
-      return ' POL drip is disabled on this environment.';
+      return ' POL drip off.';
     case 'send_failed':
-      return ' POL top-up failed to broadcast — try again or fund POL from another source.';
+      return ' POL top-up failed.';
     default:
-      return '.';
+      return '';
   }
 }
 
@@ -62,7 +86,7 @@ function useCountdown(deadlineSecs: number | undefined): string {
   }, [deadlineSecs]);
   if (!deadlineSecs) return '';
   const remain = Math.max(0, deadlineSecs - now);
-  if (remain === 0) return 'Ready to claim again';
+  if (remain === 0) return 'Ready';
   const h = Math.floor(remain / 3600);
   const m = Math.floor((remain % 3600) / 60);
   const s = remain % 60;
@@ -80,8 +104,7 @@ export default function FaucetPage() {
   const [mintedConditions, setMintedConditions] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (wallet) track.faucetViewed({ wallet_prefix: wallet.slice(0, 10) });
-    else track.faucetViewed({ wallet_prefix: 'anon' });
+    track.faucetViewed({ wallet_prefix: wallet ? wallet.slice(0, 10) : 'anon' });
   }, [wallet]);
 
   const cooldown = useCountdown(status.data?.cooldownUntil || undefined);
@@ -89,302 +112,368 @@ export default function FaucetPage() {
   const enabled = status.data?.enabled !== false;
   const hasPusd = BigInt(status.data?.balancePusdAtomic ?? '0') > 0n;
   const hasUsdc = BigInt(status.data?.balanceUsdcAtomic ?? '0') > 0n;
-  const claimLabel = claim.isPending
-    ? 'Sending pUSD + USDC…'
-    : onCooldown
-      ? 'On cooldown'
-      : hasPusd && hasUsdc
-        ? 'Claim both again later'
-        : 'Claim both pUSD + USDC';
+  const step1Done = hasPusd && hasUsdc;
+  const showEmptyHint =
+    Boolean(wallet) && enabled && !onCooldown && !hasPusd && !hasUsdc && !claim.isPending;
 
   const allowlistedConditions = conditions.data?.markets ?? status.data?.markets ?? [];
 
   return (
-    <div className="space-y-10">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
-            <Droplets className="h-8 w-8 shrink-0 text-emerald-300/90" aria-hidden />
-            Testnet faucet
-          </h1>
-          <p className="mt-1 text-[var(--text-muted)] max-w-2xl">
-            Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket YES/NO positions for
-            each allowlisted condition. Everything is free, on Polygon Amoy, and resets every 24
-            hours.
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          Gas covered by Revalon
-        </span>
-      </header>
-
-      {!enabled && (
-        <div className="card card-padded border-yellow-500/30 bg-yellow-900/10">
-          <h2 className="text-lg font-semibold text-yellow-300">
-            Faucet is disabled on this environment
-          </h2>
-          <p className="text-sm text-yellow-200/80 mt-1">
-            On mainnet you bring your own USDC + Polymarket positions — there is no faucet to claim
-            from.
-          </p>
-        </div>
-      )}
-
-      {/* ── Stablecoin claim panel ─────────────────────────────────── */}
-      <section className="card card-padded space-y-5">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <h2 className="text-xl font-semibold text-[var(--text)]">
-              Step 1 — Get your test stablecoins
-            </h2>
-            <p className="mt-1 text-sm text-revalon-300/80">
-              We check your pUSD and USDC balances, then claim both test stablecoins once per 24h. A
-              small POL gas top-up is included when needed.
-            </p>
-          </div>
-          {wallet && (
-            <Link
-              href={`https://amoy.polygonscan.com/address/${wallet}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-revalon-300/70 mono hover:text-revalon-200"
-            >
-              {wallet.slice(0, 8)}…{wallet.slice(-6)} ↗
-            </Link>
-          )}
-        </div>
-
-        <div className="grid sm:grid-cols-3 gap-3">
-          <BalanceTile
-            label="pUSD"
-            tooltip="Polymarket collateral + lending pool settlement asset"
-            value={<Money atomic={status.data?.balancePusdAtomic} symbol="pUSD" decimals={2} />}
-            symbol="pUSD"
-          />
-          <BalanceTile
-            label="USDC"
-            tooltip="Kalshi 20% security deposit asset"
-            value={<Money atomic={status.data?.balanceUsdcAtomic} symbol="USDC" decimals={2} />}
-            symbol="USDC"
-          />
-          <BalanceTile
-            label="POL"
-            tooltip="Native gas token on Polygon Amoy"
-            value={<span className="mono">{formatPol(status.data?.balancePolWei)} POL</span>}
-            symbol="POL"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {ready && !authenticated ? (
-            <Button onClick={() => login()}>Sign in to claim</Button>
-          ) : (
-            <Button
-              disabled={!wallet || claim.isPending || onCooldown || !enabled}
-              onClick={() => wallet && claim.mutate(wallet)}
-            >
-              {claimLabel}
-            </Button>
-          )}
-          {onCooldown && (
-            <span className="text-sm text-revalon-300/80">
-              Next claim in <span className="mono">{cooldown}</span>
-            </span>
-          )}
-          {claim.data && (
-            <Button variant="ghost" asChild>
-              <Link href="/portfolio">See your portfolio →</Link>
-            </Button>
-          )}
-        </div>
-
-        {claim.error ? (
-          <div className="text-sm text-rose-300/90">Claim failed: {toUserMessage(claim.error)}</div>
-        ) : null}
-
-        {claim.data && (
-          <div className="rounded-lg border border-revalon-line/70 bg-revalon-card/50 p-4 space-y-2">
-            <div className="text-sm text-emerald-300">
-              pUSD + USDC sent — {claim.data.txHashes.length} transaction
-              {claim.data.txHashes.length === 1 ? '' : 's'} confirmed
-              {polClaimNote(claim.data)}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {claim.data.txHashes.map((tx) => (
-                <Link
-                  key={tx}
-                  href={`https://amoy.polygonscan.com/tx/${tx}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs mono text-revalon-200 hover:text-[var(--text)]"
-                >
-                  {tx.slice(0, 10)}… ↗
-                </Link>
-              ))}
+    <TooltipProvider delayDuration={200}>
+      <div className="mx-auto w-full max-w-2xl space-y-6 pb-12">
+        <header className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <p className="eyebrow">Testnet</p>
+              <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+                <Droplets className="h-6 w-6 shrink-0 text-[var(--green)]" aria-hidden />
+                Faucet
+                <InfoTip label="About this faucet" content={COPY.page} />
+              </h1>
+              <p className="text-sm text-[var(--text-muted)]">{configuredChainLabel()} · 2 steps</p>
             </div>
           </div>
-        )}
-      </section>
+          <MetaHints />
+        </header>
 
-      {/* ── Per-market CTF claim panel ──────────────────────────────── */}
-      <section id="step-2" className="card card-padded space-y-5 scroll-mt-8">
-        <div>
-          <h2 className="text-xl font-semibold text-[var(--text)]">Step 2 — Mint mock positions</h2>
-          <p className="mt-1 text-sm text-revalon-300/80">
-            Each click mints 100 YES + 100 NO ERC-1155 tokens to your wallet, paid with the POL we
-            just dripped. These show up as floor on{' '}
-            <Link href="/portfolio" className="underline hover:text-revalon-200">
-              your portfolio
-            </Link>{' '}
-            and unlock borrow power.
-          </p>
-        </div>
+        <FaucetStepNav step1Complete={step1Done} />
 
-        {conditions.isLoading && (
-          <div className="text-sm text-revalon-300/70">Loading allowlisted conditions…</div>
-        )}
-        {conditions.error ? (
-          <div className="text-sm text-rose-300/80">
-            Could not load allowlisted conditions: {toUserMessage(conditions.error)}
-          </div>
+        {!enabled ? (
+          <Alert tone="warning">
+            <p className="text-xs">Test faucet is unavailable on mainnet.</p>
+          </Alert>
         ) : null}
 
-        {!conditions.isLoading && allowlistedConditions.length === 0 && (
-          <div className="rounded-lg border border-yellow-500/30 bg-yellow-900/10 p-4 text-sm text-yellow-200/90">
-            No conditions in the allowlist yet. An admin must add one first via{' '}
-            <Link href="/admin" className="underline">
-              Admin → Add condition
-            </Link>{' '}
-            before you can mint positions.
-          </div>
-        )}
+        <Card className={clsx(surfacePremium, 'overflow-hidden')}>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-[var(--line)] py-4">
+            <CardTitle className="text-base font-semibold">Stablecoins</CardTitle>
+            {wallet ? <WalletLink address={wallet} /> : null}
+          </CardHeader>
 
-        <div className="grid md:grid-cols-2 gap-3">
-          {allowlistedConditions.map((m) => {
-            const txHash = mintedConditions[m.conditionId];
-            return (
-              <div
-                key={m.conditionId}
-                className="rounded-xl border border-revalon-line/70 bg-revalon-card/50 p-4 flex flex-col gap-3"
-              >
-                <div>
-                  <div className="text-[var(--text)] font-medium">{m.title}</div>
-                  <div className="mono text-xs text-revalon-300/60 mt-1">
-                    {m.conditionId.slice(0, 18)}…
-                  </div>
-                </div>
-                <div className="flex items-center justify-between text-xs text-revalon-300/80">
-                  <span>
-                    100 <span className="text-emerald-300">YES</span> + 100{' '}
-                    <span className="text-rose-300">NO</span>
+          <CardContent className="space-y-5 pt-5">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <BalanceCard
+                symbol="pUSD"
+                value={
+                  <Money
+                    atomic={status.data?.balancePusdAtomic}
+                    symbol="pUSD"
+                    decimals={2}
+                    variant="display"
+                  />
+                }
+              />
+              <BalanceCard
+                symbol="USDC"
+                value={
+                  <Money
+                    atomic={status.data?.balanceUsdcAtomic}
+                    symbol="USDC"
+                    decimals={2}
+                    variant="display"
+                  />
+                }
+              />
+              <BalanceCard
+                symbol="POL"
+                value={
+                  <span className="font-semibold tabular-nums tracking-tight text-[clamp(1.1rem,2vw,1.5rem)] text-[var(--text)]">
+                    {formatPol(status.data?.balancePolWei)}
                   </span>
-                  {txHash && (
-                    <Link
-                      href={`https://amoy.polygonscan.com/tx/${txHash}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mono text-revalon-200 hover:text-[var(--text)]"
-                    >
-                      {txHash.slice(0, 10)}… ↗
-                    </Link>
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!authenticated || mintCtf.isPending || !!txHash}
-                  onClick={async () => {
-                    try {
-                      const hash = await mintCtf.mintAsync({
-                        conditionId: m.conditionId as `0x${string}`,
-                        yesAtomic: m.yesAtomic,
-                        noAtomic: m.noAtomic,
-                      });
-                      setMintedConditions((prev) => ({ ...prev, [m.conditionId]: hash }));
-                    } catch {
-                      // wagmi surfaces the error via mintCtf.error; the button
-                      // re-enables automatically.
-                    }
-                  }}
-                >
-                  {txHash
-                    ? 'Minted ✓'
-                    : !authenticated
-                      ? 'Sign in to mint'
-                      : mintCtf.isPending
-                        ? 'Minting…'
-                        : 'Claim 100 YES + 100 NO'}
+                }
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              {ready && !authenticated ? (
+                <Button size="default" onClick={() => login()}>
+                  <Wallet className="mr-2 h-4 w-4" aria-hidden />
+                  Sign in
                 </Button>
-              </div>
-            );
-          })}
-        </div>
+              ) : showEmptyHint || onCooldown ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">
+                      <Button
+                        disabled={!wallet || claim.isPending || onCooldown || !enabled}
+                        onClick={() => wallet && claim.mutate(wallet)}
+                      >
+                        {claim.isPending
+                          ? 'Sending…'
+                          : onCooldown
+                            ? `Wait ${cooldown}`
+                            : 'Claim pUSD + USDC'}
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {onCooldown ? `Next claim in ${cooldown}.` : COPY.claimEmpty}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  disabled={!wallet || claim.isPending || onCooldown || !enabled}
+                  onClick={() => wallet && claim.mutate(wallet)}
+                >
+                  {claim.isPending
+                    ? 'Sending…'
+                    : onCooldown
+                      ? `Wait ${cooldown}`
+                      : 'Claim pUSD + USDC'}
+                </Button>
+              )}
+              {onCooldown && !claim.isPending ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                  <Clock className="h-3.5 w-3.5" aria-hidden />
+                  <span className="mono">{cooldown}</span>
+                </span>
+              ) : null}
+              {claim.data ? (
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/portfolio" className="gap-1">
+                    Portfolio
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
 
-        {mintCtf.error ? (
-          <div className="text-sm text-rose-300/80">
-            Mint failed: {toUserMessage(mintCtf.error)}
-          </div>
-        ) : null}
-      </section>
+            {claim.error ? <Alert tone="error">{toUserMessage(claim.error)}</Alert> : null}
+            {claim.data ? (
+              <Alert tone="success">
+                <p className="text-xs">
+                  Sent ({claim.data.txHashes.length} tx
+                  {claim.data.txHashes.length === 1 ? '' : 's'}){polClaimNote(claim.data)}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {claim.data.txHashes.map((tx) => (
+                    <TxChip key={tx} hash={tx} />
+                  ))}
+                </div>
+              </Alert>
+            ) : null}
+          </CardContent>
+        </Card>
 
-      {/* ── Onward CTAs ────────────────────────────────────────────── */}
-      <section className="grid md:grid-cols-3 gap-4">
-        <NextCard
-          title="See your borrow base"
-          body="Refresh portfolio to detect your new YES/NO pairs and see how much USDC you can borrow."
-          href="/portfolio"
-        />
-        <NextCard
-          title="Open a loan"
-          body="Pick a principal + maturity, get a signed quote, and submit on-chain."
-          href="/borrow"
-        />
-        <NextCard
-          title="Earn yield as a lender"
-          body="Deposit pUSD into the pool to earn origination fees from borrowers."
-          href="/earn"
-        />
-      </section>
-    </div>
+        <Card id="step-2" className={clsx(surfacePremium, 'scroll-mt-8 overflow-hidden')}>
+          <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-[var(--line)] py-4">
+            <CardTitle className="text-base font-semibold">Mock positions</CardTitle>
+            <InfoTip label="Step 2 details" content={COPY.step2} />
+          </CardHeader>
+
+          <CardContent className="space-y-3 pt-5">
+            {conditions.isLoading ? (
+              <p className="text-xs text-[var(--text-faint)]">Loading markets…</p>
+            ) : null}
+            {conditions.error ? (
+              <Alert tone="error">{toUserMessage(conditions.error)}</Alert>
+            ) : null}
+            {!conditions.isLoading && allowlistedConditions.length === 0 ? (
+              <Alert tone="warning">
+                <p className="text-xs">
+                  No markets yet. Add allowlisted conditions in{' '}
+                  <Link href="/admin" className="font-medium underline underline-offset-2">
+                    Admin
+                  </Link>
+                  .
+                </p>
+              </Alert>
+            ) : null}
+
+            <ul className="grid gap-2">
+              {allowlistedConditions.map((m) => {
+                const txHash = mintedConditions[m.conditionId];
+                const minted = !!txHash;
+                return (
+                  <li
+                    key={m.conditionId}
+                    className={clsx(
+                      'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5',
+                      minted
+                        ? 'border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[color-mix(in_srgb,var(--green)_6%,var(--bg-elevated))]'
+                        : 'border-[var(--line)] bg-[var(--surface)]',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-[var(--text)]">{m.title}</p>
+                      {txHash ? (
+                        <div className="mt-1">
+                          <TxChip hash={txHash} />
+                        </div>
+                      ) : (
+                        <p className="mt-0.5 text-[10px] text-[var(--text-faint)]">
+                          100 YES · 100 NO
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      variant={minted ? 'secondary' : 'default'}
+                      size="sm"
+                      disabled={!authenticated || mintCtf.isPending || minted}
+                      onClick={async () => {
+                        try {
+                          const txHash = await mintCtf.mintAsync({
+                            conditionId: m.conditionId as `0x${string}`,
+                            yesAtomic: m.yesAtomic,
+                            noAtomic: m.noAtomic,
+                          });
+                          setMintedConditions((prev) => ({
+                            ...prev,
+                            [m.conditionId]: txHash,
+                          }));
+                        } catch (err) {
+                          toast.error('Mint failed', { description: toUserMessage(err) });
+                        }
+                      }}
+                    >
+                      {minted ? (
+                        <>
+                          <CheckCircle2
+                            className="mr-1 h-3.5 w-3.5 text-[var(--green)]"
+                            aria-hidden
+                          />
+                          Done
+                        </>
+                      ) : mintCtf.isPending ? (
+                        '…'
+                      ) : (
+                        'Mint'
+                      )}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {mintCtf.error ? <Alert tone="error">{toUserMessage(mintCtf.error)}</Alert> : null}
+          </CardContent>
+        </Card>
+      </div>
+    </TooltipProvider>
   );
 }
 
-function BalanceTile({
+function MetaHints() {
+  return (
+    <p className="text-xs text-[var(--text-faint)]">Gas covered by Revalon · 24h claim cooldown</p>
+  );
+}
+
+function InfoTip({
+  content,
   label,
-  tooltip,
-  value,
-  symbol,
+  className,
 }: {
+  content: string;
   label: string;
-  tooltip: string;
-  value: React.ReactNode;
-  symbol: string;
+  className?: string;
 }) {
   return (
-    <div className="rounded-xl border border-revalon-line/70 bg-revalon-card/50 p-4">
-      <div className="text-xs text-revalon-300/70 uppercase tracking-wider" title={tooltip}>
-        {label}
-      </div>
-      <div className="text-[var(--text)] text-lg mt-1">{value}</div>
-      <div className="text-[10px] text-revalon-300/50 mt-1">{symbol} balance</div>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className={clsx(
+            'inline-flex shrink-0 rounded-md p-0.5 text-[var(--text-faint)] outline-none transition-colors hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
+            className,
+          )}
+          aria-label={label}
+        >
+          <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{content}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+type StepState = 'done' | 'current' | 'upcoming';
+
+function FaucetStepNav({ step1Complete }: { step1Complete: boolean }) {
+  const step1: StepState = step1Complete ? 'done' : 'current';
+  const step2: StepState = step1Complete ? 'current' : 'upcoming';
+
+  return (
+    <nav className="flex flex-wrap items-center gap-1.5" aria-label="Faucet steps">
+      <StepPill label="Stablecoins" state={step1} />
+      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]/60" aria-hidden />
+      <StepPill label="Positions" state={step2} />
+    </nav>
+  );
+}
+
+function StepPill({ label, state }: { label: string; state: StepState }) {
+  return (
+    <Badge
+      variant={state === 'done' ? 'success' : 'default'}
+      className={clsx(
+        'gap-1.5 rounded-full px-3 py-1 text-xs font-medium normal-case tracking-normal',
+        state === 'current' &&
+          'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-[0_1px_2px_color-mix(in_srgb,var(--text)_6%,transparent)]',
+        state === 'upcoming' &&
+          'border-transparent bg-transparent text-[var(--text-faint)] shadow-none',
+      )}
+    >
+      {state === 'done' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+      {label}
+    </Badge>
+  );
+}
+
+function BalanceCard({ symbol, value }: { symbol: string; value: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+        {symbol}
+      </p>
+      <div className="mt-1 min-h-[1.75rem]">{value}</div>
     </div>
   );
 }
 
-function NextCard({ title, body, href }: { title: string; body: string; href: string }) {
+function WalletLink({ address }: { address: string }) {
   return (
-    <Button variant="secondary" asChild className="h-auto p-0 font-normal shadow-none">
-      <Link
-        href={href}
-        className="card card-padded block text-left transition-colors hover:border-revalon-500/50"
-      >
-        <h3 className="flex items-center gap-1.5 text-base font-semibold text-[var(--text)]">
-          {title}
-          <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-50" aria-hidden />
-        </h3>
-        <p className="mt-1 text-sm text-revalon-300/80">{body}</p>
-      </Link>
-    </Button>
+    <Link
+      href={`https://amoy.polygonscan.com/address/${address}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2 py-1 text-[10px] text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+    >
+      <span className="mono">
+        {address.slice(0, 6)}…{address.slice(-4)}
+      </span>
+      <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+    </Link>
+  );
+}
+
+function TxChip({ hash }: { hash: string }) {
+  return (
+    <Link
+      href={`https://amoy.polygonscan.com/tx/${hash}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)] hover:text-[var(--text)]"
+    >
+      <span className="mono">{hash.slice(0, 8)}…</span>
+      <ExternalLink className="h-2.5 w-2.5" aria-hidden />
+    </Link>
+  );
+}
+
+function Alert({ tone, children }: { tone: 'success' | 'error' | 'warning'; children: ReactNode }) {
+  const styles = {
+    success:
+      'border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[color-mix(in_srgb,var(--green)_8%,var(--bg-elevated))]',
+    error:
+      'border-[color-mix(in_srgb,#F43F5E_35%,transparent)] bg-[color-mix(in_srgb,#F43F5E_8%,var(--bg-elevated))]',
+    warning:
+      'border-[color-mix(in_srgb,#ef9f27_40%,transparent)] bg-[color-mix(in_srgb,#ef9f27_8%,var(--bg-elevated))]',
+  }[tone];
+
+  return (
+    <div className={clsx('rounded-lg border px-3 py-2 text-sm text-[var(--text)]', styles)}>
+      {children}
+    </div>
   );
 }

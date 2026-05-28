@@ -10,9 +10,9 @@ import { track } from '@/lib/analytics';
 import { useTxFlow } from '@/lib/tx/useTxFlow';
 
 const SETTLEMENT_ASSET_ADDRESS = (process.env.NEXT_PUBLIC_SETTLEMENT_ASSET_ADDRESS ??
-  '0xFF255E06eFc490B4364becc964A3f70F14409F3d') as `0x${string}`;
+  '0xc5042012c7B52652624f8Eb1aF8cf250C28f8262') as `0x${string}`;
 const LENDING_POOL_ADDRESS = (process.env.NEXT_PUBLIC_LENDING_POOL_ADDRESS ??
-  '0xaE4b09239899B7C0212Fa2533719ab16f9C829c7') as `0x${string}`;
+  '0xF8e79fad3557C7c30996BB61cbB9dd39cB33864d') as `0x${string}`;
 
 const erc20ApproveAbi = [
   {

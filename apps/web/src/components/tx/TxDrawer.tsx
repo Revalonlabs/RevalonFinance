@@ -15,6 +15,7 @@ import { CheckCircle2, ExternalLink, Loader2, X, XCircle } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { TxProgressBar } from '@/components/tx/TxProgressBar';
+import { useTxReceiptRecovery } from '@/hooks/useTxReceiptRecovery';
 import { selectPendingTxs, useTxStore, type Tx, type TxStatus } from '@/lib/tx/store';
 import { txItemVariants, transitions } from '@/lib/motion';
 import { txUrl, shortHash } from '@/lib/explorer';
@@ -30,6 +31,8 @@ const ACTION_LABELS: Record<Tx['action']['kind'], string> = {
 };
 
 export function TxDrawer() {
+  useTxReceiptRecovery();
+
   // useShallow is REQUIRED for Zustand v5 selectors that derive a new array /
   // object on every call. Without it, every render produces a fresh reference,
   // useSyncExternalStore re-renders forever, and React throws "Maximum update
@@ -123,11 +126,11 @@ function statusLabel(s: TxStatus): string {
     case 'awaiting_signature':
       return 'Confirm in wallet';
     case 'submitted':
-      return 'Submitted';
+      return 'Confirming…';
     case 'mined':
-      return 'Mined';
-    case 'confirmed':
       return 'Confirmed';
+    case 'confirmed':
+      return 'Done';
     case 'failed':
       return 'Failed';
     case 'reorged':

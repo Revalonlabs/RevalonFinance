@@ -341,13 +341,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div
           className={clsx(
             chromeContentMax,
-            'mx-auto flex flex-col gap-1 px-4 py-6 text-xs text-[var(--text-faint)] sm:flex-row sm:items-center sm:justify-between md:px-6',
+            'mx-auto px-4 py-6 text-xs text-[var(--text-faint)] md:px-6',
           )}
         >
           <span>© Revalon Finance — Floor-aware lending</span>
-          <span className="mono">
-            Amoy testnet · {process.env.NEXT_PUBLIC_API_URL || 'localhost:8080'}
-          </span>
         </div>
       </footer>
     </div>

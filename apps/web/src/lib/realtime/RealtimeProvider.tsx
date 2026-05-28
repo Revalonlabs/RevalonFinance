@@ -25,7 +25,7 @@ import { announce } from '@/lib/a11y/announcer';
 import { useWalletAddress } from '@/hooks/useWallet';
 
 const LOAN_MANAGER_ADDRESS = (process.env.NEXT_PUBLIC_LOAN_MANAGER_ADDRESS ??
-  '0x7D206bfA7ede448112058f0Ae34E96dc6f0c1F26') as `0x${string}`;
+  '0xA65FB0a758251f0783180Aa374f0744Ccb92D1c9') as `0x${string}`;
 
 const loanManagerEventsAbi = [
   {

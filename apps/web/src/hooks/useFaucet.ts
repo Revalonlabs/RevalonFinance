@@ -8,7 +8,21 @@ import { track } from '@/lib/analytics';
 import { useTxFlow } from '@/lib/tx/useTxFlow';
 
 const MOCK_CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
-  '0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D') as `0x${string}`;
+  '0x22A41bBc9DBE12D8867692eCc9630FF38C10BB63') as `0x${string}`;
+
+const mintTestPositionsAbi = [
+  {
+    type: 'function',
+    name: 'mintTestPositions',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'conditionId', type: 'bytes32' },
+      { name: 'yesQty', type: 'uint256' },
+      { name: 'noQty', type: 'uint256' },
+    ],
+    outputs: [],
+  },
+] as const;
 
 export function useFaucetConditions() {
   return useQuery({
@@ -53,20 +67,6 @@ export function useClaimFaucet() {
     },
   });
 }
-
-const mintTestPositionsAbi = [
-  {
-    type: 'function',
-    name: 'mintTestPositions',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'conditionId', type: 'bytes32' },
-      { name: 'yesQty', type: 'uint256' },
-      { name: 'noQty', type: 'uint256' },
-    ],
-    outputs: [],
-  },
-] as const;
 
 export function useMintCtfPositions(walletAddress: string | undefined) {
   const txFlow = useTxFlow();

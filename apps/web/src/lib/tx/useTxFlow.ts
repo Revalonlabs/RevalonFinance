@@ -159,6 +159,8 @@ export function useTxFlow(): TxFlowResult {
           const receipt = await publicClient.waitForTransactionReceipt({
             hash,
             confirmations: step.confirmations ?? 1,
+            pollingInterval: 1_500,
+            timeout: 120_000,
           });
           store().setStatus(txId, 'mined', {
             stepLabel: step.label,
@@ -173,7 +175,13 @@ export function useTxFlow(): TxFlowResult {
 
         await opts.onSuccess?.(hashes, txId);
         store().setStatus(txId, 'confirmed');
+        markTxPhase(opts.action.kind, txId, 'confirmed');
         markTxComplete(opts.action.kind, txId, 'confirmed');
+
+        // Clear the drawer chip after a short success beat.
+        window.setTimeout(() => {
+          useTxStore.getState().dismiss(txId);
+        }, 4_000);
 
         // Invalidate downstream consumers — the realtime stream often beats
         // these but the manual invalidation guarantees consistency.
