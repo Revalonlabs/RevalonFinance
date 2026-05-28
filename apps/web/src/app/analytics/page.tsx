@@ -78,7 +78,9 @@ export default function AnalyticsPage() {
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-4 py-10">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)]">Revalon Live Analytics</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)]">
+          Revalon Live Analytics
+        </h1>
         <p className="text-sm text-[var(--text-muted)]">
           {stats
             ? `${stats.betaUsers} wallets in private beta · ${stats.waitlistSize} on waitlist`
@@ -95,7 +97,10 @@ export default function AnalyticsPage() {
       {stats ? (
         <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Metric title="Total Loans Opened" value={`${stats.totalLoansOpened}`} />
-          <Metric title="Total Value Borrowed" value={`${usdcFromAtomic(stats.totalValueBorrowed)} USDC`} />
+          <Metric
+            title="Total Value Borrowed"
+            value={`${usdcFromAtomic(stats.totalValueBorrowed)} USDC`}
+          />
           <Metric title="Active Loans" value={`${stats.activeLoans}`} />
           <Metric title="Repayment Rate" value={pctFromBps(stats.repaymentRateBps)} />
           <Metric title="Total Deposits" value={`${usdcFromAtomic(stats.totalDeposits)} USDC`} />
@@ -120,7 +125,9 @@ export default function AnalyticsPage() {
               </Link>
             </p>
           ) : (
-            <p>On-chain verification link will appear once the loan manager address is configured.</p>
+            <p>
+              On-chain verification link will appear once the loan manager address is configured.
+            </p>
           )}
         </section>
       ) : null}

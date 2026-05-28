@@ -60,7 +60,11 @@ export const track = {
   },
   walletDisconnected() {
     push('wallet_disconnected');
-    if (typeof window !== 'undefined' && window.posthog && typeof window.posthog.reset === 'function') {
+    if (
+      typeof window !== 'undefined' &&
+      window.posthog &&
+      typeof window.posthog.reset === 'function'
+    ) {
       window.posthog.reset();
     }
   },
