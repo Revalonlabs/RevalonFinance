@@ -18,7 +18,13 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const skipGate = useMemo(() => !isBetaGateEnabled() || isPublicPath(pathname), [pathname]);
-  const [verified, setVerified] = useState<boolean | null>(() => (skipGate ? true : null));
+  const [verified, setVerified] = useState<boolean | null>(() => {
+    if (skipGate) return true;
+    if (typeof window === 'undefined') return null;
+    const token = getBetaAccessToken();
+    if (token && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token) return true;
+    return null;
+  });
 
   useEffect(() => {
     if (skipGate) return;
@@ -32,7 +38,6 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
     // Avoid blocking every navigation: once a token is verified in this browser
     // session, trust it until it changes (or the backend rejects it later).
     if (typeof window !== 'undefined' && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token) {
-      setVerified(true);
       return;
     }
 
