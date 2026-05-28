@@ -140,6 +140,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const ready = mounted && privyReady;
   const authenticated = mounted && privyAuthed;
 
+  // On the beta gate the only valid action is to redeem an invite. Hide the
+  // primary nav (desktop + mobile) so the first screen a trader sees is calm
+  // and free of tabs that would just bounce back to the gate.
+  const onGate = pathname === '/beta';
+
   useEffect(() => {
     queueMicrotask(() => {
       setMobileOpen(false);
@@ -164,7 +169,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav
-            className="hidden items-center gap-0.5 md:flex md:flex-1 md:justify-center lg:gap-1"
+            className={clsx(
+              'hidden items-center gap-0.5 md:flex-1 md:justify-center lg:gap-1',
+              onGate ? 'md:hidden' : 'md:flex',
+            )}
             aria-label="Main"
           >
             {NAV_ITEMS.map((n) => {
@@ -190,6 +198,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
+          {onGate ? null : (
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button
@@ -227,6 +236,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </nav>
             </SheetContent>
           </Sheet>
+          )}
 
           <div className="flex shrink-0 items-center gap-2">
             {ready && authenticated ? (
@@ -341,8 +351,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           chromeContentMax,
           'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10',
           // Leave room for the mobile bottom tab bar (and the device safe-area)
-          // so the last section is never hidden behind it.
-          'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10',
+          // so the last section is never hidden behind it. The gate has no
+          // bottom bar, so it gets normal padding.
+          onGate
+            ? 'pb-[calc(2rem+env(safe-area-inset-bottom))] md:pb-10'
+            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10',
         )}
       >
         {/* Top-level boundary so a render error in any route surfaces a
@@ -351,6 +364,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Mobile bottom tab bar — native-app feel, thumb-reachable primary nav. */}
+      {onGate ? null : (
       <nav
         className="shell-chrome fixed inset-x-0 bottom-0 z-40 border-t border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -384,6 +398,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </ul>
       </nav>
+      )}
 
       <footer className="shell-chrome mt-12 hidden border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)] md:block">
         <div className={clsx(chromeContentMax, 'mx-auto px-4 py-6 md:px-6')}>

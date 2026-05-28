@@ -20,6 +20,9 @@
   /** Currency unit accent (USDC / rlUSDC labels) — dashboard polish */
   --currency-label: #5b21b6;
   --portfolio-inset: rgba(0, 0, 0, 0.04);
+  /** Brand accent — used sparingly for eyebrows, focus rings, beta accents. */
+  --brand: #e11d48;
+  --brand-accent: #e11d48;
 }
 
 [data-theme='dark'] {
@@ -38,6 +41,8 @@
   --blue: #4a87d6;
   --currency-label: #b4a5dc;
   --portfolio-inset: rgba(255, 255, 255, 0.035);
+  --brand: #fb7185;
+  --brand-accent: #fb7185;
 }
 
 html,

@@ -3,11 +3,21 @@
 import { useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter } from 'next/navigation';
+import { ArrowRight, Check, KeyRound, Lock, ShieldCheck, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { getClient } from '@/lib/api';
 import { setBetaAccessToken } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useAccount } from 'wagmi';
+import { surfacePremium } from '@/lib/chrome';
+
+const REQUEST_ACCESS_URL = 'https://www.revalon.finance/request-access';
+
+/** 0x0a19…8eD5 — keep the gate calm; full address is noise on a phone. */
+function shortAddress(addr: string): string {
+  return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
+}
 
 export default function BetaAccessPage() {
   const { login, authenticated, ready } = usePrivy();
@@ -44,52 +54,148 @@ export default function BetaAccessPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col justify-center gap-6 px-6 py-16">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[#F43F5E]">
+    <main className="mx-auto flex min-h-[calc(100vh-9rem)] w-full max-w-md flex-col justify-center py-8">
+      <div className={`reveal-section reveal-d-1 ${surfacePremium} p-6 sm:p-8`}>
+        {/* Brand lockup */}
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--brand)_12%,var(--surface))] text-[var(--brand)] ring-1 ring-[color-mix(in_srgb,var(--brand)_30%,transparent)]">
+          <Lock className="h-5 w-5" strokeWidth={2} aria-hidden />
+        </div>
+
+        <p className="mt-6 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--brand)]">
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--brand)]" aria-hidden />
           Private beta
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-[var(--text)]">
           Enter your invite
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-          Revalon is in a closed beta on Polygon Amoy. You need an invite code and a connected
-          wallet. On-chain borrowing is only possible after your wallet is allowlisted.
+        <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-muted)]">
+          Revalon is in a closed beta on Polygon Amoy. Redeem an invite code with a connected wallet
+          to unlock the app.
         </p>
-      </div>
 
-      {!ready ? (
-        <p className="text-sm text-[var(--text-muted)]">Loading wallet…</p>
-      ) : !authenticated ? (
-        <Button type="button" className="w-full" onClick={() => login()}>
-          Connect wallet
-        </Button>
-      ) : (
-        <>
-          <label className="block text-sm text-[var(--text-muted)]">
-            Invite code
-            <input
-              className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 font-mono text-lg tracking-widest text-[var(--text)] outline-none focus:border-[#F43F5E]"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="REVALON8"
-              autoComplete="off"
-              spellCheck={false}
+        {/* Trust signals — replaces the dense paragraph */}
+        <ul className="mt-5 flex flex-wrap gap-2">
+          {[
+            { icon: KeyRound, label: 'Invite only' },
+            { icon: ShieldCheck, label: 'Allowlisted wallets' },
+            { icon: Wallet, label: 'Polygon Amoy' },
+          ].map(({ icon: Icon, label }) => (
+            <li
+              key={label}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] px-2.5 py-1 text-[11px] text-[var(--text-muted)]"
+            >
+              <Icon className="h-3 w-3 text-[var(--text-faint)]" aria-hidden />
+              {label}
+            </li>
+          ))}
+        </ul>
+
+        {/* Action zone */}
+        <div className="mt-7 space-y-4">
+          {!ready ? (
+            <div className="h-12 animate-pulse rounded-xl bg-[var(--surface)]" aria-hidden />
+          ) : !authenticated ? (
+            <>
+              <Button
+                type="button"
+                size="lg"
+                className="h-12 w-full rounded-xl text-[15px]"
+                onClick={() => login()}
+              >
+                <Wallet className="mr-2 h-4 w-4" aria-hidden />
+                Connect wallet
+              </Button>
+              <p className="text-center text-[13px] text-[var(--text-faint)]">
+                We&apos;ll never move funds without your signature.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <label
+                  htmlFor="beta-invite-code"
+                  className="block text-[11px] font-medium uppercase tracking-wider text-[var(--text-faint)]"
+                >
+                  Invite code
+                </label>
+                <Input
+                  id="beta-invite-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !pending) void redeem();
+                  }}
+                  placeholder="REVALON8"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  inputMode="text"
+                  aria-invalid={!!error}
+                  className="h-14 rounded-xl text-center font-mono text-lg uppercase tracking-[0.3em] placeholder:tracking-[0.3em] focus-visible:ring-[var(--brand-accent)]/40"
+                />
+              </div>
+
+              {address ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-3.5 py-2.5">
+                  <span className="flex items-center gap-2 text-[13px] text-[var(--text-muted)]">
+                    <Wallet className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden />
+                    Wallet
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-[var(--text)]">
+                    <Check className="h-3.5 w-3.5 text-[var(--green)]" aria-hidden />
+                    {shortAddress(address)}
+                  </span>
+                </div>
+              ) : null}
+
+              {error ? (
+                <p role="alert" className="text-[13px] font-medium text-rose-400">
+                  {error}
+                </p>
+              ) : null}
+
+              <Button
+                type="button"
+                size="lg"
+                className="group h-12 w-full rounded-xl text-[15px]"
+                disabled={pending}
+                onClick={() => void redeem()}
+              >
+                {pending ? (
+                  'Redeeming…'
+                ) : (
+                  <>
+                    Unlock beta
+                    <ArrowRight
+                      className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </>
+                )}
+              </Button>
+            </>
+          )}
+        </div>
+
+        {/* Waitlist / request access */}
+        <div className="mt-7 border-t border-[var(--line)] pt-5">
+          <p className="text-[13px] text-[var(--text-muted)]">
+            No invite code yet? We onboard in small batches.
+          </p>
+          <a
+            href={REQUEST_ACCESS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group mt-2 inline-flex items-center gap-1.5 text-[14px] font-medium text-[var(--text)] underline-offset-4 transition-colors hover:text-[var(--brand)]"
+          >
+            Request access
+            <ArrowRight
+              className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+              aria-hidden
             />
-          </label>
-          {address ? (
-            <p className="font-mono text-xs text-[var(--text-muted)]">Wallet: {address}</p>
-          ) : null}
-          {error ? <p className="text-sm text-red-400">{error}</p> : null}
-          <Button type="button" className="w-full" disabled={pending} onClick={() => void redeem()}>
-            {pending ? 'Redeeming…' : 'Unlock beta'}
-          </Button>
-        </>
-      )}
-
-      <p className="text-center text-xs text-[var(--text-muted)]">
-        No code? Join the waitlist — we onboard in small batches.
-      </p>
+          </a>
+        </div>
+      </div>
     </main>
   );
 }

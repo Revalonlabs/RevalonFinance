@@ -1,202 +1,160 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useKalshiPositions, useStoreKalshiKey, useKalshiSnapshot } from '@/hooks/useKalshi';
-import { useWalletAddress } from '@/hooks/useWallet';
-import { Money } from '@/components/Money';
+import { useEffect } from 'react';
+import Link from 'next/link';
+import {
+  BarChart3,
+  Clock,
+  KeyRound,
+  Link2,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
 import { track } from '@/lib/analytics';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { BarChart3, KeyRound } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { surfacePremium } from '@/lib/chrome';
+
+const STEPS: ReadonlyArray<{ n: number; title: string; body: string }> = [
+  {
+    n: 1,
+    title: 'Link a read-only key',
+    body: 'Connect a Kalshi API key with read-only scope. Revalon never gets trade permissions.',
+  },
+  {
+    n: 2,
+    title: 'Post a security deposit',
+    body: 'Lock 20% of your position size as on-chain USDC. This backs the off-chain attestation.',
+  },
+  {
+    n: 3,
+    title: 'Borrow against positions',
+    body: 'Draw USDC against your event-market positions — without closing them on Kalshi.',
+  },
+];
+
+const FEATURES: ReadonlyArray<{ icon: typeof ShieldCheck; title: string; body: string }> = [
+  {
+    icon: Link2,
+    title: 'Off-chain attestation',
+    body: 'Kalshi is CFTC-regulated, so positions live off-chain. We verify them via signed API attestation.',
+  },
+  {
+    icon: Wallet,
+    title: '20% security deposit',
+    body: 'A small on-chain USDC deposit secures every Kalshi-backed loan against settlement risk.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Read-only & encrypted',
+    body: 'Keys are read-only and envelope-encrypted with AES-256 + AWS KMS. We never trade for you.',
+  },
+];
 
 export default function KalshiPage() {
-  const wallet = useWalletAddress();
-  const positions = useKalshiPositions(wallet);
-  const storeKey = useStoreKalshiKey();
-  const snapshot = useKalshiSnapshot();
-
-  const [apiKey, setApiKey] = useState('');
-  const [subAccount, setSubAccount] = useState('');
-
   useEffect(() => {
     track.kalshiPageViewed();
   }, []);
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
-          <BarChart3 className="h-8 w-8 shrink-0 text-[var(--text-muted)]" aria-hidden />
-          Kalshi integration
-        </h1>
-        <p className="text-revalon-300/80 mt-1 max-w-2xl">
-          Kalshi is a CFTC-regulated exchange — positions are off-chain. Revalon supports it via API
-          attestation + a 20% on-chain USDC security deposit. Submit a read-only API key below; we
-          envelope-encrypt it at rest.
+      <header className="reveal-section reveal-d-1 space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
+            <BarChart3 className="h-5 w-5" strokeWidth={1.75} aria-hidden />
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+            Kalshi
+          </h1>
+          <Badge
+            variant="default"
+            className="gap-1.5 rounded-full border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_55%,var(--surface))] font-normal normal-case tracking-normal text-[var(--gold-text)]"
+          >
+            <Clock className="h-3 w-3" aria-hidden />
+            Coming soon
+          </Badge>
+        </div>
+        <p className="max-w-xl text-sm leading-relaxed text-[var(--text-muted)]">
+          Borrow against your Kalshi event-market positions — the same floor-aware lending you get on
+          Polymarket, adapted for a regulated exchange.
         </p>
       </header>
 
-      <section className="card card-padded space-y-4">
-        <h2 className="text-lg font-semibold text-[var(--text)]">Before you start — three steps</h2>
-        <ol className="space-y-3 text-sm text-revalon-300/90 list-decimal list-inside">
-          <li>
-            Create a Kalshi <strong>demo</strong> account at{' '}
-            <a
-              href="https://demo.kalshi.co"
-              target="_blank"
-              rel="noreferrer"
-              className="underline text-revalon-200 hover:text-[var(--text)]"
-            >
-              demo.kalshi.co
-            </a>
-            . Demo runs against the same API as production but with paper money.
-          </li>
-          <li>
-            In your Kalshi profile, generate a <strong>read-only</strong> API key. Revalon never
-            needs trade permissions.
-          </li>
-          <li>
-            Get test USDC from the{' '}
-            <a href="/faucet" className="underline text-revalon-200 hover:text-[var(--text)]">
-              Revalon faucet
-            </a>{' '}
-            (you&apos;ll need 20% of your Kalshi position size as on-chain security deposit).
-          </li>
-        </ol>
-      </section>
-
-      <section className="card card-padded space-y-4">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--text)]">
-          <KeyRound className="h-5 w-5 shrink-0 text-revalon-300/80" aria-hidden />
-          API key
-        </h2>
-        <p className="text-xs text-revalon-300/70">
-          Keys are envelope-encrypted with AES-256 + AWS KMS. We only ever read positions, never
-          trade.
-        </p>
-        <div className="grid md:grid-cols-2 gap-3">
-          <Input
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="kalshi_••••"
-            className="mono"
-          />
-          <Input
-            value={subAccount}
-            onChange={(e) => setSubAccount(e.target.value)}
-            placeholder="Sub-account (optional)"
-            className="mono"
-          />
-        </div>
-        <div className="flex gap-2">
-          <Button
-            disabled={!wallet || !apiKey || storeKey.isPending}
-            onClick={() => {
-              if (!wallet) return;
-              storeKey.mutate({ address: wallet, apiKey, subAccountId: subAccount || undefined });
-              track.kalshiApiKeySubmitted();
-            }}
-          >
-            {storeKey.isPending ? 'Storing…' : 'Save & verify'}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={!wallet || snapshot.isPending}
-            onClick={() => wallet && snapshot.mutate(wallet)}
-          >
-            {snapshot.isPending ? 'Snapshotting…' : 'Build snapshot'}
-          </Button>
-        </div>
-        {storeKey.isError && (
-          <div className="text-pink-400 text-sm">{(storeKey.error as Error).message}</div>
-        )}
-        {storeKey.data && (
-          <div className="text-revalon-400 text-sm">
-            Stored! apiKeyId: <span className="mono">{storeKey.data.apiKeyId}</span>
+      {/* Heads-up banner */}
+      <section className="reveal-section reveal-d-2">
+        <div className="flex items-start gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--gold)_40%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_30%,var(--surface))] p-4">
+          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[var(--gold-text)]" aria-hidden />
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-[var(--text)]">Not live yet</p>
+            <p className="text-sm leading-relaxed text-[var(--text-muted)]">
+              We&apos;re finishing the Kalshi attestation flow and on-chain security deposit. In the
+              meantime you can borrow against Polymarket positions today.
+            </p>
           </div>
-        )}
-      </section>
-
-      <section className="card card-padded space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[var(--text)]">Health</h2>
-          <span className={`pill ${positions.data?.apiKeyOk ? 'pill-active' : 'pill-warn'}`}>
-            {positions.data?.apiKeyOk ? 'Linked' : 'Not linked'}
-          </span>
-        </div>
-        <div className="grid md:grid-cols-3 gap-4 text-sm">
-          <Stat
-            label="Last polled"
-            value={
-              positions.data?.lastPolledAt
-                ? new Date(positions.data.lastPolledAt * 1000).toLocaleString()
-                : '—'
-            }
-          />
-          <Stat
-            label="Positions value"
-            value={<Money atomic={positions.data?.positionsValueAtomic} />}
-          />
-          <Stat
-            label="Drawdown"
-            value={
-              <span className={`mono ${positions.data?.marginCallActive ? 'text-pink-400' : ''}`}>
-                {((positions.data?.drawdownBps ?? 0) / 100).toFixed(2)}%
-              </span>
-            }
-          />
         </div>
       </section>
 
-      <section className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-revalon-300/70 text-xs uppercase tracking-wider">
-            <tr>
-              <th className="text-left p-4">Ticker</th>
-              <th className="text-left p-4">Market</th>
-              <th className="text-right p-4">YES</th>
-              <th className="text-right p-4">NO</th>
-              <th className="text-right p-4">Floor</th>
-              <th className="text-right p-4">Residual</th>
-              <th className="text-right p-4">Last px</th>
-            </tr>
-          </thead>
-          <tbody>
-            {positions.data?.positions?.map((p) => (
-              <tr key={p.ticker} className="border-t border-revalon-line/40">
-                <td className="p-4 mono">{p.ticker}</td>
-                <td className="p-4 text-[var(--text)]">{p.marketTitle}</td>
-                <td className="p-4 text-right mono">{p.yesContracts}</td>
-                <td className="p-4 text-right mono">{p.noContracts}</td>
-                <td className="p-4 text-right">
-                  <Money atomic={p.floorPairsAtomic} symbol="" decimals={2} />
-                </td>
-                <td className="p-4 text-right">
-                  <Money atomic={p.residualAtomic} symbol="" decimals={2} />{' '}
-                  <span className="text-xs text-revalon-300/60">{p.residualSide}</span>
-                </td>
-                <td className="p-4 text-right mono">{(p.lastPriceBps / 100).toFixed(2)}%</td>
-              </tr>
-            ))}
-            {positions.data && (positions.data.positions?.length ?? 0) === 0 && (
-              <tr>
-                <td colSpan={7} className="p-10 text-center text-revalon-300/70">
-                  No Kalshi positions found yet. Link an API key above.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      {/* How it will work */}
+      <section className="reveal-section reveal-d-3 space-y-3">
+        <h2 className="px-1 text-sm font-medium text-[var(--text)]">How it will work</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {STEPS.map((step) => (
+            <Card key={step.n} className={surfacePremium}>
+              <CardContent className="space-y-2 p-5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)] text-xs font-medium tabular-nums text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
+                  {step.n}
+                </span>
+                <p className="text-sm font-medium text-[var(--text)]">{step.title}</p>
+                <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">{step.body}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </section>
-    </div>
-  );
-}
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="card card-padded">
-      <div className="text-xs text-revalon-300/70 uppercase tracking-wider">{label}</div>
-      <div className="mt-1 text-base text-[var(--text)]">{value}</div>
+      {/* Feature preview */}
+      <section className="reveal-section reveal-d-4 grid gap-3 sm:grid-cols-3">
+        {FEATURES.map((f) => {
+          const Icon = f.icon;
+          return (
+            <Card key={f.title} className={surfacePremium}>
+              <CardContent className="space-y-2 p-5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--surface)] text-[var(--text-faint)] ring-1 ring-[color-mix(in_srgb,var(--text)_6%,transparent)]">
+                  <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                </span>
+                <p className="text-sm font-medium text-[var(--text)]">{f.title}</p>
+                <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">{f.body}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </section>
+
+      {/* CTAs — honest: route users to what works today */}
+      <section className="reveal-section reveal-d-5">
+        <Card className={surfacePremium}>
+          <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <p className="flex items-center gap-2 text-sm font-medium text-[var(--text)]">
+                <KeyRound className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
+                Want Kalshi support?
+              </p>
+              <p className="text-[13px] text-[var(--text-muted)]">
+                It&apos;s on the roadmap. For now, borrow against Polymarket positions.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button className="rounded-full px-6" asChild>
+                <Link href="/borrow">Borrow on Polymarket</Link>
+              </Button>
+              <Button variant="secondary" className="rounded-full px-6" asChild>
+                <Link href="/portfolio">Back to portfolio</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
     </div>
   );
 }

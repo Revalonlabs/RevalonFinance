@@ -13,9 +13,21 @@ import { GoogleTagManager } from '@next/third-parties/google';
 import { shouldLoadGa4, shouldLoadGtm, shouldLoadHotjar } from '@/lib/google-tags';
 import { REVALON_BEFORE_INTERACTIVE_BOOT } from '@/lib/revalon-before-interactive-boot';
 
-const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue' });
-const dmMono = DM_Mono({ subsets: ['latin'], variable: '--font-dm-mono', weight: ['400', '500'] });
-const syne = Syne({ subsets: ['latin'], variable: '--font-syne', weight: ['400', '700', '800'] });
+// `display: 'swap'` shows fallback text immediately (no invisible-text flash)
+// while the web fonts stream in — a measurable first-paint win on mobile.
+const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue', display: 'swap' });
+const dmMono = DM_Mono({
+  subsets: ['latin'],
+  variable: '--font-dm-mono',
+  weight: ['400', '500'],
+  display: 'swap',
+});
+const syne = Syne({
+  subsets: ['latin'],
+  variable: '--font-syne',
+  weight: ['400', '700', '800'],
+  display: 'swap',
+});
 
 const GA_ID_RAW = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? '';
 const GTM_ID_RAW = process.env.NEXT_PUBLIC_GTM_ID ?? '';
@@ -109,9 +121,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#faf6f0',
+  // Match the device status bar to the active theme so the browser chrome
+  // blends into the app on mobile instead of flashing a light bar in dark mode.
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#faf6f0' },
+    { media: '(prefers-color-scheme: dark)', color: '#141210' },
+  ],
   width: 'device-width',
   initialScale: 1,
+  // Extend under the notch / home indicator so env(safe-area-inset-*) is honored
+  // by the mobile bottom tab bar and gate layout.
+  viewportFit: 'cover',
 };
 
 /**
