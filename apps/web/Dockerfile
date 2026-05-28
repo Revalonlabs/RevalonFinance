@@ -10,6 +10,8 @@ COPY apps/web/package.json ./apps/web/
 RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
+ARG API_INTERNAL_URL=http://revalonfinance-services-api:8080
+ENV API_INTERNAL_URL=${API_INTERNAL_URL}
 COPY . .
 RUN pnpm --filter @revalon/types build
 RUN pnpm --filter @revalon/sdk build
