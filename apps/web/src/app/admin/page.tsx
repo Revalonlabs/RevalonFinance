@@ -53,7 +53,11 @@ export default function AdminPage() {
     <div className="space-y-8">
       <header className="reveal-section reveal-d-1 space-y-1.5">
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
-          <Shield className="h-6 w-6 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden />
+          <Shield
+            className="h-6 w-6 shrink-0 text-[var(--text-muted)]"
+            strokeWidth={1.75}
+            aria-hidden
+          />
           Admin
         </h1>
         <p className="text-sm text-[var(--text-muted)]">
@@ -82,24 +86,43 @@ export default function AdminPage() {
             </Badge>
           }
         />
-        <Stat label="Policy version" value={<span className="font-mono">{status.data?.policyVersion}</span>} />
+        <Stat
+          label="Policy version"
+          value={<span className="font-mono">{status.data?.policyVersion}</span>}
+        />
         <Stat
           label="LTV floor · PM"
-          value={<span className="font-mono">{((status.data?.ltvFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="font-mono">{((status.data?.ltvFloorBps ?? 0) / 100).toFixed(2)}%</span>
+          }
         />
         <Stat
           label="LTV risk · PM"
-          value={<span className="font-mono">{((status.data?.ltvRiskBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="font-mono">{((status.data?.ltvRiskBps ?? 0) / 100).toFixed(2)}%</span>
+          }
         />
         <Stat
           label="LTV floor · Kalshi"
-          value={<span className="font-mono">{((status.data?.ltvKalshiFloorBps ?? 0) / 100).toFixed(2)}%</span>}
+          value={
+            <span className="font-mono">
+              {((status.data?.ltvKalshiFloorBps ?? 0) / 100).toFixed(2)}%
+            </span>
+          }
         />
-        <Stat label="Per-borrower cap" value={<Money variant="stat" atomic={status.data?.perBorrowerCapAtomic} />} />
-        <Stat label="Global cap" value={<Money variant="stat" atomic={status.data?.globalCapAtomic} />} />
+        <Stat
+          label="Per-borrower cap"
+          value={<Money variant="stat" atomic={status.data?.perBorrowerCapAtomic} />}
+        />
+        <Stat
+          label="Global cap"
+          value={<Money variant="stat" atomic={status.data?.globalCapAtomic} />}
+        />
         <Stat
           label="Policy signer"
-          value={<span className="font-mono text-xs">{status.data?.policySigner?.slice(0, 12)}…</span>}
+          value={
+            <span className="font-mono text-xs">{status.data?.policySigner?.slice(0, 12)}…</span>
+          }
         />
       </section>
 
@@ -125,7 +148,11 @@ export default function AdminPage() {
               placeholder="Condition ID (0x…)"
               className="mono sm:col-span-2"
             />
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Condition title" />
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Condition title"
+            />
             <Input
               value={yesId}
               onChange={(e) => setYesId(e.target.value)}
@@ -188,7 +215,10 @@ export default function AdminPage() {
                   <td className="max-w-[120px] break-all p-4 font-mono text-xs">{m.noTokenId}</td>
                   <td className="p-4 font-mono">{m.source}</td>
                   <td className="p-4">
-                    <Badge variant="success" className="rounded-full font-normal normal-case tracking-normal">
+                    <Badge
+                      variant="success"
+                      className="rounded-full font-normal normal-case tracking-normal"
+                    >
                       {m.status}
                     </Badge>
                   </td>
@@ -258,7 +288,9 @@ export default function AdminPage() {
       <Card className={`reveal-section reveal-d-5 ${surfacePremium}`}>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-4">
           <CardTitle className="text-base font-medium">Category utilisation</CardTitle>
-          <span className="text-xs text-[var(--text-faint)]">Per-category caps · one unified pool</span>
+          <span className="text-xs text-[var(--text-faint)]">
+            Per-category caps · one unified pool
+          </span>
         </CardHeader>
         <CardContent className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.data?.categories ? (
@@ -316,13 +348,27 @@ export default function AdminPage() {
           </div>
           {shadow.data && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat label="Floor" value={<Money variant="stat" atomic={shadow.data.breakdown.floorAtomic} />} />
-              <Stat label="Risk" value={<Money variant="stat" atomic={shadow.data.breakdown.riskAtomic} />} />
-              <Stat label="Unsupported" value={<Money variant="stat" atomic={shadow.data.breakdown.unsupportedAtomic} />} />
-              <Stat label="Borrowable" value={<Money variant="stat" atomic={shadow.data.breakdown.borrowableNowAtomic} />} />
+              <Stat
+                label="Floor"
+                value={<Money variant="stat" atomic={shadow.data.breakdown.floorAtomic} />}
+              />
+              <Stat
+                label="Risk"
+                value={<Money variant="stat" atomic={shadow.data.breakdown.riskAtomic} />}
+              />
+              <Stat
+                label="Unsupported"
+                value={<Money variant="stat" atomic={shadow.data.breakdown.unsupportedAtomic} />}
+              />
+              <Stat
+                label="Borrowable"
+                value={<Money variant="stat" atomic={shadow.data.breakdown.borrowableNowAtomic} />}
+              />
             </div>
           )}
-          {shadow.error ? <AdminError text={`Shadow analyse failed: ${toUserMessage(shadow.error)}`} /> : null}
+          {shadow.error ? (
+            <AdminError text={`Shadow analyse failed: ${toUserMessage(shadow.error)}`} />
+          ) : null}
         </CardContent>
       </Card>
 
@@ -330,7 +376,9 @@ export default function AdminPage() {
       <Card className={`reveal-section reveal-d-6 ${surfacePremium} overflow-hidden`}>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-4">
           <CardTitle className="text-base font-medium">Audit events</CardTitle>
-          <span className="text-xs text-[var(--text-faint)]">{audit.data?.events?.length ?? 0} recent</span>
+          <span className="text-xs text-[var(--text-faint)]">
+            {audit.data?.events?.length ?? 0} recent
+          </span>
         </CardHeader>
         <ScrollTable>
           <table className="w-full min-w-[560px] text-sm">

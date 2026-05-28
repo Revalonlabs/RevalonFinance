@@ -199,43 +199,43 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {onGate ? null : (
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="shrink-0 rounded-full p-2 md:hidden"
-                aria-label="Open menu"
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0 rounded-full p-2 md:hidden"
+                  aria-label="Open menu"
+                >
+                  <Menu className="h-5 w-5 text-[var(--text)]" aria-hidden />
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side="right"
+                className="shell-chrome flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
               >
-                <Menu className="h-5 w-5 text-[var(--text)]" aria-hidden />
-              </Button>
-            </SheetTrigger>
-            <SheetContent
-              side="right"
-              className="shell-chrome flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
-            >
-              <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
-                <SheetTitle className="shell-chrome-menu-label">Menu</SheetTitle>
-              </SheetHeader>
-              <nav className="flex flex-col py-2" aria-label="More">
-                {[
-                  { href: '/faucet', label: 'Faucet' },
-                  { href: '/rewards', label: 'Rewards' },
-                  { href: '/settings', label: 'Settings' },
-                ].map((n) => (
-                  <Link
-                    key={n.href}
-                    href={n.href}
-                    className={mobileNavLinkClass(isActive(pathname, n.href))}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    {n.label}
-                  </Link>
-                ))}
-              </nav>
-            </SheetContent>
-          </Sheet>
+                <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
+                  <SheetTitle className="shell-chrome-menu-label">Menu</SheetTitle>
+                </SheetHeader>
+                <nav className="flex flex-col py-2" aria-label="More">
+                  {[
+                    { href: '/faucet', label: 'Faucet' },
+                    { href: '/rewards', label: 'Rewards' },
+                    { href: '/settings', label: 'Settings' },
+                  ].map((n) => (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      className={mobileNavLinkClass(isActive(pathname, n.href))}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      {n.label}
+                    </Link>
+                  ))}
+                </nav>
+              </SheetContent>
+            </Sheet>
           )}
 
           <div className="flex shrink-0 items-center gap-2">
@@ -365,39 +365,39 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom tab bar — native-app feel, thumb-reachable primary nav. */}
       {onGate ? null : (
-      <nav
-        className="shell-chrome fixed inset-x-0 bottom-0 z-40 border-t border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-        aria-label="Primary"
-      >
-        <ul className="mx-auto flex max-w-md items-stretch justify-around">
-          {MOBILE_TABS.map((tab) => {
-            const active = isActive(pathname, tab.href);
-            const Icon = tab.icon;
-            return (
-              <li key={tab.href} className="flex-1">
-                <Link
-                  href={tab.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={clsx(
-                    'flex min-h-[3.25rem] flex-col items-center justify-center gap-1 px-1 py-2 transition-colors',
-                    active
-                      ? 'text-[var(--text)]'
-                      : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
-                  )}
-                >
-                  <Icon
-                    className="h-[1.35rem] w-[1.35rem]"
-                    strokeWidth={active ? 2.1 : 1.75}
-                    aria-hidden
-                  />
-                  <span className="text-[10px] font-medium tracking-wide">{tab.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+        <nav
+          className="shell-chrome fixed inset-x-0 bottom-0 z-40 border-t border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+          aria-label="Primary"
+        >
+          <ul className="mx-auto flex max-w-md items-stretch justify-around">
+            {MOBILE_TABS.map((tab) => {
+              const active = isActive(pathname, tab.href);
+              const Icon = tab.icon;
+              return (
+                <li key={tab.href} className="flex-1">
+                  <Link
+                    href={tab.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={clsx(
+                      'flex min-h-[3.25rem] flex-col items-center justify-center gap-1 px-1 py-2 transition-colors',
+                      active
+                        ? 'text-[var(--text)]'
+                        : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
+                    )}
+                  >
+                    <Icon
+                      className="h-[1.35rem] w-[1.35rem]"
+                      strokeWidth={active ? 2.1 : 1.75}
+                      aria-hidden
+                    />
+                    <span className="text-[10px] font-medium tracking-wide">{tab.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       )}
 
       <footer className="shell-chrome mt-12 hidden border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)] md:block">

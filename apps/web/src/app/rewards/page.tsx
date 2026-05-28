@@ -44,7 +44,11 @@ export default function RewardsPage() {
         <header className="reveal-section reveal-d-1 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1.5">
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
-              <Trophy className="h-6 w-6 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden />
+              <Trophy
+                className="h-6 w-6 shrink-0 text-[var(--text-muted)]"
+                strokeWidth={1.75}
+                aria-hidden
+              />
               Rewards
             </h1>
             <p className="text-sm text-[var(--text-muted)]">
@@ -65,14 +69,20 @@ export default function RewardsPage() {
             icon={<Trophy className="h-4 w-4" strokeWidth={1.75} />}
             label="Interval points"
             tip="Points earned this epoch. Reset when the epoch ends."
-            value={<span className="text-base font-medium tabular-nums text-[var(--text)]">4,820</span>}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--text)]">4,820</span>
+            }
             hint="+240 this week"
           />
           <SnapshotMetric
             icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
             label="Fee rebate"
             tip="USDC saved on borrowing fees at your current tier."
-            value={<span className="text-base font-medium tabular-nums text-[var(--green)]">12.40 USDC</span>}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--green)]">
+                12.40 USDC
+              </span>
+            }
             hint="Epoch total"
           />
           <SnapshotMetric
@@ -86,7 +96,9 @@ export default function RewardsPage() {
             icon={<Gem className="h-4 w-4" strokeWidth={1.75} />}
             label="Rank"
             tip="Your position on the epoch leaderboard."
-            value={<span className="text-base font-medium tabular-nums text-[var(--text)]">#47</span>}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--text)]">#47</span>
+            }
             hint="Top 6% of 820"
           />
         </section>
@@ -97,7 +109,9 @@ export default function RewardsPage() {
             <CardContent className="space-y-3 p-5">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-[var(--text)]">Progress to Platinum</p>
-                <span className="text-xs tabular-nums text-[var(--text-muted)]">4,820 / 10,000</span>
+                <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                  4,820 / 10,000
+                </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-[var(--surface)]">
                 <div className="h-full w-[48%] rounded-full bg-[var(--gold)]" />

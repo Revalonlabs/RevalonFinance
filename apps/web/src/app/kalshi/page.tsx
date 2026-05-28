@@ -2,14 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import {
-  BarChart3,
-  Clock,
-  KeyRound,
-  Link2,
-  ShieldCheck,
-  Wallet,
-} from 'lucide-react';
+import { BarChart3, Clock, KeyRound, Link2, ShieldCheck, Wallet } from 'lucide-react';
 import { track } from '@/lib/analytics';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -76,8 +69,8 @@ export default function KalshiPage() {
           </Badge>
         </div>
         <p className="max-w-xl text-sm leading-relaxed text-[var(--text-muted)]">
-          Borrow against your Kalshi event-market positions — the same floor-aware lending you get on
-          Polymarket, adapted for a regulated exchange.
+          Borrow against your Kalshi event-market positions — the same floor-aware lending you get
+          on Polymarket, adapted for a regulated exchange.
         </p>
       </header>
 
