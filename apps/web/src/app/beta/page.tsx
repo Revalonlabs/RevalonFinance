@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, Check, KeyRound, Lock, ShieldCheck, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,10 +20,20 @@ function shortAddress(addr: string): string {
 }
 
 export default function BetaAccessPage() {
+  return (
+    <Suspense fallback={null}>
+      <BetaAccessInner />
+    </Suspense>
+  );
+}
+
+function BetaAccessInner() {
   const { login, authenticated, ready } = usePrivy();
   const { address } = useAccount();
   const router = useRouter();
-  const [code, setCode] = useState('');
+  const searchParams = useSearchParams();
+  // Prefill from a shared/emailed link: /beta?code=REVALON8
+  const [code, setCode] = useState(() => (searchParams.get('code') ?? '').trim().toUpperCase());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 

@@ -1,7 +1,7 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Admin } from '@revalon/sdk';
-import type { MarketAllowlistEntry } from '@revalon/types';
+import { Admin, Invites } from '@revalon/sdk';
+import type { CreateInviteRequest, MarketAllowlistEntry } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
@@ -44,6 +44,42 @@ export function useAuditEvents() {
     enabled: authenticated && hasToken,
     queryFn: () => Admin.listAuditEvents(getClient()),
     refetchInterval: 60_000,
+  });
+}
+
+/* ─────────────  Private-beta invites  ───────────── */
+
+export function useInvites() {
+  const { authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
+  return useQuery({
+    queryKey: ['invites'],
+    enabled: authenticated && hasToken,
+    queryFn: () => Invites.listInvites(getClient()),
+    staleTime: 10_000,
+  });
+}
+
+export function useCreateInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateInviteRequest) => Invites.createInvite(getClient(), body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
+  });
+}
+
+export function useCreateInvitesBulk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (count: number) => Invites.createInvitesBulk(getClient(), { count }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
+  });
+}
+
+export function useResendInvite() {
+  return useMutation({
+    mutationFn: ({ code, email }: { code: string; email: string }) =>
+      Invites.resendInvite(getClient(), code, email),
   });
 }
 

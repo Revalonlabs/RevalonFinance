@@ -7,7 +7,15 @@ import { getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useMounted } from '@/hooks/useMounted';
 
-const PUBLIC_PREFIXES = ['/beta', '/api', '/_next', '/favicon', '/robots', '/sitemap'];
+const PUBLIC_PREFIXES = [
+  '/beta',
+  '/analytics',
+  '/api',
+  '/_next',
+  '/favicon',
+  '/robots',
+  '/sitemap',
+];
 const VERIFIED_TOKEN_KEY = 'revalon_beta_verified_token';
 
 function isPublicPath(pathname: string | null): boolean {

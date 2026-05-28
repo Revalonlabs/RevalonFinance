@@ -227,7 +227,7 @@ func main() {
 		}
 		var inviteMailer invites.InviteMailer
 		if cfg.ResendAPIKey != "" {
-			mailer, err := invites.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail)
+			mailer, err := invites.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail, cfg.AppBaseURL)
 			if err != nil {
 				log.Warn("resend mailer disabled", zap.Error(err))
 			} else {
@@ -236,6 +236,7 @@ func main() {
 			}
 		}
 		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist, inviteMailer)
+		inviteSvc.SetCodeTTL(time.Duration(cfg.InviteCodeTTLHours) * time.Hour)
 		log.Info("private-beta invites enabled")
 	} else {
 		log.Warn("INVITE_SIGNING_KEY unset — invite redemption disabled")

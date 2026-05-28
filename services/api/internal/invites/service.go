@@ -53,10 +53,21 @@ func NewService(store *Store, signingSecret string, chain AllowlistWriter, maile
 		secret:  signingSecret,
 		chain:   chain,
 		ttl:     30 * 24 * time.Hour,
-		codeTTL: 48 * time.Hour,
+		codeTTL: 14 * 24 * time.Hour,
 		mailer:  mailer,
 	}
 }
+
+// SetCodeTTL overrides how long freshly minted invite codes stay redeemable.
+// Non-positive values are ignored so callers can pass config blindly.
+func (s *Service) SetCodeTTL(d time.Duration) {
+	if d > 0 {
+		s.codeTTL = d
+	}
+}
+
+// MailerEnabled reports whether invite emails can be sent (Resend configured).
+func (s *Service) MailerEnabled() bool { return s.mailer != nil }
 
 type InviteMailer interface {
 	SendInvite(ctx context.Context, email, inviteCode string) error
@@ -69,9 +80,13 @@ type CreateInput struct {
 	InviteCode     string `json:"inviteCode,omitempty"`
 }
 
+// Create mints one invite. Email is OPTIONAL: pass an email to deliver the
+// code via Resend, or leave it blank to mint a code-only invite you can share
+// over DM / Twitter / WhatsApp. Email delivery never fails the mint — the
+// invite is persisted regardless and the result reports the email outcome.
 func (s *Service) Create(ctx context.Context, in CreateInput) (*Record, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if email == "" || !strings.Contains(email, "@") {
+	if email != "" && !strings.Contains(email, "@") {
 		return nil, errors.New("invalid email")
 	}
 	inviter := strings.ToLower(strings.TrimSpace(in.InvitedBy))
@@ -105,12 +120,64 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Record, error) {
 	if err := s.store.Create(ctx, rec); err != nil {
 		return nil, err
 	}
-	if s.mailer != nil {
+	// Best-effort delivery. The code already lives in the DB and is shareable
+	// by link/copy, so a transient email failure must not lose the invite.
+	if email != "" && s.mailer != nil {
+		emailed := false
 		if err := s.mailer.SendInvite(ctx, rec.Email, rec.InviteCode); err != nil {
-			return nil, err
+			rec.EmailError = err.Error()
+		} else {
+			emailed = true
 		}
+		rec.Emailed = &emailed
 	}
 	return rec, nil
+}
+
+// CreateBulk mints `count` code-only invites in one shot (no email). Handy for
+// seeding a batch of codes to drop into a Notion / spreadsheet / group chat.
+func (s *Service) CreateBulk(ctx context.Context, count int, invitedBy string) ([]*Record, error) {
+	if count < 1 {
+		count = 1
+	}
+	if count > 50 {
+		return nil, errors.New("max 50 invites per batch")
+	}
+	out := make([]*Record, 0, count)
+	for i := 0; i < count; i++ {
+		rec, err := s.Create(ctx, CreateInput{InvitedBy: invitedBy})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, nil
+}
+
+// Resend re-delivers an existing, still-redeemable invite to an email address.
+func (s *Service) Resend(ctx context.Context, code, email string) error {
+	if s.mailer == nil {
+		return errors.New("email delivery not configured")
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return errors.New("invalid email")
+	}
+	code = strings.ToUpper(strings.TrimSpace(code))
+	rec, err := s.store.GetByCode(ctx, code)
+	if err != nil {
+		return err
+	}
+	if rec == nil {
+		return errors.New("invite not found")
+	}
+	if rec.Used {
+		return errors.New("invite already used")
+	}
+	if time.Now().After(rec.ExpiresAt) {
+		return errors.New("invite expired")
+	}
+	return s.mailer.SendInvite(ctx, email, rec.InviteCode)
 }
 
 type RedeemInput struct {

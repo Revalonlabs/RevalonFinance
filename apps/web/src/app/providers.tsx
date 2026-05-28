@@ -14,6 +14,7 @@ import { polygon, polygonAmoy } from 'wagmi/chains';
 import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
 import { Toaster } from 'sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { RealtimeProvider } from '@/lib/realtime/RealtimeProvider';
 import { TxDrawer } from '@/components/tx/TxDrawer';
 import { OfflineBanner } from '@/components/layout/OfflineBanner';
@@ -168,9 +169,14 @@ export function Providers({
           <PortfolioBootSeed />
           <PrivyWalletAligner />
           <RealtimeProvider>
-            <HydrationBoundary state={dehydratedState}>
-              <ApiBootstrap>{children}</ApiBootstrap>
-            </HydrationBoundary>
+            {/* App-wide tooltip context so InfoTip works on any page without
+                each route re-declaring its own provider (prevents the analytics
+                "Tooltip must be used within TooltipProvider" crash). */}
+            <TooltipProvider delayDuration={200}>
+              <HydrationBoundary state={dehydratedState}>
+                <ApiBootstrap>{children}</ApiBootstrap>
+              </HydrationBoundary>
+            </TooltipProvider>
             <TxDrawer />
             <OfflineBanner />
             <Toaster richColors closeButton position="top-center" />

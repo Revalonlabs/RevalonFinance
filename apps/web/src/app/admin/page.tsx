@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Shield } from 'lucide-react';
 import { TestnetTools } from '@/components/admin/TestnetTools';
+import { InviteManager } from '@/components/admin/InviteManager';
 import { isTestnet } from '@/lib/network';
 import { toUserMessage } from '@/lib/api-errors';
 import { surfacePremium } from '@/lib/chrome';
@@ -61,7 +62,7 @@ export default function AdminPage() {
           Admin
         </h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Operational console — status, allowlist, drift, audit, shadow analyses.
+          Operational console — invites, status, allowlist, drift, audit, shadow analyses.
         </p>
       </header>
 
@@ -125,6 +126,9 @@ export default function AdminPage() {
           }
         />
       </section>
+
+      {/* Beta invites — frictionless generate + share */}
+      <InviteManager />
 
       {/* Allowlist */}
       <Card className={`reveal-section reveal-d-3 ${surfacePremium} overflow-hidden`}>

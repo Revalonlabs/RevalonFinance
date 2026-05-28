@@ -2,7 +2,21 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { formatUSDC } from '@revalon/types';
+import {
+  Activity,
+  BarChart3,
+  Banknote,
+  ExternalLink,
+  Gauge,
+  Percent,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { PageChrome } from '@/components/layout/PageChrome';
+import { SnapshotMetric } from '@/components/layout/SnapshotMetric';
+import { Money } from '@/components/Money';
+import { surfacePremium } from '@/lib/chrome';
 
 type PublicStats = {
   totalLoansOpened: number;
@@ -26,13 +40,11 @@ function pctFromBps(bps: number): string {
   return `${(bps / 100).toFixed(2)}%`;
 }
 
-function usdcFromAtomic(atomic: string, decimals = 2): string {
-  return formatUSDC(atomic, { decimals });
-}
-
 function isHexAddress(value: string | undefined): value is string {
   return !!value && /^0x[a-fA-F0-9]{40}$/.test(value);
 }
+
+const statValue = 'font-mono text-xl font-medium tracking-normal text-[var(--text)]';
 
 export default function AnalyticsPage() {
   const [stats, setStats] = useState<PublicStats | null>(null);
@@ -75,69 +87,150 @@ export default function AnalyticsPage() {
   }, [nowUnix, stats?.updatedAtUnix]);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 px-4 py-10">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)]">
-          Revalon Live Analytics
-        </h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          {stats
-            ? `${stats.betaUsers} wallets in private beta · ${stats.waitlistSize} on waitlist`
-            : 'Loading live protocol metrics...'}
-        </p>
-        {updatedAgo !== null ? (
-          <p className="text-xs text-[var(--text-faint)]">Last updated {updatedAgo}s ago</p>
-        ) : null}
-      </header>
+    <div className="space-y-8">
+      <PageChrome
+        className="reveal-section reveal-d-1 space-y-3"
+        eyebrow="Live protocol metrics"
+        icon={
+          <BarChart3 className="h-7 w-7 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden />
+        }
+        title="Traction"
+        description="Real on-chain activity across the Revalon lending protocol — refreshed every 30 seconds and verifiable on-chain."
+        actions={
+          stats ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--text-muted)]">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--green)] opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--green)]" />
+              </span>
+              Live{updatedAgo !== null ? ` · ${updatedAgo}s ago` : ''}
+            </span>
+          ) : null
+        }
+      />
 
-      {loading ? <p className="text-sm text-[var(--text-muted)]">Fetching live data...</p> : null}
-      {error ? <p className="text-sm text-rose-300">{error}</p> : null}
-
-      {stats ? (
-        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Metric title="Total Loans Opened" value={`${stats.totalLoansOpened}`} />
-          <Metric
-            title="Total Value Borrowed"
-            value={`${usdcFromAtomic(stats.totalValueBorrowed)} USDC`}
-          />
-          <Metric title="Active Loans" value={`${stats.activeLoans}`} />
-          <Metric title="Repayment Rate" value={pctFromBps(stats.repaymentRateBps)} />
-          <Metric title="Total Deposits" value={`${usdcFromAtomic(stats.totalDeposits)} USDC`} />
-          <Metric title="Current APY" value={pctFromBps(stats.currentApyBps)} />
-          <Metric title="Utilisation" value={pctFromBps(stats.utilisationBps)} />
-          <Metric title="Beta Users" value={`${stats.betaUsers}`} />
-        </section>
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className={`${surfacePremium} h-24 animate-pulse`} aria-hidden />
+          ))}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
       ) : null}
 
       {stats ? (
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 text-sm text-[var(--text-muted)]">
-          {isHexAddress(stats.loanManagerAddress) ? (
-            <p>
-              On-chain verification:{' '}
+        <>
+          {/* Headline band — the numbers investors scan first */}
+          <section className={`reveal-section reveal-d-2 ${surfacePremium} p-6 sm:p-8`}>
+            <div className="grid gap-6 sm:grid-cols-3">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                  Total value borrowed
+                </p>
+                <div className="mt-1.5">
+                  <Money variant="display" atomic={stats.totalValueBorrowed} />
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                  Loans opened
+                </p>
+                <p className="mt-1.5 font-mono text-3xl font-medium text-[var(--text)]">
+                  {stats.totalLoansOpened}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                  Repayment rate
+                </p>
+                <p className="mt-1.5 font-mono text-3xl font-medium text-[var(--green)]">
+                  {pctFromBps(stats.repaymentRateBps)}
+                </p>
+              </div>
+            </div>
+            <p className="mt-6 border-t border-[var(--line)] pt-4 text-[13px] text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--text)]">{stats.betaUsers}</span> wallets in
+              private beta ·{' '}
+              <span className="font-medium text-[var(--text)]">{stats.waitlistSize}</span> on the
+              waitlist
+            </p>
+          </section>
+
+          {/* Detail grid */}
+          <section className="reveal-section reveal-d-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <SnapshotMetric
+              icon={<Banknote className="h-4 w-4" aria-hidden />}
+              label="Total deposits"
+              tip="USDC supplied to the lending pool by lenders."
+              value={<Money variant="stat" atomic={stats.totalDeposits} />}
+            />
+            <SnapshotMetric
+              icon={<Activity className="h-4 w-4" aria-hidden />}
+              label="Active loans"
+              tip="Loans currently open and accruing interest."
+              value={<span className={statValue}>{stats.activeLoans}</span>}
+            />
+            <SnapshotMetric
+              icon={<Percent className="h-4 w-4" aria-hidden />}
+              label="Current APY"
+              tip="Annualised yield paid to lenders right now."
+              value={<span className={statValue}>{pctFromBps(stats.currentApyBps)}</span>}
+            />
+            <SnapshotMetric
+              icon={<Gauge className="h-4 w-4" aria-hidden />}
+              label="Utilisation"
+              tip="Share of pooled USDC currently lent out."
+              value={<span className={statValue}>{pctFromBps(stats.utilisationBps)}</span>}
+            />
+            <SnapshotMetric
+              icon={<Users className="h-4 w-4" aria-hidden />}
+              label="Beta users"
+              tip="Allowlisted wallets with redeemed invites."
+              value={<span className={statValue}>{stats.betaUsers}</span>}
+            />
+            <SnapshotMetric
+              icon={<TrendingUp className="h-4 w-4" aria-hidden />}
+              label="Waitlist"
+              tip="People who requested access and are awaiting onboarding."
+              value={<span className={statValue}>{stats.waitlistSize}</span>}
+            />
+          </section>
+
+          {/* On-chain verification */}
+          <section
+            className={`reveal-section reveal-d-4 ${surfacePremium} flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between`}
+          >
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--green)]" aria-hidden />
+              <div>
+                <p className="text-sm font-medium text-[var(--text)]">Verifiable on-chain</p>
+                <p className="text-[13px] text-[var(--text-muted)]">
+                  Every metric is derived from public contract events on {stats.chain}.
+                </p>
+              </div>
+            </div>
+            {isHexAddress(stats.loanManagerAddress) ? (
               <Link
                 href={`${stats.polygonscanBaseUrl}/address/${stats.loanManagerAddress}`}
                 target="_blank"
-                className="underline underline-offset-4"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text)] transition-colors hover:text-[var(--brand)]"
               >
-                Loan manager on Polygonscan
+                Loan manager contract
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
               </Link>
-            </p>
-          ) : (
-            <p>
-              On-chain verification link will appear once the loan manager address is configured.
-            </p>
-          )}
-        </section>
+            ) : (
+              <span className="text-xs text-[var(--text-faint)]">
+                Contract link appears once configured.
+              </span>
+            )}
+          </section>
+        </>
       ) : null}
-    </main>
-  );
-}
-
-function Metric({ title, value }: { title: string; value: string }) {
-  return (
-    <article className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
-      <p className="text-xs uppercase tracking-wide text-[var(--text-faint)]">{title}</p>
-      <p className="mt-2 font-mono text-2xl text-[var(--text)]">{value}</p>
-    </article>
+    </div>
   );
 }

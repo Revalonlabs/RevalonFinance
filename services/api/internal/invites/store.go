@@ -23,6 +23,11 @@ type Record struct {
 	UsedAt         *time.Time `json:"usedAt,omitempty"`
 	ExpiresAt      time.Time  `json:"expiresAt"`
 	CreatedAt      time.Time  `json:"createdAt"`
+
+	// Transient (not persisted) — only populated on Create to report email
+	// delivery outcome back to the admin UI.
+	Emailed    *bool  `json:"emailed,omitempty"`
+	EmailError string `json:"emailError,omitempty"`
 }
 
 type Store struct {

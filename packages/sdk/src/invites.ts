@@ -1,5 +1,7 @@
 import type {
+  CreateBulkInviteRequest,
   CreateInviteRequest,
+  InviteListResponse,
   InviteRecord,
   RedeemInviteRequest,
   RedeemInviteResponse,
@@ -18,6 +20,16 @@ export function createInvite(client: RevalonClient, body: CreateInviteRequest) {
   return client.post<InviteRecord>('/api/v1/admin/invites', body);
 }
 
+export function createInvitesBulk(client: RevalonClient, body: CreateBulkInviteRequest) {
+  return client.post<{ invites: InviteRecord[] }>('/api/v1/admin/invites/bulk', body);
+}
+
+export function resendInvite(client: RevalonClient, code: string, email: string) {
+  return client.post<{ ok: boolean }>(`/api/v1/admin/invites/${encodeURIComponent(code)}/resend`, {
+    email,
+  });
+}
+
 export function listInvites(client: RevalonClient) {
-  return client.get<{ invites: InviteRecord[] }>('/api/v1/admin/invites');
+  return client.get<InviteListResponse>('/api/v1/admin/invites');
 }

@@ -81,6 +81,35 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 		}
 		c.JSON(http.StatusCreated, rec)
 	})
+	admin.POST("/bulk", func(c *gin.Context) {
+		var body struct {
+			Count int `json:"count"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", "invalid JSON body"))
+			return
+		}
+		recs, err := h.Svc.CreateBulk(c.Request.Context(), body.Count, middleware.AddressFrom(c))
+		if err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "create_failed", err.Error()))
+			return
+		}
+		c.JSON(http.StatusCreated, gin.H{"invites": recs})
+	})
+	admin.POST("/:code/resend", func(c *gin.Context) {
+		var body struct {
+			Email string `json:"email"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", "invalid JSON body"))
+			return
+		}
+		if err := h.Svc.Resend(c.Request.Context(), c.Param("code"), body.Email); err != nil {
+			httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "resend_failed", err.Error()))
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
 	admin.GET("", func(c *gin.Context) {
 		recs, err := h.Svc.store.ListRecent(c.Request.Context(), 100)
 		if err != nil {
@@ -90,7 +119,7 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 		if recs == nil {
 			recs = []Record{}
 		}
-		c.JSON(http.StatusOK, gin.H{"invites": recs})
+		c.JSON(http.StatusOK, gin.H{"invites": recs, "emailEnabled": h.Svc.MailerEnabled()})
 	})
 }
 

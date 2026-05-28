@@ -78,6 +78,16 @@ const HOVER_MENU_CLOSE_MS = 160;
 function useHoverDropdownMenu() {
   const [open, setOpen] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Only bridge hover on devices that actually hover with a fine pointer.
+  // On touchscreens a tap fires pointerenter→pointerleave, which would
+  // schedule an immediate close and make menu items (e.g. Sign out)
+  // impossible to tap. There, fall back to Radix's native click toggling.
+  const [hoverCapable] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches,
+  );
 
   useEffect(
     () => () => {
@@ -109,17 +119,21 @@ function useHoverDropdownMenu() {
   return {
     open,
     onOpenChange,
-    triggerHoverProps: {
-      onPointerEnter: () => {
-        cancelScheduledClose();
-        setOpen(true);
-      },
-      onPointerLeave: scheduleClose,
-    },
-    contentHoverProps: {
-      onPointerEnter: cancelScheduledClose,
-      onPointerLeave: scheduleClose,
-    },
+    triggerHoverProps: hoverCapable
+      ? {
+          onPointerEnter: () => {
+            cancelScheduledClose();
+            setOpen(true);
+          },
+          onPointerLeave: scheduleClose,
+        }
+      : {},
+    contentHoverProps: hoverCapable
+      ? {
+          onPointerEnter: cancelScheduledClose,
+          onPointerLeave: scheduleClose,
+        }
+      : {},
   } as const;
 }
 

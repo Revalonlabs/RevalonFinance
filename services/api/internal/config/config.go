@@ -62,6 +62,13 @@ type Config struct {
 	BetaGateRequired     bool
 	ResendAPIKey         string
 	ResendFromEmail      string
+	// Public app origin (e.g. https://app.revalonlabs.xyz) used to build
+	// one-tap redeem links inside invite emails. Falls back to a code-only
+	// email when unset.
+	AppBaseURL string
+	// How long a freshly minted invite code stays redeemable. Defaults to
+	// 14 days so codes shared with investors/friends don't expire mid-week.
+	InviteCodeTTLHours int
 
 	// Predexy market-features feed.
 	PredexyBaseURL             string
@@ -152,6 +159,8 @@ func Load() (*Config, error) {
 		BetaGateRequired:     os.Getenv("BETA_GATE_REQUIRED") == "1",
 		ResendAPIKey:         os.Getenv("RESEND_API_KEY"),
 		ResendFromEmail:      os.Getenv("RESEND_FROM_EMAIL"),
+		AppBaseURL:           strings.TrimRight(getenv("APP_BASE_URL", "https://app.revalonlabs.xyz"), "/"),
+		InviteCodeTTLHours:   int(mustInt64("INVITE_CODE_TTL_HOURS", 14*24)),
 
 		PredexyBaseURL:             getenv("PREDEXY_BASE_URL", "https://app.revalonlabs.xyz"),
 		PredexyAPIKey:              os.Getenv("PREDEXY_API_KEY"),
