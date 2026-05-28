@@ -23,6 +23,7 @@ async function loadSentry() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  output: 'standalone',
   transpilePackages: ['@revalon/types', '@revalon/sdk', '@revalon/ui'],
 
   // ── Navigation perf ────────────────────────────────────────────────
