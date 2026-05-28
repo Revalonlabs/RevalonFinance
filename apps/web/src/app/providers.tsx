@@ -20,6 +20,9 @@ import { OfflineBanner } from '@/components/layout/OfflineBanner';
 import { reportWebVitals } from '@/lib/instrumentation';
 import { useTxStore } from '@/lib/tx/store';
 import { registerServiceWorker } from '@/lib/offline/registerSW';
+import { useWalletAddress } from '@/hooks/useWallet';
+import { track } from '@/lib/analytics';
+import { initPosthog } from '@/lib/analytics/posthog';
 
 function ApiBootstrap({ children }: { children: React.ReactNode }) {
   const { getAccessToken, authenticated } = usePrivy();
@@ -28,6 +31,21 @@ function ApiBootstrap({ children }: { children: React.ReactNode }) {
   // leaves the first requests without Authorization → 401.
   getClient(async () => (authenticated ? ((await getAccessToken()) ?? undefined) : undefined));
   return <>{children}</>;
+}
+
+function AnalyticsIdentityBridge() {
+  const wallet = useWalletAddress();
+
+  useEffect(() => {
+    if (!wallet) {
+      track.walletDisconnected();
+      return;
+    }
+    track.walletConnected('privy_wallet');
+    track.identifyWallet(wallet);
+  }, [wallet]);
+
+  return null;
 }
 
 export function Providers({
@@ -74,6 +92,7 @@ export function Providers({
 
   // Web-vitals → Sentry + SW registration. One-time wiring per session.
   useEffect(() => {
+    initPosthog();
     reportWebVitals();
     registerServiceWorker();
   }, []);
@@ -145,6 +164,7 @@ export function Providers({
         }}
       >
         <WagmiProvider config={wagmiConfig}>
+          <AnalyticsIdentityBridge />
           <PortfolioBootSeed />
           <PrivyWalletAligner />
           <RealtimeProvider>

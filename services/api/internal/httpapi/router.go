@@ -130,6 +130,7 @@ func Build(deps Deps) *gin.Engine {
 	policyProvider := NewPolicyProvider(deps.Chain)
 
 	v1 := r.Group("/api/v1")
+	registerPublic(v1, deps)
 	registerPortfolio(v1, deps, policyProvider)
 	registerQuotes(v1, deps, policyProvider)
 	registerLoans(v1, deps)
@@ -163,6 +164,86 @@ func Build(deps Deps) *gin.Engine {
 	}
 
 	return r
+}
+
+// ─────────  public metrics  ─────────
+
+func registerPublic(g *gin.RouterGroup, d Deps) {
+	g.GET("/public/stats", func(c *gin.Context) {
+		var totalLoans int64
+		var activeLoans int64
+		var closedRepaid int64
+		var closedLiquidated int64
+		var totalBorrowedAtomic string
+		var betaUsers int64
+		var waitlistSize int64
+
+		if err := d.DB.QueryRow(c.Request.Context(), `
+			SELECT
+				COUNT(*)::bigint,
+				COUNT(*) FILTER (WHERE state = 'active')::bigint,
+				COUNT(*) FILTER (WHERE state = 'closed_repaid')::bigint,
+				COUNT(*) FILTER (WHERE state IN ('closed_liquidated', 'closed_bad_debt'))::bigint,
+				COALESCE(SUM(principal_atomic)::text, '0')
+			FROM loans`).Scan(
+			&totalLoans,
+			&activeLoans,
+			&closedRepaid,
+			&closedLiquidated,
+			&totalBorrowedAtomic,
+		); err != nil {
+			httpx.AbortFromError(c, err, "public loan stats failed")
+			return
+		}
+
+		if err := d.DB.QueryRow(c.Request.Context(), `
+			SELECT COUNT(DISTINCT borrower_address)::bigint FROM loans`).Scan(&betaUsers); err != nil {
+			httpx.AbortFromError(c, err, "public beta user stats failed")
+			return
+		}
+
+		if err := d.DB.QueryRow(c.Request.Context(), `
+			SELECT COUNT(*)::bigint FROM invites WHERE used = FALSE`).Scan(&waitlistSize); err != nil {
+			httpx.AbortFromError(c, err, "public waitlist stats failed")
+			return
+		}
+
+		markets, err := d.Markets.ListActive(c.Request.Context(), "")
+		if err != nil {
+			httpx.AbortFromError(c, err, "public markets stats failed")
+			return
+		}
+
+		poolStats, err := d.LendingPool.Stats(c.Request.Context())
+		if err != nil {
+			httpx.AbortFromError(c, err, "public pool stats failed")
+			return
+		}
+
+		repaymentRateBps := int64(0)
+		totalClosed := closedRepaid + closedLiquidated
+		if totalClosed > 0 {
+			repaymentRateBps = (closedRepaid * 10000) / totalClosed
+		}
+
+		c.Header("Cache-Control", "public, max-age=15, stale-while-revalidate=30")
+		c.JSON(http.StatusOK, gin.H{
+			"totalLoansOpened":   totalLoans,
+			"totalValueBorrowed": totalBorrowedAtomic,
+			"activeLoans":        activeLoans,
+			"repaymentRateBps":   repaymentRateBps,
+			"totalDeposits":      poolStats.TotalDepositsAtomic,
+			"currentApyBps":      poolStats.ApyBps,
+			"utilisationBps":     poolStats.UtilisationBps,
+			"betaUsers":          betaUsers,
+			"waitlistSize":       waitlistSize,
+			"marketsSupported":   len(markets),
+			"updatedAtUnix":      time.Now().Unix(),
+			"polygonscanBaseUrl": "https://amoy.polygonscan.com",
+			"loanManagerAddress": strings.ToLower(d.Chain.LoanManager.Hex()),
+			"chain":              "polygon_amoy",
+		})
+	})
 }
 
 func registerUserProfile(g *gin.RouterGroup, d Deps) {

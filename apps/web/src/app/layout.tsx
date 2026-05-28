@@ -179,21 +179,24 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </>
         ) : null}
         {/*
-          Theme + portfolio prefetch — literal <script> in RSC head so React never treats it as a
-          client-updatable Script child (avoids React 19 / Turbopack hydration warnings for next/script).
+          Theme + portfolio prefetch runs before hydration.
+          Use next/script to avoid React 19 client-rendered <script> warnings.
         */}
-        <script
+        <Script
           id="revalon-boot"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: REVALON_BEFORE_INTERACTIVE_BOOT }}
         />
       </head>
       <body className="font-sans antialiased">
         {shouldLoadGtm(GTM_ID_RAW) ? <GoogleTagManager gtmId={GTM_ID_RAW.trim()} /> : null}
         {/*
-          JSON-LD: literal <script> in the RSC layout so React never treats it as a client-updatable
-          script child (avoids React 19 “script in component” / Turbopack chunk issues with next/script).
+          JSON-LD structured data. Keep as next/script to satisfy React 19's
+          script handling in client-rendered trees.
         */}
-        <script
+        <Script
+          id="revalon-structured-data"
+          strategy="beforeInteractive"
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />

@@ -550,10 +550,10 @@ export function useRepayLoan(
           });
 
           markLoanSettling(loanId, 60_000);
-          track.loanSubmitted({
-            quoteId: '',
+          track.loanRepaid({
+            loanId,
             principalUsdc: preview.outstandingDebtAtomic,
-            txHash: repayTx,
+            daysHeld: Math.max(0, Math.floor((Date.now() / 1000 - preview.maturityTs) / 86_400)),
           });
         },
         successMessage: {

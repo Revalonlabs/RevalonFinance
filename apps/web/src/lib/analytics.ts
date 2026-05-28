@@ -17,6 +17,11 @@ declare global {
     gtag?: (...args: unknown[]) => void;
     hj: (...args: unknown[]) => void;
     _hjSettings: { hjid: number; hjsv: number };
+    posthog?: {
+      capture: (event: string, properties?: Record<string, unknown>) => void;
+      identify: (distinctId: string, properties?: Record<string, unknown>) => void;
+      reset: () => void;
+    };
   }
 }
 
@@ -30,6 +35,9 @@ function push(event: string, params?: Record<string, unknown>): void {
   if (typeof window.gtag === 'function') {
     window.gtag('event', event, params);
   }
+  if (window.posthog && typeof window.posthog.capture === 'function') {
+    window.posthog.capture(event, params);
+  }
 }
 
 // ─── Typed event catalogue ────────────────────────────────────────────────────
@@ -42,8 +50,19 @@ export const track = {
   walletConnected(walletType: 'privy_email' | 'privy_wallet' | 'injected' | string) {
     push('wallet_connected', { wallet_type: walletType });
   },
+  identifyWallet(address: string) {
+    if (typeof window === 'undefined' || !window.posthog) return;
+    window.posthog.identify(address.toLowerCase(), {
+      wallet_address: address.toLowerCase(),
+      network: 'polygon_amoy',
+      beta_tier: 'private',
+    });
+  },
   walletDisconnected() {
     push('wallet_disconnected');
+    if (typeof window !== 'undefined' && window.posthog && typeof window.posthog.reset === 'function') {
+      window.posthog.reset();
+    }
   },
 
   /**
@@ -75,11 +94,17 @@ export const track = {
       principal_usdc: params.principalUsdc,
       tx_hash: params.txHash,
     });
+    push('loan_opened', {
+      quote_id: params.quoteId,
+      principal_usdc: params.principalUsdc,
+      tx_hash: params.txHash,
+    });
   },
-  loanRepaid(params: { loanId: string; principalUsdc: string }) {
+  loanRepaid(params: { loanId: string; principalUsdc: string; daysHeld?: number }) {
     push('loan_repaid', {
       loan_id: params.loanId,
       principal_usdc: params.principalUsdc,
+      days_held: params.daysHeld ?? 0,
     });
   },
 
@@ -94,12 +119,14 @@ export const track = {
   },
   depositSubmitted(params: { amountUsdc: string; txHash: string }) {
     push('deposit_submitted', { amount_usdc: params.amountUsdc, tx_hash: params.txHash });
+    push('deposit_made', { amount_usdc: params.amountUsdc, tx_hash: params.txHash });
   },
   withdrawalRequested(params: { amountUsdc: string }) {
     push('withdrawal_requested', { amount_usdc: params.amountUsdc });
   },
   withdrawalSubmitted(params: { amountRlUsdc: string; txHash: string }) {
     push('withdrawal_submitted', { amount_rlusdc: params.amountRlUsdc, tx_hash: params.txHash });
+    push('withdrawal_made', { amount_usdc: params.amountRlUsdc, tx_hash: params.txHash });
   },
 
   /**

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -188,6 +188,11 @@ export default function BorrowPage() {
 
   const utilPct = ((pool.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
+
+  useEffect(() => {
+    if (!wallet || !portfolio.data) return;
+    track.portfolioViewed(wallet);
+  }, [wallet, portfolio.data]);
 
   return (
     <div className="space-y-8 pb-20">

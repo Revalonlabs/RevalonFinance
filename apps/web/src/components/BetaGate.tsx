@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getClient } from '@/lib/api';
 import { getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
+import { useMounted } from '@/hooks/useMounted';
 
 const PUBLIC_PREFIXES = ['/beta', '/api', '/_next', '/favicon', '/robots', '/sitemap'];
 const VERIFIED_TOKEN_KEY = 'revalon_beta_verified_token';
@@ -17,14 +18,16 @@ function isPublicPath(pathname: string | null): boolean {
 export function BetaGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const mounted = useMounted();
   const skipGate = useMemo(() => !isBetaGateEnabled() || isPublicPath(pathname), [pathname]);
-  const [verified, setVerified] = useState<boolean | null>(() => {
-    if (skipGate) return true;
-    if (typeof window === 'undefined') return null;
-    const token = getBetaAccessToken();
-    if (token && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token) return true;
-    return null;
-  });
+  const [verified, setVerified] = useState<boolean | null>(() => (skipGate ? true : null));
+  const trustedSession =
+    mounted &&
+    !skipGate &&
+    (() => {
+      const token = getBetaAccessToken();
+      return !!token && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token;
+    })();
 
   useEffect(() => {
     if (skipGate) return;
@@ -65,7 +68,7 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
     };
   }, [skipGate, pathname, router]);
 
-  const ready = skipGate || verified === true;
+  const ready = skipGate || verified === true || trustedSession;
 
   if (!ready) {
     return (
