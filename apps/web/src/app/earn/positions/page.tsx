@@ -62,7 +62,9 @@ export default function EarnPositionsPage() {
         <section className="reveal-section reveal-d-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Stat
             label="rlUSDC balance"
-            value={<Money variant="stat" atomic={pos.data.rlUsdcBalance.toAtomic()} symbol="rlUSDC" />}
+            value={
+              <Money variant="stat" atomic={pos.data.rlUsdcBalance.toAtomic()} symbol="rlUSDC" />
+            }
           />
           <Stat
             label="Cost basis"

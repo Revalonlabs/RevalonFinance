@@ -26,7 +26,8 @@ const EARN_COPY = {
     'Deposit USDC into the lending pool and receive rlUSDC. Yield accrues automatically through the exchange rate — no claiming required.',
   apyCurrent:
     'Current rate paid to lenders. Starts around 6% and rises as more of the pool is lent out.',
-  apyTrailing: 'Average rate over the last 30 days. Until history fills in, matches the current rate.',
+  apyTrailing:
+    'Average rate over the last 30 days. Until history fills in, matches the current rate.',
   poolSize: 'Total USDC deposited by all lenders in RelayLendingPool.',
   yourBalance: 'Your rlUSDC — redeemable for USDC at the current exchange rate.',
   yourEarnings: 'Profit since you deposited, from the rising rlUSDC exchange rate.',
@@ -99,7 +100,9 @@ export default function EarnView() {
                     />
                   </p>
                 ) : (
-                  <p className="text-xs text-[var(--text-faint)]">Deposit USDC below to start earning.</p>
+                  <p className="text-xs text-[var(--text-faint)]">
+                    Deposit USDC below to start earning.
+                  </p>
                 )}
               </div>
               <Button className="rounded-full px-6" asChild>
@@ -155,18 +158,36 @@ export default function EarnView() {
         </section>
 
         <section className="reveal-section reveal-d-4 flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/portfolio">Portfolio</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/borrow">Borrow</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/rewards">Rewards</Link>
           </Button>
         </section>
 
-        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}>
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}
+        >
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
             <span className="flex items-center gap-2 text-base font-medium text-[var(--text)]">
               Pool details
@@ -189,7 +210,9 @@ export default function EarnView() {
               <InlineGlance
                 label="Reserve fund"
                 tip={EARN_COPY.reserve}
-                value={<Money variant="stat" atomic={stats.data?.reserveFund.toAtomic()} decimals={2} />}
+                value={
+                  <Money variant="stat" atomic={stats.data?.reserveFund.toAtomic()} decimals={2} />
+                }
               />
               <InlineGlance
                 label="Exchange rate"
@@ -238,7 +261,10 @@ export default function EarnView() {
           </CollapsibleContent>
         </Collapsible>
 
-        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}>
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}
+        >
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
             <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
               Rate history · 30 days

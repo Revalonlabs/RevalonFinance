@@ -181,8 +181,7 @@ function LoanList({ loans, muted }: { loans: Loan[]; muted?: boolean }) {
               </div>
               <div className="mt-3 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs text-[var(--text-muted)]">
                 <span>
-                  Principal{' '}
-                  <Money atomic={loan.principalAtomic} className="text-[var(--text)]" />
+                  Principal <Money atomic={loan.principalAtomic} className="text-[var(--text)]" />
                 </span>
                 <span className={`tabular-nums ${healthColor(loan.healthFactor)}`}>
                   HF {loan.healthFactor}

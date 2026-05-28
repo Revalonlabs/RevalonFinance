@@ -367,7 +367,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   aria-current={active ? 'page' : undefined}
                   className={clsx(
                     'flex min-h-[3.25rem] flex-col items-center justify-center gap-1 px-1 py-2 transition-colors',
-                    active ? 'text-[var(--text)]' : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
+                    active
+                      ? 'text-[var(--text)]'
+                      : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
                   )}
                 >
                   <Icon

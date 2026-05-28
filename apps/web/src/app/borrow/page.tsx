@@ -75,8 +75,7 @@ const BORROW_COPY = {
     'Maximum USDC you can borrow right now against floor pairs in your wallet. Zero while collateral is locked for an open loan.',
   activeLoan:
     'You already have an open loan — collateral is locked in the vault. Repay first to borrow again.',
-  poolLiquidity:
-    'Lending pool health — utilisation and APY shift as borrowers draw and repay.',
+  poolLiquidity: 'Lending pool health — utilisation and APY shift as borrowers draw and repay.',
   apy: 'Current rate paid to lenders. Borrowing fees help fund this pool.',
   utilisation: 'Share of pool capital currently lent out.',
   zone: 'Pool health tier based on utilisation.',
@@ -243,7 +242,9 @@ export default function BorrowPage() {
             <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
-                  {activeLoanCount > 0 && !canBorrowNow ? 'Borrowing paused' : 'Available to borrow'}
+                  {activeLoanCount > 0 && !canBorrowNow
+                    ? 'Borrowing paused'
+                    : 'Available to borrow'}
                   <InfoTip label="Available to borrow" content={BORROW_COPY.available} />
                 </p>
                 <Money variant="display" atomic={borrowable} />
@@ -253,7 +254,10 @@ export default function BorrowPage() {
                   </p>
                 ) : noPositions ? (
                   <p className="text-xs text-[var(--text-faint)]">
-                    <Link href="/faucet" className="text-[var(--text)] underline-offset-4 hover:underline">
+                    <Link
+                      href="/faucet"
+                      className="text-[var(--text)] underline-offset-4 hover:underline"
+                    >
                       Get test positions
                     </Link>{' '}
                     to borrow.
@@ -314,449 +318,487 @@ export default function BorrowPage() {
           />
         </section>
 
-      <div id="borrow-form" className="reveal-section reveal-d-3 scroll-mt-24 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-        <Card className={surfacePremium}>
-          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 border-b border-[var(--line)] py-4">
-            <CardTitle className="flex items-center gap-2 text-base font-medium">
-              Loan amount & term
-              <InfoTip
-                label="Loan parameters"
-                content="Pick how much USDC to borrow and when to repay. We generate a quote from your current portfolio."
-              />
-            </CardTitle>
-            {portfolio.isFetching && !portfolio.isPending ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
-                <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
-                Updating…
-              </span>
-            ) : null}
-          </CardHeader>
-          <CardContent className="space-y-6 px-6 pb-6 pt-0">
-            <div className="space-y-2">
-              <Label htmlFor="borrow-principal" className="text-sm font-medium text-[var(--text-muted)]">
-                Amount (USDC)
-              </Label>
-              <div className="flex gap-2">
-                <Input
-                  id="borrow-principal"
-                  {...register('principal')}
-                  inputMode="decimal"
-                  aria-label="Loan principal in USDC"
-                  aria-invalid={!!principalError}
-                  aria-describedby={
-                    principalError ? 'borrow-principal-error' : 'borrow-principal-hint'
-                  }
-                  className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
+        <div
+          id="borrow-form"
+          className="reveal-section reveal-d-3 scroll-mt-24 grid gap-4 lg:grid-cols-[1.2fr_1fr]"
+        >
+          <Card className={surfacePremium}>
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                Loan amount & term
+                <InfoTip
+                  label="Loan parameters"
+                  content="Pick how much USDC to borrow and when to repay. We generate a quote from your current portfolio."
                 />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-11 shrink-0 rounded-full px-4"
-                  onClick={() =>
-                    setValue('principal', formatUSDC(borrowable, { decimals: 6, commas: false }), {
-                      shouldValidate: true,
-                      shouldDirty: true,
-                    })
-                  }
-                >
-                  Max
-                </Button>
-              </div>
-              <p id="borrow-principal-hint" className="text-[13px] text-[var(--text-muted)]">
-                Limit{' '}
-                <span className="tabular-nums text-[var(--text)]">{borrowableHuman} USDC</span>
-                {overCap ? (
-                  <span className="ml-2 text-rose-400">Exceeds your limit.</span>
-                ) : null}
-              </p>
-              {principalError ? (
-                <p
-                  id="borrow-principal-error"
-                  role="alert"
-                  className="text-[13px] font-medium text-rose-400"
-                >
-                  {principalError}
-                </p>
-              ) : null}
-              {noPositions ? (
-                <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_12%,var(--surface))] px-4 py-3 text-sm text-[var(--text-muted)]">
-                  No positions yet.{' '}
-                  <Link
-                    href="/faucet"
-                    className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
-                  >
-                    Get test positions
-                  </Link>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-end justify-between gap-2">
-                <Label htmlFor="borrow-term" className="text-sm font-medium text-[var(--text-muted)]">
-                  Repay by
-                </Label>
-                <span
-                  className="text-[12px] tabular-nums text-[var(--text-muted)]"
-                  aria-live="polite"
-                >
-                  Matures{' '}
-                  <span className="font-mono text-[var(--text)]">
-                    {DATE_FORMATTER.format(maturityDate)}
-                  </span>
+              </CardTitle>
+              {portfolio.isFetching && !portfolio.isPending ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
+                  <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
+                  Updating…
                 </span>
-              </div>
-              <div
-                id="borrow-term"
-                role="radiogroup"
-                aria-label="Loan term"
-                className="flex flex-wrap items-center gap-2"
-              >
-                {TERM_PRESETS.map((p) => {
-                  const active = !isCustomTerm && termDaysNum === p.days;
-                  return (
-                    <button
-                      key={p.days}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setTermDays(p.days)}
-                      className={clsx(
-                        'inline-flex h-9 min-w-[3.5rem] items-center justify-center rounded-full border px-4 text-sm font-medium tracking-tight',
-                        'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
-                        active
-                          ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
-                          : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-                <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      aria-expanded={calendarOpen}
-                      aria-label={
-                        isCustomTerm
-                          ? `Custom term ${termDaysNum} days, open calendar to change`
-                          : 'Pick a custom maturity date'
-                      }
-                      className={clsx(
-                        'inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium tracking-tight',
-                        'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
-                        isCustomTerm
-                          ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
-                          : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
-                      )}
-                    >
-                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                      {isCustomTerm ? `${termDaysNum}d · custom` : 'Custom'}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" sideOffset={8} className="w-auto p-2">
-                    <Calendar
-                      mode="single"
-                      required
-                      selected={maturityDate}
-                      onSelect={(date) => {
-                        if (!date) return;
-                        const days = diffInDays(date, startOfToday());
-                        setTermDays(days);
-                        setCalendarOpen(false);
-                      }}
-                      disabled={{ before: calendarFrom, after: calendarTo }}
-                      defaultMonth={maturityDate}
-                    />
-                    <p className="mt-1 border-t border-[var(--line)] px-2 pt-2 text-[11px] leading-tight text-[var(--text-faint)]">
-                      {`Term must be between ${BORROW_TERM_MIN_DAYS} and ${BORROW_TERM_MAX_DAYS} days (until ${DATE_FORMATTER.format(calendarTo)}).`}
-                    </p>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              {errors.termDays?.message ? (
-                <p role="alert" className="text-[13px] font-medium text-rose-400">
-                  {errors.termDays.message}
-                </p>
               ) : null}
-            </div>
-
-            <div className="flex flex-col gap-4 border-t border-[var(--line)] pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <Button
-                className="h-11 rounded-full px-7"
-                disabled={
-                  !wallet ||
-                  !portfolio.data?.snapshotId ||
-                  overCap ||
-                  noPositions ||
-                  !isValid ||
-                  createQuote.isPending ||
-                  BigInt(principalAtomic) <= 0n
-                }
-                onClick={async () => {
-                  if (!wallet || !portfolio.data?.snapshotId) return;
-                  track.quoteRequested({
-                    principalUsdc: formatUSDC(principalAtomic, { decimals: 2 }),
-                    termDays: Math.round(termSecs / 86400),
-                    settlementAsset: 'USDC',
-                  });
-                  /*
-                   * maturityTs must satisfy BOTH server‑side
-                   * (`quotes/service.go:146`) and on‑chain
-                   * (`RelayLoanManager.sol:287-290`) gates:
-                   *   policy.minLoanTermSeconds  <=  maturityTs - now  <=  policy.maxLoanTermSeconds
-                   *
-                   * `now` is the server's clock at request‑land time and the
-                   * miner's `block.timestamp` at openLoan settle time — both
-                   * later than `Date.now()`. Without a buffer, a freshly built
-                   * `now + termDays*86400` slides under the lower bound for
-                   * `termDays = BORROW_TERM_MIN_DAYS`, which is exactly the
-                   * "1‑day loan rejected" bug.
-                   *
-                   * We add a 5‑minute floor buffer to absorb roundtrip latency
-                   * AND the wallet‑sign + tx‑propagation window, and clamp
-                   * against the chain ceiling minus the same buffer so a user
-                   * picking BORROW_TERM_MAX_DAYS never crosses the upper
-                   * bound either.
-                   */
-                  const TERM_SAFETY_BUFFER_SECONDS = 5 * 60;
-                  const nowSec = Math.floor(Date.now() / 1000);
-                  const floor =
-                    nowSec + BORROW_TERM_MIN_DAYS * DAY_SECONDS + TERM_SAFETY_BUFFER_SECONDS;
-                  const ceiling =
-                    nowSec + BORROW_TERM_MAX_DAYS * DAY_SECONDS - TERM_SAFETY_BUFFER_SECONDS;
-                  const desired = nowSec + termSecs + TERM_SAFETY_BUFFER_SECONDS;
-                  const maturityTs = Math.max(floor, Math.min(desired, ceiling));
-                  const result = await createQuote.mutateAsync({
-                    borrowerAddress: wallet,
-                    snapshotId: portfolio.data.snapshotId,
-                    principalAtomic,
-                    maturityTs,
-                  });
-                  setQuote(result);
-                  track.quoteReceived({
-                    quoteId: result.quoteId,
-                    feeUsdc: formatUSDC(result.feeAtomic, { decimals: 2 }),
-                    policyVersion: result.policyVersion,
-                  });
-                }}
-              >
-                {createQuote.isPending ? (
-                  <span className="inline-flex items-center gap-2">
-                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
-                    Quoting…
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2">
-                    <FileSignature className="h-4 w-4" aria-hidden />
-                    Get quote
-                  </span>
-                )}
-              </Button>
-            </div>
-
-            {createQuote.isError ? (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
-                {toUserMessage(createQuote.error)}
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card className={surfacePremium}>
-          <CardHeader className="border-b border-[var(--line)] py-4">
-            <CardTitle className="flex items-center gap-2 text-base font-medium">
-              Your quote
-              <InfoTip label="Quote" content={BORROW_COPY.quote} />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 px-6 pb-6 pt-4">
-            {quote ? (
-              <>
-                <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4">
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-                    You receive
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                    <Money variant="stat" atomic={quote.principalAtomic} />
-                    <span className="text-sm text-[var(--text-muted)]">
-                      · due{' '}
-                      {new Date(quote.maturityTs * 1000).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                    </span>
-                  </div>
+            </CardHeader>
+            <CardContent className="space-y-6 px-6 pb-6 pt-0">
+              <div className="space-y-2">
+                <Label
+                  htmlFor="borrow-principal"
+                  className="text-sm font-medium text-[var(--text-muted)]"
+                >
+                  Amount (USDC)
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="borrow-principal"
+                    {...register('principal')}
+                    inputMode="decimal"
+                    aria-label="Loan principal in USDC"
+                    aria-invalid={!!principalError}
+                    aria-describedby={
+                      principalError ? 'borrow-principal-error' : 'borrow-principal-hint'
+                    }
+                    className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-11 shrink-0 rounded-full px-4"
+                    onClick={() =>
+                      setValue(
+                        'principal',
+                        formatUSDC(borrowable, { decimals: 6, commas: false }),
+                        {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        },
+                      )
+                    }
+                  >
+                    Max
+                  </Button>
                 </div>
-                <Row label="Origination fee" value={<Money variant="stat" atomic={quote.feeAtomic} />} />
-                <Row
-                  label="Total to repay"
-                  value={<Money variant="stat" atomic={quote.debtAtMaturityAtomic} />}
-                />
-                <Row
-                  label={
-                    <span className="inline-flex items-center gap-1.5">
-                      Collateral ratio
+                <p id="borrow-principal-hint" className="text-[13px] text-[var(--text-muted)]">
+                  Limit{' '}
+                  <span className="tabular-nums text-[var(--text)]">{borrowableHuman} USDC</span>
+                  {overCap ? <span className="ml-2 text-rose-400">Exceeds your limit.</span> : null}
+                </p>
+                {principalError ? (
+                  <p
+                    id="borrow-principal-error"
+                    role="alert"
+                    className="text-[13px] font-medium text-rose-400"
+                  >
+                    {principalError}
+                  </p>
+                ) : null}
+                {noPositions ? (
+                  <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_12%,var(--surface))] px-4 py-3 text-sm text-[var(--text-muted)]">
+                    No positions yet.{' '}
+                    <Link
+                      href="/faucet"
+                      className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
+                    >
+                      Get test positions
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-end justify-between gap-2">
+                  <Label
+                    htmlFor="borrow-term"
+                    className="text-sm font-medium text-[var(--text-muted)]"
+                  >
+                    Repay by
+                  </Label>
+                  <span
+                    className="text-[12px] tabular-nums text-[var(--text-muted)]"
+                    aria-live="polite"
+                  >
+                    Matures{' '}
+                    <span className="font-mono text-[var(--text)]">
+                      {DATE_FORMATTER.format(maturityDate)}
+                    </span>
+                  </span>
+                </div>
+                <div
+                  id="borrow-term"
+                  role="radiogroup"
+                  aria-label="Loan term"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {TERM_PRESETS.map((p) => {
+                    const active = !isCustomTerm && termDaysNum === p.days;
+                    return (
+                      <button
+                        key={p.days}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setTermDays(p.days)}
+                        className={clsx(
+                          'inline-flex h-9 min-w-[3.5rem] items-center justify-center rounded-full border px-4 text-sm font-medium tracking-tight',
+                          'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
+                          active
+                            ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
+                            : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
+                        )}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                  <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                    <PopoverTrigger asChild>
                       <button
                         type="button"
-                        className="inline-flex rounded-md p-0.5 text-[var(--text-faint)] outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40"
-                        aria-label="About collateral ratio"
-                        onClick={() => setLtvDialogOpen(true)}
+                        aria-haspopup="dialog"
+                        aria-expanded={calendarOpen}
+                        aria-label={
+                          isCustomTerm
+                            ? `Custom term ${termDaysNum} days, open calendar to change`
+                            : 'Pick a custom maturity date'
+                        }
+                        className={clsx(
+                          'inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium tracking-tight',
+                          'transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
+                          isCustomTerm
+                            ? 'border-transparent bg-[var(--text)] text-[var(--bg)] shadow-[inset_0_1px_0_0_color-mix(in_srgb,white_22%,transparent)]'
+                            : 'border-[var(--line)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]',
+                        )}
                       >
-                        <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+                        <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                        {isCustomTerm ? `${termDaysNum}d · custom` : 'Custom'}
                       </button>
-                    </span>
-                  }
-                  value={
-                    <span className="tabular-nums">
-                      {((quote.effectiveLtvBps ?? 0) / 100).toFixed(2)}%
-                    </span>
-                  }
-                />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" sideOffset={8} className="w-auto p-2">
+                      <Calendar
+                        mode="single"
+                        required
+                        selected={maturityDate}
+                        onSelect={(date) => {
+                          if (!date) return;
+                          const days = diffInDays(date, startOfToday());
+                          setTermDays(days);
+                          setCalendarOpen(false);
+                        }}
+                        disabled={{ before: calendarFrom, after: calendarTo }}
+                        defaultMonth={maturityDate}
+                      />
+                      <p className="mt-1 border-t border-[var(--line)] px-2 pt-2 text-[11px] leading-tight text-[var(--text-faint)]">
+                        {`Term must be between ${BORROW_TERM_MIN_DAYS} and ${BORROW_TERM_MAX_DAYS} days (until ${DATE_FORMATTER.format(calendarTo)}).`}
+                      </p>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                {errors.termDays?.message ? (
+                  <p role="alert" className="text-[13px] font-medium text-rose-400">
+                    {errors.termDays.message}
+                  </p>
+                ) : null}
+              </div>
 
-                <Collapsible defaultOpen={false} className="rounded-xl border border-[var(--line)]">
-                  <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
-                    Quote details
-                    <ChevronDown className="h-4 w-4 shrink-0 transition-transform [[data-state=open]_&]:rotate-180" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
-                    <Row
-                      label="Quote ID"
-                      value={<span className="font-mono text-xs">{quote.quoteId}</span>}
-                    />
-                    <Row
-                      label="Expires"
-                      value={
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
-                          {new Date(quote.expiresAt * 1000).toLocaleString()}
-                        </span>
-                      }
-                    />
-                    <Row
-                      label="Snapshot"
-                      value={
-                        <span className="font-mono text-xs" title={BORROW_COPY.snapshot}>
-                          {portfolio.data?.snapshotId?.slice(0, 8) ?? '—'}
-                        </span>
-                      }
-                    />
-                    <Row label="Policy" value={<span className="font-mono text-xs">{quote.policyVersion}</span>} />
-                  </CollapsibleContent>
-                </Collapsible>
+              <div className="flex flex-col gap-4 border-t border-[var(--line)] pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <Button
+                  className="h-11 rounded-full px-7"
+                  disabled={
+                    !wallet ||
+                    !portfolio.data?.snapshotId ||
+                    overCap ||
+                    noPositions ||
+                    !isValid ||
+                    createQuote.isPending ||
+                    BigInt(principalAtomic) <= 0n
+                  }
+                  onClick={async () => {
+                    if (!wallet || !portfolio.data?.snapshotId) return;
+                    track.quoteRequested({
+                      principalUsdc: formatUSDC(principalAtomic, { decimals: 2 }),
+                      termDays: Math.round(termSecs / 86400),
+                      settlementAsset: 'USDC',
+                    });
+                    /*
+                     * maturityTs must satisfy BOTH server‑side
+                     * (`quotes/service.go:146`) and on‑chain
+                     * (`RelayLoanManager.sol:287-290`) gates:
+                     *   policy.minLoanTermSeconds  <=  maturityTs - now  <=  policy.maxLoanTermSeconds
+                     *
+                     * `now` is the server's clock at request‑land time and the
+                     * miner's `block.timestamp` at openLoan settle time — both
+                     * later than `Date.now()`. Without a buffer, a freshly built
+                     * `now + termDays*86400` slides under the lower bound for
+                     * `termDays = BORROW_TERM_MIN_DAYS`, which is exactly the
+                     * "1‑day loan rejected" bug.
+                     *
+                     * We add a 5‑minute floor buffer to absorb roundtrip latency
+                     * AND the wallet‑sign + tx‑propagation window, and clamp
+                     * against the chain ceiling minus the same buffer so a user
+                     * picking BORROW_TERM_MAX_DAYS never crosses the upper
+                     * bound either.
+                     */
+                    const TERM_SAFETY_BUFFER_SECONDS = 5 * 60;
+                    const nowSec = Math.floor(Date.now() / 1000);
+                    const floor =
+                      nowSec + BORROW_TERM_MIN_DAYS * DAY_SECONDS + TERM_SAFETY_BUFFER_SECONDS;
+                    const ceiling =
+                      nowSec + BORROW_TERM_MAX_DAYS * DAY_SECONDS - TERM_SAFETY_BUFFER_SECONDS;
+                    const desired = nowSec + termSecs + TERM_SAFETY_BUFFER_SECONDS;
+                    const maturityTs = Math.max(floor, Math.min(desired, ceiling));
+                    const result = await createQuote.mutateAsync({
+                      borrowerAddress: wallet,
+                      snapshotId: portfolio.data.snapshotId,
+                      principalAtomic,
+                      maturityTs,
+                    });
+                    setQuote(result);
+                    track.quoteReceived({
+                      quoteId: result.quoteId,
+                      feeUsdc: formatUSDC(result.feeAtomic, { decimals: 2 }),
+                      policyVersion: result.policyVersion,
+                    });
+                  }}
+                >
+                  {createQuote.isPending ? (
+                    <span className="inline-flex items-center gap-2">
+                      <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
+                      Quoting…
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      <FileSignature className="h-4 w-4" aria-hidden />
+                      Get quote
+                    </span>
+                  )}
+                </Button>
+              </div>
 
-                {quote.ltvPerCondition && quote.ltvPerCondition.length > 0 ? (
-                  <Collapsible className="rounded-xl border border-[var(--line)]">
+              {createQuote.isError ? (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
+                  {toUserMessage(createQuote.error)}
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card className={surfacePremium}>
+            <CardHeader className="border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                Your quote
+                <InfoTip label="Quote" content={BORROW_COPY.quote} />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 px-6 pb-6 pt-4">
+              {quote ? (
+                <>
+                  <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                      You receive
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                      <Money variant="stat" atomic={quote.principalAtomic} />
+                      <span className="text-sm text-[var(--text-muted)]">
+                        · due{' '}
+                        {new Date(quote.maturityTs * 1000).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <Row
+                    label="Origination fee"
+                    value={<Money variant="stat" atomic={quote.feeAtomic} />}
+                  />
+                  <Row
+                    label="Total to repay"
+                    value={<Money variant="stat" atomic={quote.debtAtMaturityAtomic} />}
+                  />
+                  <Row
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        Collateral ratio
+                        <button
+                          type="button"
+                          className="inline-flex rounded-md p-0.5 text-[var(--text-faint)] outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40"
+                          aria-label="About collateral ratio"
+                          onClick={() => setLtvDialogOpen(true)}
+                        >
+                          <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                      </span>
+                    }
+                    value={
+                      <span className="tabular-nums">
+                        {((quote.effectiveLtvBps ?? 0) / 100).toFixed(2)}%
+                      </span>
+                    }
+                  />
+
+                  <Collapsible
+                    defaultOpen={false}
+                    className="rounded-xl border border-[var(--line)]"
+                  >
                     <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
-                      Per-market breakdown ({quote.ltvPerCondition.length})
-                      <Sparkles className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
+                      Quote details
+                      <ChevronDown className="h-4 w-4 shrink-0 transition-transform [[data-state=open]_&]:rotate-180" />
                     </CollapsibleTrigger>
                     <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
-                      <ul className="space-y-1 text-xs">
-                        {quote.ltvPerCondition.map((c) => (
-                          <li
-                            key={c.conditionId}
-                            className="flex flex-wrap items-center justify-between gap-2 border-b border-[color-mix(in_srgb,var(--text)_8%,transparent)] py-2 last:border-0"
-                          >
-                            <span
-                              className="max-w-[55%] truncate font-mono text-[var(--text-faint)]"
-                              title={c.conditionId}
-                            >
-                              {c.conditionId.slice(0, 14)}…
-                            </span>
-                            <span className="shrink-0 font-mono text-[var(--text)]">
-                              {(c.floorLtvBps / 100).toFixed(1)}% /{' '}
-                              {(c.riskLtvBps / 100).toFixed(1)}%
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <Row
+                        label="Quote ID"
+                        value={<span className="font-mono text-xs">{quote.quoteId}</span>}
+                      />
+                      <Row
+                        label="Expires"
+                        value={
+                          <span className="font-mono text-xs text-[var(--text-muted)]">
+                            {new Date(quote.expiresAt * 1000).toLocaleString()}
+                          </span>
+                        }
+                      />
+                      <Row
+                        label="Snapshot"
+                        value={
+                          <span className="font-mono text-xs" title={BORROW_COPY.snapshot}>
+                            {portfolio.data?.snapshotId?.slice(0, 8) ?? '—'}
+                          </span>
+                        }
+                      />
+                      <Row
+                        label="Policy"
+                        value={<span className="font-mono text-xs">{quote.policyVersion}</span>}
+                      />
                     </CollapsibleContent>
                   </Collapsible>
-                ) : null}
 
-                <div className="space-y-3 border-t border-[var(--line)] pt-5">
-                  {submittedTx ? (
-                    <div className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-4 text-sm">
-                      <div className="flex flex-wrap items-center gap-3 text-[var(--text)]">
-                        <span>Loan confirmed.</span>
-                        <TxLink hash={submittedTx} variant="pill" label="View transaction" />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button asChild type="button" className="rounded-full">
-                          <Link href="/loans">View loans</Link>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="rounded-full border border-[var(--line)]"
-                          onClick={() => {
-                            setQuote(null);
-                            setSubmittedTx(null);
-                          }}
-                        >
-                          New quote
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <Button
-                      className="h-12 w-full rounded-full"
-                      disabled={!wallet || openLoan.isPending}
-                      onClick={async () => {
-                        if (!wallet || !quote) return;
-                        try {
-                          const tx = await openLoan.mutateAsync({ quote, borrower: wallet });
-                          setSubmittedTx(tx);
-                        } catch {
-                          /* surfaced below */
-                        }
-                      }}
-                    >
-                      {openLoan.isPending ? 'Confirm in wallet…' : 'Confirm loan'}
-                    </Button>
-                  )}
-
-                  {openLoan.error && !submittedTx ? (
-                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
-                      {toUserMessage(openLoan.error)}
-                    </div>
+                  {quote.ltvPerCondition && quote.ltvPerCondition.length > 0 ? (
+                    <Collapsible className="rounded-xl border border-[var(--line)]">
+                      <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
+                        Per-market breakdown ({quote.ltvPerCondition.length})
+                        <Sparkles className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
+                        <ul className="space-y-1 text-xs">
+                          {quote.ltvPerCondition.map((c) => (
+                            <li
+                              key={c.conditionId}
+                              className="flex flex-wrap items-center justify-between gap-2 border-b border-[color-mix(in_srgb,var(--text)_8%,transparent)] py-2 last:border-0"
+                            >
+                              <span
+                                className="max-w-[55%] truncate font-mono text-[var(--text-faint)]"
+                                title={c.conditionId}
+                              >
+                                {c.conditionId.slice(0, 14)}…
+                              </span>
+                              <span className="shrink-0 font-mono text-[var(--text)]">
+                                {(c.floorLtvBps / 100).toFixed(1)}% /{' '}
+                                {(c.riskLtvBps / 100).toFixed(1)}%
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </CollapsibleContent>
+                    </Collapsible>
                   ) : null}
+
+                  <div className="space-y-3 border-t border-[var(--line)] pt-5">
+                    {submittedTx ? (
+                      <div className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-4 text-sm">
+                        <div className="flex flex-wrap items-center gap-3 text-[var(--text)]">
+                          <span>Loan confirmed.</span>
+                          <TxLink hash={submittedTx} variant="pill" label="View transaction" />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button asChild type="button" className="rounded-full">
+                            <Link href="/loans">View loans</Link>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="rounded-full border border-[var(--line)]"
+                            onClick={() => {
+                              setQuote(null);
+                              setSubmittedTx(null);
+                            }}
+                          >
+                            New quote
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        className="h-12 w-full rounded-full"
+                        disabled={!wallet || openLoan.isPending}
+                        onClick={async () => {
+                          if (!wallet || !quote) return;
+                          try {
+                            const tx = await openLoan.mutateAsync({ quote, borrower: wallet });
+                            setSubmittedTx(tx);
+                          } catch {
+                            /* surfaced below */
+                          }
+                        }}
+                      >
+                        {openLoan.isPending ? 'Confirm in wallet…' : 'Confirm loan'}
+                      </Button>
+                    )}
+
+                    {openLoan.error && !submittedTx ? (
+                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
+                        {toUserMessage(openLoan.error)}
+                      </div>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-5 py-10 text-center">
+                  <FileSignature
+                    className="mx-auto mb-3 h-8 w-8 text-[var(--text-faint)]"
+                    aria-hidden
+                  />
+                  <p className="text-sm leading-relaxed text-[var(--text-muted)]">
+                    Set amount and term, then tap{' '}
+                    <span className="text-[var(--text)]">Get quote</span>. Review here before
+                    confirming in your wallet.
+                  </p>
                 </div>
-              </>
-            ) : (
-              <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-5 py-10 text-center">
-                <FileSignature
-                  className="mx-auto mb-3 h-8 w-8 text-[var(--text-faint)]"
-                  aria-hidden
-                />
-                <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-                  Set amount and term, then tap{' '}
-                  <span className="text-[var(--text)]">Get quote</span>. Review here before
-                  confirming in your wallet.
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
         <section className="reveal-section reveal-d-4 flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/portfolio">Portfolio</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/earn">Earn</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/faucet">Faucet</Link>
           </Button>
         </section>
 
-        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}>
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}
+        >
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
             <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
               Pool details
@@ -766,7 +808,11 @@ export default function BorrowPage() {
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="grid gap-4 border-t border-[var(--line)] px-5 py-4 sm:grid-cols-3">
-              <InlineGlance label="Utilisation" tip={BORROW_COPY.utilisation} value={`${utilPct}%`} />
+              <InlineGlance
+                label="Utilisation"
+                tip={BORROW_COPY.utilisation}
+                value={`${utilPct}%`}
+              />
               <InlineGlance label="Lender APY" tip={BORROW_COPY.apy} value={`${apyPct}%`} />
               <InlineGlance
                 label="Zone"
@@ -784,17 +830,17 @@ export default function BorrowPage() {
           </CollapsibleContent>
         </Collapsible>
 
-      <Dialog open={ltvDialogOpen} onOpenChange={setLtvDialogOpen}>
-        <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--bg-elevated)]">
-          <DialogHeader>
-            <DialogTitle>Collateral ratio</DialogTitle>
-            <DialogDescription className="text-[15px] text-[var(--text-muted)]">
-              {quote?.ltvExplanation ||
-                'How much we lend against your locked floor pairs — computed from your portfolio snapshot.'}
-            </DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
+        <Dialog open={ltvDialogOpen} onOpenChange={setLtvDialogOpen}>
+          <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--bg-elevated)]">
+            <DialogHeader>
+              <DialogTitle>Collateral ratio</DialogTitle>
+              <DialogDescription className="text-[15px] text-[var(--text-muted)]">
+                {quote?.ltvExplanation ||
+                  'How much we lend against your locked floor pairs — computed from your portfolio snapshot.'}
+              </DialogDescription>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
       </div>
     </TooltipProvider>
   );

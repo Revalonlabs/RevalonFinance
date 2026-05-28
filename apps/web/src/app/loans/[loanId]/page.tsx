@@ -124,7 +124,8 @@ export default function LoanDetailPage() {
                   atomic={preview.data?.totalRepayAtomic ?? l.outstandingDebtAtomic}
                 />
                 <p className="text-xs text-[var(--text-faint)]">
-                  Due {new Date(l.maturityTs * 1000).toLocaleDateString(undefined, {
+                  Due{' '}
+                  {new Date(l.maturityTs * 1000).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',
@@ -194,7 +195,10 @@ export default function LoanDetailPage() {
                     label="Outstanding debt"
                     value={<Money variant="stat" atomic={preview.data.outstandingDebtAtomic} />}
                   />
-                  <Row label="Ops fee" value={<Money variant="stat" atomic={preview.data.opsFeeAtomic} />} />
+                  <Row
+                    label="Ops fee"
+                    value={<Money variant="stat" atomic={preview.data.opsFeeAtomic} />}
+                  />
                   <Row
                     label="Total to repay"
                     value={<Money variant="stat" atomic={preview.data.totalRepayAtomic} />}
@@ -286,25 +290,34 @@ export default function LoanDetailPage() {
           className={`reveal-section reveal-d-4 ${surfacePremium} rounded-2xl`}
         >
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
-            <span className="text-sm font-medium text-[var(--text-muted)]">Audit & chain trail</span>
+            <span className="text-sm font-medium text-[var(--text-muted)]">
+              Audit & chain trail
+            </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 md:grid-cols-2">
               <Row
                 label="Opened tx"
-                value={l.openedTxHash ? <TxLink hash={l.openedTxHash} className="text-[13px]" /> : '—'}
+                value={
+                  l.openedTxHash ? <TxLink hash={l.openedTxHash} className="text-[13px]" /> : '—'
+                }
               />
               <Row
                 label="Closed tx"
-                value={l.closedTxHash ? <TxLink hash={l.closedTxHash} className="text-[13px]" /> : '—'}
+                value={
+                  l.closedTxHash ? <TxLink hash={l.closedTxHash} className="text-[13px]" /> : '—'
+                }
               />
               <Row label="Maturity" value={new Date(l.maturityTs * 1000).toLocaleString()} />
               <Row
                 label="Closed at"
                 value={l.closedAt ? new Date(l.closedAt * 1000).toLocaleString() : '—'}
               />
-              <Row label="Policy version" value={<span className="font-mono">{l.policyVersion}</span>} />
+              <Row
+                label="Policy version"
+                value={<span className="font-mono">{l.policyVersion}</span>}
+              />
               <Row
                 label="Collateral hash"
                 value={<HexDisplay value={l.collateralHash} head={8} tail={8} />}

@@ -2,14 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, type ReactNode } from 'react';
-import {
-  Calendar,
-  ChevronDown,
-  HandCoins,
-  Landmark,
-  LayoutGrid,
-  Lock,
-} from 'lucide-react';
+import { Calendar, ChevronDown, HandCoins, Landmark, LayoutGrid, Lock } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { usePoolStats } from '@/hooks/usePool';
@@ -46,8 +39,7 @@ const PORTFOLIO_COPY = {
   locked:
     'Floor pairs held in RelayVault while a loan is open, or in your wallet ready to borrow against.',
   debt: 'Principal plus fees still owed on open loans. Repay to unlock collateral and borrow again.',
-  pool:
-    'RelayLendingPool stats — where lenders deposit USDC. APY comes from borrower origination fees.',
+  pool: 'RelayLendingPool stats — where lenders deposit USDC. APY comes from borrower origination fees.',
   positions:
     'YES/NO shares per market. Floor pairs are the minimum of YES and NO — that is what we lend against.',
   breakdown:
@@ -234,8 +226,7 @@ export default function PortfolioView() {
     !profile.data?.displayName?.trim();
   const canBorrowNow = BigInt(walletBorrowable || '0') > 0n;
   const positionCount =
-    (portfolio.data?.legs.length ?? 0) +
-    (hasVaultCollateral ? vaultCollateral.marketCount : 0);
+    (portfolio.data?.legs.length ?? 0) + (hasVaultCollateral ? vaultCollateral.marketCount : 0);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -406,7 +397,10 @@ export default function PortfolioView() {
                 <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_10%,transparent)] px-5 py-10 text-center text-sm text-[var(--text-muted)]">
                   No open loans.{' '}
                   {canBorrowNow ? (
-                    <Link href="/borrow" className="text-[var(--text)] underline-offset-4 hover:underline">
+                    <Link
+                      href="/borrow"
+                      className="text-[var(--text)] underline-offset-4 hover:underline"
+                    >
                       Borrow against your positions →
                     </Link>
                   ) : (
@@ -496,14 +490,29 @@ export default function PortfolioView() {
           <Button variant="secondary" size="sm" className="rounded-full px-5" asChild>
             <Link href="/earn">Earn</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/faucet">Faucet</Link>
           </Button>
           <span className="hidden text-[var(--text-faint)] sm:inline">·</span>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/kalshi">Kalshi</Link>
           </Button>
-          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full px-4 text-[var(--text-muted)]"
+            asChild
+          >
             <Link href="/rewards">Rewards</Link>
           </Button>
         </section>
@@ -553,145 +562,164 @@ export default function PortfolioView() {
           </Card>
         ) : null}
 
-        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} overflow-hidden rounded-2xl`}>
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
-              <span className="flex items-center gap-2 text-base font-medium text-[var(--text)]">
-                <LayoutGrid className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
-                Markets & collateral
-                <InfoTip label="Markets" content={PORTFOLIO_COPY.positions} />
-                <Badge
-                  variant="default"
-                  className="ml-1 rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
-                >
-                  {portfolio.data?.legs.length ?? 0} wallet
-                  {vaultLegRows.length > 0 ? ` · ${vaultLegRows.length} vault` : ''}
-                </Badge>
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-sm">
-                    <thead>
-                      <tr className="border-b border-[var(--line)] bg-[var(--surface)] text-left text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-                        <th className="px-5 py-3">Market</th>
-                        <th className="px-5 py-3 text-right">Floor</th>
-                        <th className="px-5 py-3 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {portfolio.data?.legs.map((leg, i) => (
-                        <tr
-                          key={leg.conditionId + String(i)}
-                          className="border-t border-[var(--line)]"
-                        >
-                          <td className="px-5 py-4">
-                            <div className="text-sm font-medium text-[var(--text)]">
-                              {leg.marketTitle || 'Untitled market'}
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <Money variant="stat" atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            {leg.isAllowlisted ? (
-                              <Badge
-                                variant="success"
-                                className="rounded-full font-normal normal-case tracking-normal"
-                              >
-                                Ready
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant="warning"
-                                className="rounded-full font-normal normal-case tracking-normal"
-                              >
-                                Unsupported
-                              </Badge>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                      {vaultLegRows.map((leg) => (
-                        <tr
-                          key={`${leg.loanId}-${leg.conditionId}`}
-                          className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
-                        >
-                          <td className="px-5 py-4">
-                            <div className="text-sm font-medium text-[var(--text)]">
-                              {leg.marketTitle || 'Loan collateral'}
-                            </div>
-                            <Link
-                              href={`/loans/${leg.loanId}`}
-                              className="text-xs text-[var(--blue)] underline-offset-4 hover:underline"
-                            >
-                              View loan
-                            </Link>
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <Money variant="stat" atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <Badge className="rounded-full font-normal normal-case tracking-normal">
-                              In vault
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                      {portfolio.data &&
-                        portfolio.data.legs.length === 0 &&
-                        vaultLegRows.length === 0 && (
-                          <tr>
-                            <td colSpan={3} className="p-10 text-center text-sm text-[var(--text-muted)]">
-                              No positions yet.{' '}
-                              <Link href="/faucet" className="text-[var(--text)] underline-offset-4 hover:underline">
-                                Get test positions →
-                              </Link>
-                            </td>
-                          </tr>
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-6 ${surfacePremium} overflow-hidden rounded-2xl`}
+        >
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="flex items-center gap-2 text-base font-medium text-[var(--text)]">
+              <LayoutGrid className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
+              Markets & collateral
+              <InfoTip label="Markets" content={PORTFOLIO_COPY.positions} />
+              <Badge
+                variant="default"
+                className="ml-1 rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
+              >
+                {portfolio.data?.legs.length ?? 0} wallet
+                {vaultLegRows.length > 0 ? ` · ${vaultLegRows.length} vault` : ''}
+              </Badge>
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--line)] bg-[var(--surface)] text-left text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                    <th className="px-5 py-3">Market</th>
+                    <th className="px-5 py-3 text-right">Floor</th>
+                    <th className="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {portfolio.data?.legs.map((leg, i) => (
+                    <tr key={leg.conditionId + String(i)} className="border-t border-[var(--line)]">
+                      <td className="px-5 py-4">
+                        <div className="text-sm font-medium text-[var(--text)]">
+                          {leg.marketTitle || 'Untitled market'}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <Money
+                          variant="stat"
+                          atomic={leg.floorPairsAtomic}
+                          symbol=""
+                          decimals={2}
+                        />
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        {leg.isAllowlisted ? (
+                          <Badge
+                            variant="success"
+                            className="rounded-full font-normal normal-case tracking-normal"
+                          >
+                            Ready
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="warning"
+                            className="rounded-full font-normal normal-case tracking-normal"
+                          >
+                            Unsupported
+                          </Badge>
                         )}
-                    </tbody>
-                  </table>
-                </div>
-            </CollapsibleContent>
+                      </td>
+                    </tr>
+                  ))}
+                  {vaultLegRows.map((leg) => (
+                    <tr
+                      key={`${leg.loanId}-${leg.conditionId}`}
+                      className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="text-sm font-medium text-[var(--text)]">
+                          {leg.marketTitle || 'Loan collateral'}
+                        </div>
+                        <Link
+                          href={`/loans/${leg.loanId}`}
+                          className="text-xs text-[var(--blue)] underline-offset-4 hover:underline"
+                        >
+                          View loan
+                        </Link>
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <Money
+                          variant="stat"
+                          atomic={leg.floorPairsAtomic}
+                          symbol=""
+                          decimals={2}
+                        />
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <Badge className="rounded-full font-normal normal-case tracking-normal">
+                          In vault
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                  {portfolio.data &&
+                    portfolio.data.legs.length === 0 &&
+                    vaultLegRows.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="p-10 text-center text-sm text-[var(--text-muted)]"
+                        >
+                          No positions yet.{' '}
+                          <Link
+                            href="/faucet"
+                            className="text-[var(--text)] underline-offset-4 hover:underline"
+                          >
+                            Get test positions →
+                          </Link>
+                        </td>
+                      </tr>
+                    )}
+                </tbody>
+              </table>
+            </div>
+          </CollapsibleContent>
         </Collapsible>
 
-        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}>
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
-              <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
-                Collateral breakdown
-                <InfoTip label="Breakdown" content={PORTFOLIO_COPY.breakdown} />
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 sm:grid-cols-3">
-                <InlineGlance
-                  label="Floor pairs"
-                  value={
-                    <Money
-                      variant="stat"
-                      atomic={sumAtomic([walletFloor, vaultCollateral.floorAtomic])}
-                    />
-                  }
-                />
-                <InlineGlance
-                  label="Risk at mark"
-                  value={
-                    <Money
-                      variant="stat"
-                      atomic={sumAtomic([walletRisk, vaultCollateral.riskAtomic])}
-                    />
-                  }
-                />
-                <InlineGlance
-                  label="Unsupported"
-                  value={
-                    <Money variant="stat" atomic={portfolio.data?.breakdown.unsupportedAtomic} />
-                  }
-                />
-              </div>
-            </CollapsibleContent>
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}
+        >
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
+              Collateral breakdown
+              <InfoTip label="Breakdown" content={PORTFOLIO_COPY.breakdown} />
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 sm:grid-cols-3">
+              <InlineGlance
+                label="Floor pairs"
+                value={
+                  <Money
+                    variant="stat"
+                    atomic={sumAtomic([walletFloor, vaultCollateral.floorAtomic])}
+                  />
+                }
+              />
+              <InlineGlance
+                label="Risk at mark"
+                value={
+                  <Money
+                    variant="stat"
+                    atomic={sumAtomic([walletRisk, vaultCollateral.riskAtomic])}
+                  />
+                }
+              />
+              <InlineGlance
+                label="Unsupported"
+                value={
+                  <Money variant="stat" atomic={portfolio.data?.breakdown.unsupportedAtomic} />
+                }
+              />
+            </div>
+          </CollapsibleContent>
         </Collapsible>
       </div>
     </TooltipProvider>
@@ -732,15 +760,7 @@ function SnapshotMetric({
   );
 }
 
-function InlineGlance({
-  label,
-  tip,
-  value,
-}: {
-  label: string;
-  tip?: string;
-  value: ReactNode;
-}) {
+function InlineGlance({ label, tip, value }: { label: string; tip?: string; value: ReactNode }) {
   return (
     <div className="min-w-0 space-y-1">
       <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
