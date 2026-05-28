@@ -4,7 +4,19 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { ChevronDown, FileText, Gem, LogIn, LogOut, Menu, Settings, Wallet } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  Gem,
+  HandCoins,
+  Landmark,
+  LayoutGrid,
+  LogIn,
+  LogOut,
+  Menu,
+  Settings,
+  Wallet,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,6 +39,16 @@ const NAV_ITEMS: NavLink[] = [
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/borrow', label: 'Borrow' },
   { href: '/earn', label: 'Earn' },
+];
+
+type MobileTab = { href: string; label: string; icon: typeof LayoutGrid };
+
+/** Primary destinations on the mobile bottom bar — thumb-reachable, always visible. */
+const MOBILE_TABS: MobileTab[] = [
+  { href: '/portfolio', label: 'Home', icon: LayoutGrid },
+  { href: '/borrow', label: 'Borrow', icon: HandCoins },
+  { href: '/earn', label: 'Earn', icon: Landmark },
+  { href: '/loans', label: 'Loans', icon: FileText },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -187,34 +209,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
                 <SheetTitle className="shell-chrome-menu-label">Menu</SheetTitle>
               </SheetHeader>
-              <nav className="flex flex-col py-2" aria-label="Mobile">
+              <nav className="flex flex-col py-2" aria-label="More">
                 {[
-                  ...NAV_ITEMS,
-                  { href: '/loans', label: 'Your loans' },
+                  { href: '/faucet', label: 'Faucet' },
+                  { href: '/rewards', label: 'Rewards' },
                   { href: '/settings', label: 'Settings' },
-                ].map((n) =>
-                  n.external ? (
-                    <a
-                      key={n.href}
-                      href={n.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shell-nav-link block px-2 py-3 transition-colors hover:bg-[var(--surface)]"
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      {n.label}
-                    </a>
-                  ) : (
-                    <Link
-                      key={n.href}
-                      href={n.href}
-                      className={mobileNavLinkClass(isActive(pathname, n.href))}
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      {n.label}
-                    </Link>
-                  ),
-                )}
+                ].map((n) => (
+                  <Link
+                    key={n.href}
+                    href={n.href}
+                    className={mobileNavLinkClass(isActive(pathname, n.href))}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    {n.label}
+                  </Link>
+                ))}
               </nav>
             </SheetContent>
           </Sheet>
@@ -327,13 +336,54 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className={clsx(chromeContentMax, 'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10')}>
+      <main
+        className={clsx(
+          chromeContentMax,
+          'mx-auto w-full flex-1 px-4 py-8 md:px-6 md:py-10',
+          // Leave room for the mobile bottom tab bar (and the device safe-area)
+          // so the last section is never hidden behind it.
+          'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10',
+        )}
+      >
         {/* Top-level boundary so a render error in any route surfaces a
             friendly recovery card instead of crashing the entire shell. */}
         <FinancialErrorBoundary context="route-root">{children}</FinancialErrorBoundary>
       </main>
 
-      <footer className="shell-chrome mt-12 border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)]">
+      {/* Mobile bottom tab bar — native-app feel, thumb-reachable primary nav. */}
+      <nav
+        className="shell-chrome fixed inset-x-0 bottom-0 z-40 border-t border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="Primary"
+      >
+        <ul className="mx-auto flex max-w-md items-stretch justify-around">
+          {MOBILE_TABS.map((tab) => {
+            const active = isActive(pathname, tab.href);
+            const Icon = tab.icon;
+            return (
+              <li key={tab.href} className="flex-1">
+                <Link
+                  href={tab.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={clsx(
+                    'flex min-h-[3.25rem] flex-col items-center justify-center gap-1 px-1 py-2 transition-colors',
+                    active ? 'text-[var(--text)]' : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
+                  )}
+                >
+                  <Icon
+                    className="h-[1.35rem] w-[1.35rem]"
+                    strokeWidth={active ? 2.1 : 1.75}
+                    aria-hidden
+                  />
+                  <span className="text-[10px] font-medium tracking-wide">{tab.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <footer className="shell-chrome mt-12 hidden border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)] md:block">
         <div className={clsx(chromeContentMax, 'mx-auto px-4 py-6 md:px-6')}>
           <span className="shell-footer-copy">© Revalon Finance — Floor-aware lending</span>
         </div>

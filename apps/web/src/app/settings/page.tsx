@@ -63,28 +63,29 @@ export default function SettingsPage() {
   const saveDisabled = !authenticated || updateProfile.isPending || !dirty || !draftName.trim();
 
   return (
-    <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-      <div>
-        <p className="eyebrow">Wallet configuration · integrations · preferences</p>
-        <h1 className="text-4xl">Settings</h1>
-      </div>
+    <Tabs value={tab} onValueChange={setTab} className="space-y-5">
+      <header className="space-y-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+          Settings
+        </h1>
+        <p className="text-sm text-[var(--text-muted)]">
+          Profile, wallet, integrations, and preferences.
+        </p>
+      </header>
 
-      <div className="grid lg:grid-cols-[220px_1fr] gap-4">
-        <Card>
-          <CardContent className="p-2">
-            <TabsList className="flex h-auto w-full flex-col items-stretch rounded-xl bg-[var(--surface)] p-1">
-              {NAV.map((item) => (
-                <TabsTrigger
-                  key={item.id}
-                  value={item.id}
-                  className="w-full justify-start rounded-lg px-3 py-2 font-normal"
-                >
-                  {item.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+        {/* Tab nav — horizontal scroll strip on mobile, vertical sidebar on desktop. */}
+        <TabsList className="-mx-1 flex h-auto w-[calc(100%+0.5rem)] items-stretch gap-1 overflow-x-auto rounded-xl bg-[var(--surface)] p-1 lg:mx-0 lg:w-full lg:flex-col lg:overflow-visible [&::-webkit-scrollbar]:hidden">
+          {NAV.map((item) => (
+            <TabsTrigger
+              key={item.id}
+              value={item.id}
+              className="shrink-0 justify-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-normal lg:w-full lg:justify-start"
+            >
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
         <div className="space-y-4">
           <TabsContent value="profile" className="mt-0 outline-none">

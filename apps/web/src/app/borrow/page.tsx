@@ -7,12 +7,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
 import {
   CalendarDays,
+  ChevronDown,
   CircleHelp,
   FileSignature,
   Gauge,
   HandCoins,
   RefreshCw,
   Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useLoans, useOpenLoan } from '@/hooks/useLoans';
@@ -60,17 +62,28 @@ import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
 import { toUserMessage } from '@/lib/api-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
+import { InlineGlance } from '@/components/layout/InlineGlance';
 import { PageChrome } from '@/components/layout/PageChrome';
+import { SnapshotMetric } from '@/components/layout/SnapshotMetric';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
 
 const BORROW_COPY = {
   about:
-    'Draw USDC against floor pairs without selling your thesis. Pick principal and term, get a signed quote, then open the loan on-chain in one flow.',
+    'Borrow USDC against your prediction-market positions without selling them. Choose amount and term, get a quote, then confirm in your wallet.',
+  available:
+    'Maximum USDC you can borrow right now against floor pairs in your wallet. Zero while collateral is locked for an open loan.',
   activeLoan:
-    'Collateral stays in the vault while the loan is open — your borrow base reads zero until you repay. View the loan to repay or wait until it closes to borrow again.',
+    'You already have an open loan — collateral is locked in the vault. Repay first to borrow again.',
   poolLiquidity:
-    'Live lending pool snapshot from the same feed as Portfolio. Utilisation and APY shift as borrowers draw and repay.',
+    'Lending pool health — utilisation and APY shift as borrowers draw and repay.',
+  apy: 'Current rate paid to lenders. Borrowing fees help fund this pool.',
+  utilisation: 'Share of pool capital currently lent out.',
+  zone: 'Pool health tier based on utilisation.',
+  quote:
+    'Signed offer valid for a short window. Confirms amount, fee, and due date before you approve in your wallet.',
+  snapshot:
+    'Portfolio snapshot ID used to price your collateral. Refresh portfolio if positions changed.',
 } as const;
 
 const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
@@ -200,6 +213,8 @@ export default function BorrowPage() {
   const utilPct = ((pool.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
 
+  const canBorrowNow = borrowableBig > 0n;
+
   useEffect(() => {
     if (!wallet || !portfolio.data) return;
     track.portfolioViewed(wallet);
@@ -207,7 +222,7 @@ export default function BorrowPage() {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="space-y-6 pb-20">
+      <div className="space-y-8 pb-20">
         <PageChrome
           className="reveal-section reveal-d-1"
           icon={
@@ -218,76 +233,108 @@ export default function BorrowPage() {
             />
           }
           title="Borrow"
-          description="USDC against floor pairs — quote, sign, open on-chain."
+          description="Get USDC against your positions — keep your market view."
           aboutLabel="How borrowing works"
           aboutContent={BORROW_COPY.about}
         />
 
-        {activeLoanCount > 0 ? (
-          <section className="reveal-section reveal-d-2">
-            <Card className={surfacePremium}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
-                <CardTitle className="flex items-center gap-2 text-base font-medium">
-                  {activeLoanCount} active loan{activeLoanCount === 1 ? '' : 's'}
-                  <InfoTip label="Active loan" content={BORROW_COPY.activeLoan} />
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2 pt-4">
-                {firstActiveLoanId ? (
-                  <Button size="sm" className="rounded-full px-5" asChild>
-                    <Link href={`/loans/${firstActiveLoanId}`}>View & repay</Link>
-                  </Button>
-                ) : null}
-                <Button variant="secondary" size="sm" className="rounded-full px-5" asChild>
-                  <Link href="/loans">All loans</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </section>
-        ) : null}
-
         <section className="reveal-section reveal-d-2">
           <Card className={surfacePremium}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
-              <CardTitle className="flex items-center gap-2 text-base font-medium">
-                <Gauge className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
-                Pool
-                <InfoTip label="Pool liquidity" content={BORROW_COPY.poolLiquidity} />
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 px-6 py-4 sm:grid-cols-3">
-              <PoolStat label="Utilisation" value={`${utilPct}%`} accent />
-              <PoolStat label="Lender APY" value={`${apyPct}%`} accent />
-              <PoolStat
-                label="Zone"
-                value={
-                  <Badge
-                    variant="default"
-                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[10px] font-normal normal-case tracking-normal"
-                  >
-                    {poolZoneLabel(pool.data?.zone)}
-                  </Badge>
-                }
-              />
+            <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                  {activeLoanCount > 0 && !canBorrowNow ? 'Borrowing paused' : 'Available to borrow'}
+                  <InfoTip label="Available to borrow" content={BORROW_COPY.available} />
+                </p>
+                <Money variant="display" atomic={borrowable} />
+                {activeLoanCount > 0 && !canBorrowNow ? (
+                  <p className="text-xs text-[var(--text-faint)]">
+                    Repay your open loan to unlock collateral.
+                  </p>
+                ) : noPositions ? (
+                  <p className="text-xs text-[var(--text-faint)]">
+                    <Link href="/faucet" className="text-[var(--text)] underline-offset-4 hover:underline">
+                      Get test positions
+                    </Link>{' '}
+                    to borrow.
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {canBorrowNow ? (
+                  <Button className="rounded-full px-6" asChild>
+                    <a href="#borrow-form">Set amount</a>
+                  </Button>
+                ) : activeLoanCount > 0 && firstActiveLoanId ? (
+                  <Button className="rounded-full px-6" asChild>
+                    <Link href={`/loans/${firstActiveLoanId}`}>Repay loan</Link>
+                  </Button>
+                ) : (
+                  <Button variant="secondary" className="rounded-full px-6" asChild>
+                    <Link href="/portfolio">View portfolio</Link>
+                  </Button>
+                )}
+                {activeLoanCount > 0 ? (
+                  <Button variant="secondary" className="rounded-full px-6" asChild>
+                    <Link href="/loans">All loans</Link>
+                  </Button>
+                ) : null}
+              </div>
             </CardContent>
           </Card>
         </section>
 
-      <div className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <section className="reveal-section reveal-d-2 grid gap-3 sm:grid-cols-3">
+          <SnapshotMetric
+            icon={<HandCoins className="h-4 w-4" strokeWidth={1.75} />}
+            label="Your limit"
+            tip={BORROW_COPY.available}
+            value={<Money variant="stat" atomic={borrowable} />}
+          />
+          <SnapshotMetric
+            icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
+            label="Pool APY"
+            tip={BORROW_COPY.apy}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--green)]">
+                {apyPct}%
+              </span>
+            }
+          />
+          <SnapshotMetric
+            icon={<Gauge className="h-4 w-4" strokeWidth={1.75} />}
+            label="Pool usage"
+            tip={BORROW_COPY.utilisation}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--text)]">
+                {utilPct}%
+              </span>
+            }
+            hint={poolZoneLabel(pool.data?.zone)}
+          />
+        </section>
+
+      <div id="borrow-form" className="reveal-section reveal-d-3 scroll-mt-24 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card className={surfacePremium}>
-          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Loan parameters</CardTitle>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 border-b border-[var(--line)] py-4">
+            <CardTitle className="flex items-center gap-2 text-base font-medium">
+              Loan amount & term
+              <InfoTip
+                label="Loan parameters"
+                content="Pick how much USDC to borrow and when to repay. We generate a quote from your current portfolio."
+              />
+            </CardTitle>
             {portfolio.isFetching && !portfolio.isPending ? (
               <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
                 <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
-                Updating borrow base…
+                Updating…
               </span>
             ) : null}
           </CardHeader>
           <CardContent className="space-y-6 px-6 pb-6 pt-0">
             <div className="space-y-2">
-              <Label htmlFor="borrow-principal" className="eyebrow">
-                Principal (USDC)
+              <Label htmlFor="borrow-principal" className="text-sm font-medium text-[var(--text-muted)]">
+                Amount (USDC)
               </Label>
               <div className="flex gap-2">
                 <Input
@@ -317,10 +364,10 @@ export default function BorrowPage() {
                 </Button>
               </div>
               <p id="borrow-principal-hint" className="text-[13px] text-[var(--text-muted)]">
-                Max borrowable{' '}
-                <span className="font-mono text-[var(--text)]">{borrowableHuman} USDC</span>
+                Limit{' '}
+                <span className="tabular-nums text-[var(--text)]">{borrowableHuman} USDC</span>
                 {overCap ? (
-                  <span className="ml-2 text-rose-400">Exceeds your borrow base.</span>
+                  <span className="ml-2 text-rose-400">Exceeds your limit.</span>
                 ) : null}
               </p>
               {principalError ? (
@@ -334,22 +381,21 @@ export default function BorrowPage() {
               ) : null}
               {noPositions ? (
                 <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_12%,var(--surface))] px-4 py-3 text-sm text-[var(--text-muted)]">
-                  No eligible positions yet.{' '}
+                  No positions yet.{' '}
                   <Link
                     href="/faucet"
                     className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
                   >
-                    Mint test positions from the faucet
-                  </Link>{' '}
-                  and refresh your portfolio.
+                    Get test positions
+                  </Link>
                 </div>
               ) : null}
             </div>
 
             <div className="space-y-2">
               <div className="flex items-end justify-between gap-2">
-                <Label htmlFor="borrow-term" className="eyebrow">
-                  Term
+                <Label htmlFor="borrow-term" className="text-sm font-medium text-[var(--text-muted)]">
+                  Repay by
                 </Label>
                 <span
                   className="text-[12px] tabular-nums text-[var(--text-muted)]"
@@ -439,14 +485,6 @@ export default function BorrowPage() {
             </div>
 
             <div className="flex flex-col gap-4 border-t border-[var(--line)] pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-[var(--text-muted)]">
-                Active snapshot{' '}
-                <span className="font-mono text-[13px] text-[var(--text)]">
-                  {portfolio.data?.snapshotId
-                    ? portfolio.data.snapshotId.slice(0, 8)
-                    : '— refresh portfolio —'}
-                </span>
-              </p>
               <Button
                 className="h-11 rounded-full px-7"
                 disabled={
@@ -514,7 +552,7 @@ export default function BorrowPage() {
                 ) : (
                   <span className="inline-flex items-center gap-2">
                     <FileSignature className="h-4 w-4" aria-hidden />
-                    Get signed quote
+                    Get quote
                   </span>
                 )}
               </Button>
@@ -529,91 +567,95 @@ export default function BorrowPage() {
         </Card>
 
         <Card className={surfacePremium}>
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Quote summary</CardTitle>
+          <CardHeader className="border-b border-[var(--line)] py-4">
+            <CardTitle className="flex items-center gap-2 text-base font-medium">
+              Your quote
+              <InfoTip label="Quote" content={BORROW_COPY.quote} />
+            </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4 px-6 pb-6 pt-0">
+          <CardContent className="space-y-4 px-6 pb-6 pt-4">
             {quote ? (
               <>
-                <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
-                  <p className="eyebrow">Principal + term</p>
-                  <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                    <Money variant="display" atomic={quote.principalAtomic} />
+                <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4">
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                    You receive
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                    <Money variant="stat" atomic={quote.principalAtomic} />
                     <span className="text-sm text-[var(--text-muted)]">
-                      · {Math.round(termSecs / 86400)}-day term
+                      · due{' '}
+                      {new Date(quote.maturityTs * 1000).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
                     </span>
                   </div>
                 </div>
+                <Row label="Origination fee" value={<Money variant="stat" atomic={quote.feeAtomic} />} />
                 <Row
-                  label="Quote ID"
-                  value={<span className="font-mono text-xs">{quote.quoteId}</span>}
+                  label="Total to repay"
+                  value={<Money variant="stat" atomic={quote.debtAtMaturityAtomic} />}
                 />
-                <Row label="Origination fee" value={<Money atomic={quote.feeAtomic} />} />
-                <Row
-                  label="Debt at maturity"
-                  value={<Money atomic={quote.debtAtMaturityAtomic} />}
-                />
-                <Row
-                  label="Maturity"
-                  value={
-                    <span className="font-mono text-sm">
-                      {new Date(quote.maturityTs * 1000).toLocaleString()}
-                    </span>
-                  }
-                />
-                <Row
-                  label="Expires"
-                  value={
-                    <span className="font-mono text-sm text-[var(--gold)]">
-                      {new Date(quote.expiresAt * 1000).toLocaleString()}
-                    </span>
-                  }
-                />
-                <Row
-                  label="Policy version"
-                  value={<span className="font-mono">{quote.policyVersion}</span>}
-                />
-                <Row
-                  label="Settlement"
-                  value={<span className="font-mono">{quote.settlementAsset}</span>}
-                />
-                <Row label="Borrow base" value={<Money atomic={quote.borrowBaseAtomic ?? '0'} />} />
                 <Row
                   label={
                     <span className="inline-flex items-center gap-1.5">
-                      Floor LTV
+                      Collateral ratio
                       <button
                         type="button"
                         className="inline-flex rounded-md p-0.5 text-[var(--text-faint)] outline-none hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40"
-                        aria-label="About floor LTV"
+                        aria-label="About collateral ratio"
                         onClick={() => setLtvDialogOpen(true)}
                       >
-                        <CircleHelp className="h-4 w-4" aria-hidden />
+                        <CircleHelp className="h-3.5 w-3.5" aria-hidden />
                       </button>
                     </span>
                   }
                   value={
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className="font-mono">
-                        {((quote.effectiveLtvBps ?? 0) / 100).toFixed(2)}%
-                      </span>
-                      <Badge
-                        variant="default"
-                        className="rounded-full border-[var(--line)] bg-[var(--surface)] text-[10px] font-medium"
-                      >
-                        Dynamic
-                      </Badge>
+                    <span className="tabular-nums">
+                      {((quote.effectiveLtvBps ?? 0) / 100).toFixed(2)}%
                     </span>
                   }
                 />
+
+                <Collapsible defaultOpen={false} className="rounded-xl border border-[var(--line)]">
+                  <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
+                    Quote details
+                    <ChevronDown className="h-4 w-4 shrink-0 transition-transform [[data-state=open]_&]:rotate-180" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
+                    <Row
+                      label="Quote ID"
+                      value={<span className="font-mono text-xs">{quote.quoteId}</span>}
+                    />
+                    <Row
+                      label="Expires"
+                      value={
+                        <span className="font-mono text-xs text-[var(--text-muted)]">
+                          {new Date(quote.expiresAt * 1000).toLocaleString()}
+                        </span>
+                      }
+                    />
+                    <Row
+                      label="Snapshot"
+                      value={
+                        <span className="font-mono text-xs" title={BORROW_COPY.snapshot}>
+                          {portfolio.data?.snapshotId?.slice(0, 8) ?? '—'}
+                        </span>
+                      }
+                    />
+                    <Row label="Policy" value={<span className="font-mono text-xs">{quote.policyVersion}</span>} />
+                  </CollapsibleContent>
+                </Collapsible>
+
                 {quote.ltvPerCondition && quote.ltvPerCondition.length > 0 ? (
-                  <Collapsible className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-4 py-3">
-                    <CollapsibleTrigger className="flex w-full items-center justify-between px-0 py-1 text-left text-sm font-medium text-[var(--text-muted)] hover:bg-transparent hover:text-[var(--text)]">
-                      Per-condition breakdown ({quote.ltvPerCondition.length})
+                  <Collapsible className="rounded-xl border border-[var(--line)]">
+                    <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
+                      Per-market breakdown ({quote.ltvPerCondition.length})
                       <Sparkles className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
                     </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <ul className="mt-3 space-y-1 border-t border-[var(--line)] pt-3 text-xs">
+                    <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
+                      <ul className="space-y-1 text-xs">
                         {quote.ltvPerCondition.map((c) => (
                           <li
                             key={c.conditionId}
@@ -629,15 +671,6 @@ export default function BorrowPage() {
                               {(c.floorLtvBps / 100).toFixed(1)}% /{' '}
                               {(c.riskLtvBps / 100).toFixed(1)}%
                             </span>
-                            <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-faint)]">
-                              {c.fallbackUsed ? (
-                                <span className="text-amber-400">fallback</span>
-                              ) : c.hardCapApplied ? (
-                                <span className="text-rose-400">capped</span>
-                              ) : (
-                                <span>live</span>
-                              )}
-                            </span>
                           </li>
                         ))}
                       </ul>
@@ -649,20 +682,9 @@ export default function BorrowPage() {
                   {submittedTx ? (
                     <div className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-4 text-sm">
                       <div className="flex flex-wrap items-center gap-3 text-[var(--text)]">
-                        <span>Loan submitted on-chain.</span>
-                        <TxLink hash={submittedTx} variant="pill" label="Polygonscan" />
+                        <span>Loan confirmed.</span>
+                        <TxLink hash={submittedTx} variant="pill" label="View transaction" />
                       </div>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Reconciler ingests <span className="font-mono">LoanOpened</span> within a
-                        few blocks — it will appear under{' '}
-                        <Link
-                          href="/loans"
-                          className="font-medium underline-offset-4 hover:underline"
-                        >
-                          Your loans
-                        </Link>
-                        .
-                      </p>
                       <div className="flex flex-wrap gap-2">
                         <Button asChild type="button" className="rounded-full">
                           <Link href="/loans">View loans</Link>
@@ -694,7 +716,7 @@ export default function BorrowPage() {
                         }
                       }}
                     >
-                      {openLoan.isPending ? 'Awaiting wallet…' : 'Submit on-chain (openLoan)'}
+                      {openLoan.isPending ? 'Confirm in wallet…' : 'Confirm loan'}
                     </Button>
                   )}
 
@@ -702,15 +724,6 @@ export default function BorrowPage() {
                     <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
                       {toUserMessage(openLoan.error)}
                     </div>
-                  ) : null}
-
-                  {!submittedTx ? (
-                    <p className="text-xs leading-relaxed text-[var(--text-faint)]">
-                      One-time vault approval (if needed), then{' '}
-                      <span className="font-mono">RelayLoanManager.openLoan</span> verifies the
-                      EIP-712 signature, pulls collateral, and credits settlement asset to your
-                      wallet.
-                    </p>
                   ) : null}
                 </div>
               </>
@@ -721,8 +734,9 @@ export default function BorrowPage() {
                   aria-hidden
                 />
                 <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-                  Quotes are signed by the policy signer (KMS in production). Each quote binds your
-                  snapshot, principal, fee, and maturity into a single-use EIP-712 message.
+                  Set amount and term, then tap{' '}
+                  <span className="text-[var(--text)]">Get quote</span>. Review here before
+                  confirming in your wallet.
                 </p>
               </div>
             )}
@@ -730,45 +744,59 @@ export default function BorrowPage() {
         </Card>
       </div>
 
+        <section className="reveal-section reveal-d-4 flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/portfolio">Portfolio</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/earn">Earn</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/faucet">Faucet</Link>
+          </Button>
+        </section>
+
+        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}>
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
+              Pool details
+              <InfoTip label="Pool" content={BORROW_COPY.poolLiquidity} />
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-4 border-t border-[var(--line)] px-5 py-4 sm:grid-cols-3">
+              <InlineGlance label="Utilisation" tip={BORROW_COPY.utilisation} value={`${utilPct}%`} />
+              <InlineGlance label="Lender APY" tip={BORROW_COPY.apy} value={`${apyPct}%`} />
+              <InlineGlance
+                label="Zone"
+                tip={BORROW_COPY.zone}
+                value={
+                  <Badge
+                    variant="default"
+                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
+                  >
+                    {poolZoneLabel(pool.data?.zone)}
+                  </Badge>
+                }
+              />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+
       <Dialog open={ltvDialogOpen} onOpenChange={setLtvDialogOpen}>
         <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--bg-elevated)]">
           <DialogHeader>
-            <DialogTitle>Dynamic floor LTV</DialogTitle>
+            <DialogTitle>Collateral ratio</DialogTitle>
             <DialogDescription className="text-[15px] text-[var(--text-muted)]">
               {quote?.ltvExplanation ||
-                'Floor and risk LTV are recomputed per condition from live market features (Predexy-backed dynamic engine).'}
+                'How much we lend against your locked floor pairs — computed from your portfolio snapshot.'}
             </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>
       </div>
     </TooltipProvider>
-  );
-}
-
-function PoolStat({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: ReactNode;
-  accent?: boolean;
-}) {
-  return (
-    <div className="space-y-1">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-        {label}
-      </p>
-      <div
-        className={clsx(
-          'text-lg font-semibold tabular-nums',
-          accent ? 'text-[var(--green)]' : 'text-[var(--text)]',
-        )}
-      >
-        {value}
-      </div>
-    </div>
   );
 }
 

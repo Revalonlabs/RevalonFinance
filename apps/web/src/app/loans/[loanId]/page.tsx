@@ -4,12 +4,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import { ScrollText, Clock, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Clock, AlertTriangle } from 'lucide-react';
 import { useLoan, useLoanDrift, useRepayPreview } from '@/hooks/useLoans';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { InfoTip } from '@/components/layout/InfoTip';
+import { ChainBadge } from '@/components/layout/ChainBadge';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { HexDisplay, isHexIdentifier } from '@/components/HexDisplay';
 import { TxLink } from '@/components/TxLink';
 // Lazy-load the modal — it pulls in the full repay state machine + wagmi
@@ -19,9 +23,17 @@ const RepayLoanModal = dynamic(
   () => import('@/components/RepayLoanModal').then((m) => m.RepayLoanModal),
   { ssr: false },
 );
+import { healthColor } from '@/lib/health-color';
 import { surfacePremium } from '@/lib/chrome';
-import { configuredChainLabel } from '@/lib/network';
 import type { Loan, LoanState, RepayPreview } from '@revalon/types';
+
+const DETAIL_COPY = {
+  totalRepay: 'What you pay to close this loan — outstanding debt plus the operations fee.',
+  health:
+    'Above 1.0 is healthy. As it nears 1.0, collateral value is close to what you owe and the loan risks liquidation.',
+  outstanding: 'Amount still owed on the loan, including accrued fees.',
+  collateral: 'The YES/NO shares locked in the vault backing this loan.',
+} as const;
 
 export default function LoanDetailPage() {
   const params = useParams<{ loanId: string }>();
@@ -33,7 +45,7 @@ export default function LoanDetailPage() {
 
   if (loan.isLoading) {
     return (
-      <div className="mx-auto max-w-lg pb-20">
+      <div className="mx-auto max-w-lg">
         <Card className={surfacePremium}>
           <CardContent className="p-12 text-center text-sm text-[var(--text-muted)]">
             Loading loan…
@@ -45,7 +57,7 @@ export default function LoanDetailPage() {
 
   if (loan.error || !loan.data) {
     return (
-      <div className="mx-auto max-w-lg pb-20">
+      <div className="mx-auto max-w-lg">
         <Card className={surfacePremium}>
           <CardContent className="p-8 text-sm text-rose-300">
             Failed to load loan: {(loan.error as Error)?.message}
@@ -56,192 +68,252 @@ export default function LoanDetailPage() {
   }
 
   const l = loan.data;
+  const isOpen = l.state === 'active' || l.state === 'overdue';
 
   return (
-    <div className="space-y-10 pb-20">
-      <section className="reveal-section reveal-d-1 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 space-y-3">
-          <p className="eyebrow">{configuredChainLabel()}</p>
-          <h1 className="flex flex-wrap items-center gap-3 text-4xl font-semibold tracking-tight text-[var(--text)] md:text-5xl">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
-              <ScrollText className="h-6 w-6" strokeWidth={1.75} aria-hidden />
-            </span>
-            Loan detail
-          </h1>
-          <HexDisplay value={l.loanId} head={10} tail={8} className="text-[var(--text-faint)]" />
-          <Button variant="ghost" className="h-9 w-fit rounded-full px-4 text-sm" asChild>
-            <Link href="/loans">← All loans</Link>
+    <TooltipProvider delayDuration={200}>
+      <div className="space-y-6">
+        <header className="reveal-section reveal-d-1 space-y-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 h-8 rounded-full px-3 text-[var(--text-muted)]"
+            asChild
+          >
+            <Link href="/loans">
+              <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
+              All loans
+            </Link>
           </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {drift.data?.states?.map((s) => (
-            <DriftBadge key={`${s.loanId}-${s.conditionId}`} level={s.alertLevel} />
-          ))}
-          <StateBadge state={l.state} />
-        </div>
-      </section>
-
-      {drift.data?.states?.some((s) => s.alertLevel !== 'none') ? (
-        <Card className={`reveal-section reveal-d-2 ${surfacePremium}`}>
-          <CardHeader className="border-b border-[var(--line)] pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Drift monitor</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 px-6 pb-6 pt-4">
-            {drift.data.states
-              .filter((s) => s.alertLevel !== 'none')
-              .map((s) => (
-                <DriftDetail key={s.conditionId} state={s} />
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+                Loan
+              </h1>
+              <HexDisplay
+                value={l.loanId}
+                head={8}
+                tail={6}
+                className="text-[13px] text-[var(--text-faint)]"
+              />
+              <ChainBadge />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {drift.data?.states?.map((s) => (
+                <DriftBadge key={`${s.loanId}-${s.conditionId}`} level={s.alertLevel} />
               ))}
-          </CardContent>
-        </Card>
-      ) : null}
+              <StateBadge state={l.state} />
+            </div>
+          </div>
+        </header>
 
-      <section className="reveal-section reveal-d-2 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Principal" value={<Money variant="display" atomic={l.principalAtomic} />} />
-        <Stat
-          label="Outstanding"
-          value={<Money variant="display" atomic={l.outstandingDebtAtomic} />}
-        />
-        <Stat label="Fee" value={<Money variant="display" atomic={l.feeAtomic} />} />
-        <Stat
-          label="Health factor"
-          value={
-            <span className="font-mono text-[clamp(1.1rem,2vw,1.5rem)] font-semibold">
-              {l.healthFactor}
-            </span>
-          }
-        />
-      </section>
+        <GraceCountdownBanner loan={l} preview={preview.data} />
+        <LiquidationOutcomePanel loan={l} />
 
-      <GraceCountdownBanner loan={l} preview={preview.data} />
-
-      <LiquidationOutcomePanel loan={l} />
-
-      <section className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-2">
-        <Card className={surfacePremium}>
-          <CardHeader className="border-b border-[var(--line)] pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Repayment</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 px-6 pb-6 pt-4">
-            {preview.data ? (
-              <>
-                <Row
-                  label="Outstanding debt"
-                  value={<Money atomic={preview.data.outstandingDebtAtomic} />}
+        {/* Hero — what you owe + repay action */}
+        <section className="reveal-section reveal-d-2">
+          <Card className={surfacePremium}>
+            <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                  {isOpen ? 'Total to repay' : 'Outstanding'}
+                  <InfoTip label="Total to repay" content={DETAIL_COPY.totalRepay} />
+                </p>
+                <Money
+                  variant="display"
+                  atomic={preview.data?.totalRepayAtomic ?? l.outstandingDebtAtomic}
                 />
-                <Row label="Ops fee" value={<Money atomic={preview.data.opsFeeAtomic} />} />
-                <Row
-                  label="Total to repay"
-                  value={<Money atomic={preview.data.totalRepayAtomic} />}
-                />
-                <Row
-                  label="Wallet USDC"
-                  value={<Money atomic={preview.data.borrowerBalanceAtomic} />}
-                />
-                <Row
-                  label="Approved allowance"
-                  value={<Money atomic={preview.data.borrowerAllowanceAtomic} />}
-                />
-              </>
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">Loading preview…</p>
-            )}
-            <Button
-              className="h-11 w-full rounded-full"
-              disabled={!preview.data?.repayable}
-              onClick={() => setRepayOpen(true)}
-            >
-              {preview.data?.repayable
-                ? 'Repay loan'
-                : (preview.data?.blockedReason ?? 'Not repayable')}
-            </Button>
-            <p className="text-xs leading-relaxed text-[var(--text-faint)]">
-              Calls <span className="font-mono">RelayLoanManager.repayFullAndClose</span> directly
-              via your wallet — approval (if needed) is bundled. Your collateral is released back in
-              the same transaction.
-            </p>
-            <RepayLoanModal loanId={l.loanId} open={repayOpen} onOpenChange={setRepayOpen} />
-          </CardContent>
-        </Card>
+                <p className="text-xs text-[var(--text-faint)]">
+                  Due {new Date(l.maturityTs * 1000).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </p>
+              </div>
+              {isOpen ? (
+                <Button
+                  className="h-11 rounded-full px-7"
+                  disabled={!preview.data?.repayable}
+                  onClick={() => setRepayOpen(true)}
+                >
+                  {preview.data?.repayable
+                    ? 'Repay loan'
+                    : (preview.data?.blockedReason ?? 'Not repayable')}
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+        </section>
 
-        <Card className={surfacePremium}>
-          <CardHeader className="border-b border-[var(--line)] pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Collateral</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 px-6 pb-6 pt-4">
-            {l.collateral?.length ? (
-              l.collateral.map((c, i) => {
-                const title = c.marketTitle?.trim();
-                const showTitle = !!title && !isHexIdentifier(title);
-                return (
-                  <div
-                    key={c.conditionId || i}
-                    className="border-b border-[var(--line)] pb-4 last:border-0 last:pb-0"
+        {/* Snapshot metrics */}
+        <section className="reveal-section reveal-d-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Principal" value={<Money variant="stat" atomic={l.principalAtomic} />} />
+          <StatTile
+            label="Outstanding"
+            tip={DETAIL_COPY.outstanding}
+            value={<Money variant="stat" atomic={l.outstandingDebtAtomic} />}
+          />
+          <StatTile label="Fee" value={<Money variant="stat" atomic={l.feeAtomic} />} />
+          <StatTile
+            label="Health"
+            tip={DETAIL_COPY.health}
+            value={
+              <span className={`text-base font-medium tabular-nums ${healthColor(l.healthFactor)}`}>
+                {l.healthFactor}
+              </span>
+            }
+          />
+        </section>
+
+        {drift.data?.states?.some((s) => s.alertLevel !== 'none') ? (
+          <Card className={`reveal-section reveal-d-3 ${surfacePremium}`}>
+            <CardHeader className="border-b border-[var(--line)] py-4">
+              <CardTitle className="text-base font-medium">Drift monitor</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 px-5 pb-5 pt-4">
+              {drift.data.states
+                .filter((s) => s.alertLevel !== 'none')
+                .map((s) => (
+                  <DriftDetail key={s.conditionId} state={s} />
+                ))}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {/* Repayment detail + collateral */}
+        <section className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-2">
+          <Card className={surfacePremium}>
+            <CardHeader className="border-b border-[var(--line)] py-4">
+              <CardTitle className="text-base font-medium">Repayment</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 px-5 pb-5 pt-2">
+              {preview.data ? (
+                <>
+                  <Row
+                    label="Outstanding debt"
+                    value={<Money variant="stat" atomic={preview.data.outstandingDebtAtomic} />}
+                  />
+                  <Row label="Ops fee" value={<Money variant="stat" atomic={preview.data.opsFeeAtomic} />} />
+                  <Row
+                    label="Total to repay"
+                    value={<Money variant="stat" atomic={preview.data.totalRepayAtomic} />}
+                  />
+                  <Row
+                    label="Your wallet USDC"
+                    value={<Money variant="stat" atomic={preview.data.borrowerBalanceAtomic} />}
+                  />
+                </>
+              ) : (
+                <p className="py-3 text-sm text-[var(--text-muted)]">Loading preview…</p>
+              )}
+              {isOpen ? (
+                <div className="pt-4">
+                  <Button
+                    className="h-11 w-full rounded-full"
+                    disabled={!preview.data?.repayable}
+                    onClick={() => setRepayOpen(true)}
                   >
-                    {showTitle ? (
-                      <p className="text-sm font-medium leading-snug text-[var(--text)]">{title}</p>
-                    ) : null}
-                    <HexDisplay
-                      value={c.conditionId}
-                      head={8}
-                      tail={6}
-                      className={showTitle ? 'mt-1' : undefined}
-                    />
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-[var(--text-muted)]">
-                      <div>
-                        YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} />
-                      </div>
-                      <div>
-                        NO: <Money atomic={c.noQtyAtomic} symbol="" decimals={2} />
-                      </div>
-                      <div>
-                        Floor: <Money atomic={c.floorPairsAtomic} symbol="" decimals={2} />
-                      </div>
-                      <div>
-                        Residual: <Money atomic={c.residualAtomic} symbol="" decimals={2} />
+                    {preview.data?.repayable
+                      ? 'Repay loan'
+                      : (preview.data?.blockedReason ?? 'Not repayable')}
+                  </Button>
+                  <p className="mt-3 text-xs leading-relaxed text-[var(--text-faint)]">
+                    Approval (if needed) is bundled. Your collateral is released back to your wallet
+                    in the same transaction.
+                  </p>
+                </div>
+              ) : null}
+              <RepayLoanModal loanId={l.loanId} open={repayOpen} onOpenChange={setRepayOpen} />
+            </CardContent>
+          </Card>
+
+          <Card className={surfacePremium}>
+            <CardHeader className="border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                Collateral
+                <InfoTip label="Collateral" content={DETAIL_COPY.collateral} />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 px-5 pb-5 pt-4">
+              {l.collateral?.length ? (
+                l.collateral.map((c, i) => {
+                  const title = c.marketTitle?.trim();
+                  const showTitle = !!title && !isHexIdentifier(title);
+                  return (
+                    <div
+                      key={c.conditionId || i}
+                      className="border-b border-[var(--line)] pb-4 last:border-0 last:pb-0"
+                    >
+                      {showTitle ? (
+                        <p className="text-sm font-medium leading-snug text-[var(--text)]">
+                          {title}
+                        </p>
+                      ) : null}
+                      <HexDisplay
+                        value={c.conditionId}
+                        head={8}
+                        tail={6}
+                        className={showTitle ? 'mt-1' : undefined}
+                      />
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-[var(--text-muted)]">
+                        <div>
+                          YES: <Money atomic={c.yesQtyAtomic} symbol="" decimals={2} />
+                        </div>
+                        <div>
+                          NO: <Money atomic={c.noQtyAtomic} symbol="" decimals={2} />
+                        </div>
+                        <div>
+                          Floor: <Money atomic={c.floorPairsAtomic} symbol="" decimals={2} />
+                        </div>
+                        <div>
+                          Residual: <Money atomic={c.residualAtomic} symbol="" decimals={2} />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="text-sm text-[var(--text-muted)]">No collateral materialised yet.</p>
-            )}
-          </CardContent>
-        </Card>
-      </section>
+                  );
+                })
+              ) : (
+                <p className="text-sm text-[var(--text-muted)]">No collateral materialised yet.</p>
+              )}
+            </CardContent>
+          </Card>
+        </section>
 
-      <Card className={`reveal-section reveal-d-4 ${surfacePremium}`}>
-        <CardHeader className="border-b border-[var(--line)] pb-4">
-          <CardTitle className="text-lg font-semibold tracking-tight">
-            Audit & chain trail
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 px-6 pb-6 pt-4 md:grid-cols-2">
-          <Row
-            label="Opened tx"
-            value={l.openedTxHash ? <TxLink hash={l.openedTxHash} className="text-[13px]" /> : '—'}
-          />
-          <Row
-            label="Closed tx"
-            value={l.closedTxHash ? <TxLink hash={l.closedTxHash} className="text-[13px]" /> : '—'}
-          />
-          <Row label="Maturity" value={new Date(l.maturityTs * 1000).toLocaleString()} />
-          <Row
-            label="Closed at"
-            value={l.closedAt ? new Date(l.closedAt * 1000).toLocaleString() : '—'}
-          />
-          <Row
-            label="Policy version"
-            value={<span className="font-mono">{l.policyVersion}</span>}
-          />
-          <Row
-            label="Collateral hash"
-            value={<HexDisplay value={l.collateralHash} head={8} tail={8} />}
-          />
-        </CardContent>
-      </Card>
-    </div>
+        {/* Audit & chain trail — technical, collapsed by default */}
+        <Collapsible
+          defaultOpen={false}
+          className={`reveal-section reveal-d-4 ${surfacePremium} rounded-2xl`}
+        >
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="text-sm font-medium text-[var(--text-muted)]">Audit & chain trail</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 md:grid-cols-2">
+              <Row
+                label="Opened tx"
+                value={l.openedTxHash ? <TxLink hash={l.openedTxHash} className="text-[13px]" /> : '—'}
+              />
+              <Row
+                label="Closed tx"
+                value={l.closedTxHash ? <TxLink hash={l.closedTxHash} className="text-[13px]" /> : '—'}
+              />
+              <Row label="Maturity" value={new Date(l.maturityTs * 1000).toLocaleString()} />
+              <Row
+                label="Closed at"
+                value={l.closedAt ? new Date(l.closedAt * 1000).toLocaleString() : '—'}
+              />
+              <Row label="Policy version" value={<span className="font-mono">{l.policyVersion}</span>} />
+              <Row
+                label="Collateral hash"
+                value={<HexDisplay value={l.collateralHash} head={8} tail={8} />}
+              />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -254,12 +326,15 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: ReactNode }) {
+function StatTile({ label, tip, value }: { label: string; tip?: string; value: ReactNode }) {
   return (
     <Card className={surfacePremium}>
-      <CardContent className="p-6">
-        <p className="eyebrow">{label}</p>
-        <div className="mt-3">{value}</div>
+      <CardContent className="p-4">
+        <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+          {label}
+          {tip ? <InfoTip label={label} content={tip} /> : null}
+        </p>
+        <div className="mt-1.5 tabular-nums">{value}</div>
       </CardContent>
     </Card>
   );

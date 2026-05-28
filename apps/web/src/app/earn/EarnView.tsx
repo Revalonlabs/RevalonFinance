@@ -1,24 +1,21 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Activity,
-  Landmark,
-  LineChart,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react';
+import { Activity, ChevronDown, Landmark, TrendingUp, Wallet } from 'lucide-react';
 import { useApyHistory } from '@/hooks/usePool';
 import { useLenderPositionModel, usePoolModel } from '@/hooks/useLoanModel';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { InfoTip } from '@/components/layout/InfoTip';
+import { InlineGlance } from '@/components/layout/InlineGlance';
 import { PageChrome } from '@/components/layout/PageChrome';
+import { SnapshotMetric } from '@/components/layout/SnapshotMetric';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { surfacePremium } from '@/lib/chrome';
 import { poolZoneLabel } from '@/lib/pool-footnotes';
@@ -26,11 +23,17 @@ import { DepositWithdrawCard } from './DepositWithdrawCard';
 
 const EARN_COPY = {
   about:
-    'Deposit USDC into RelayLendingPool and receive rlUSDC. Yield accrues via the exchange rate from borrower origination fees.',
+    'Deposit USDC into the lending pool and receive rlUSDC. Yield accrues automatically through the exchange rate — no claiming required.',
   apyCurrent:
-    'Tiered lender APY: ~6% floor below ~30% utilisation, rising as the pool loads. Matches RelayLendingPool economics.',
-  apyTrailing: 'Average of hourly APY snapshots; until history fills in, matches the current tier rate.',
-  utilisation: 'deployedCapital ÷ totalLenderAssets — same as on-chain utilisationBps().',
+    'Current rate paid to lenders. Starts around 6% and rises as more of the pool is lent out.',
+  apyTrailing: 'Average rate over the last 30 days. Until history fills in, matches the current rate.',
+  poolSize: 'Total USDC deposited by all lenders in RelayLendingPool.',
+  yourBalance: 'Your rlUSDC — redeemable for USDC at the current exchange rate.',
+  yourEarnings: 'Profit since you deposited, from the rising rlUSDC exchange rate.',
+  utilisation: 'Share of pool capital currently lent to borrowers.',
+  reserve: 'Safety buffer held in the pool contract.',
+  exchangeRate: 'USDC value of 1 rlUSDC. Rises as yield accrues.',
+  zone: 'Pool health tier based on utilisation — affects rates and caps.',
 } as const;
 
 export default function EarnView() {
@@ -47,7 +50,7 @@ export default function EarnView() {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="space-y-6 pb-20">
+      <div className="space-y-8 pb-20">
         <PageChrome
           className="reveal-section reveal-d-1"
           icon={
@@ -58,14 +61,16 @@ export default function EarnView() {
             />
           }
           title="Earn"
-          description="Deposit USDC · receive rlUSDC · yield via exchange rate."
+          description="Deposit USDC, earn yield — paid automatically via rlUSDC."
           aboutLabel="How earning works"
           aboutContent={EARN_COPY.about}
           actions={
             <>
-              <Button variant="secondary" size="sm" className="rounded-full px-4" asChild>
-                <Link href="/earn/positions">My position</Link>
-              </Button>
+              {hasPosition ? (
+                <Button variant="secondary" size="sm" className="rounded-full px-4" asChild>
+                  <Link href="/earn/positions">My position</Link>
+                </Button>
+              ) : null}
               <Button size="sm" className="rounded-full px-4" asChild>
                 <Link href="/faucet">Get test USDC</Link>
               </Button>
@@ -73,200 +78,182 @@ export default function EarnView() {
           }
         />
 
-        <section className="reveal-section reveal-d-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <MetricTile
-            icon={<Wallet className="h-4 w-4" strokeWidth={1.75} />}
-            label="Total deposits"
-            value={<Money variant="display" atomic={stats.data?.totalDeposits.toAtomic()} />}
-          />
-          <MetricTile
-            icon={<Activity className="h-4 w-4" strokeWidth={1.75} />}
-            label="Deployed capital"
-            value={<Money variant="display" atomic={stats.data?.deployedCapital.toAtomic()} />}
-          />
-          <MetricTile
-            icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
-            label="APY (current)"
-            tip={EARN_COPY.apyCurrent}
-            value={
-              <span className="text-[clamp(1.05rem,2vw,1.35rem)] font-medium tabular-nums text-[var(--green)]">
-                {stats.data?.apyPct ?? '0.00%'}
-              </span>
-            }
-          />
-          <MetricTile
-            icon={<LineChart className="h-4 w-4" strokeWidth={1.75} />}
-            label="Trailing 30d APY"
-            tip={EARN_COPY.apyTrailing}
-            value={
-              <span className="text-[clamp(1.05rem,2vw,1.35rem)] font-medium tabular-nums text-[var(--green)]">
-                {stats.data?.trailing30dApyPct ?? '0.00%'}
-              </span>
-            }
-          />
-        </section>
-
         <section className="reveal-section reveal-d-2">
           <Card className={surfacePremium}>
-            <CardHeader className="border-b border-[var(--line)] py-3">
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
-                Pool details
-                <InfoTip
-                  label="Utilisation"
-                  content={EARN_COPY.utilisation}
-                />
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
-              <InlineStat
-                label="Utilisation"
-                value={stats.data?.utilisationPct ?? '0.00%'}
-              />
-              <InlineStat
-                label="Reserve fund"
-                value={<Money atomic={stats.data?.reserveFund.toAtomic()} decimals={2} />}
-              />
-              <InlineStat
-                label="Exchange rate"
-                value={stats.data?.dto.exchangeRate ?? '1.000000'}
-                mono
-              />
-              <InlineStat
-                label="Zone"
-                value={
-                  <Badge
-                    variant="default"
-                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[10px] font-normal normal-case tracking-normal"
-                  >
-                    {stats.data?.zoneLabel ?? poolZoneLabel(stats.data?.zone)}
-                  </Badge>
-                }
-              />
+            <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                  Current lender rate
+                  <InfoTip label="Lender APY" content={EARN_COPY.apyCurrent} />
+                </p>
+                <span className="text-[clamp(1.25rem,2.5vw,1.75rem)] font-medium tabular-nums text-[var(--green)]">
+                  {stats.data?.apyPct ?? '0.00%'}
+                </span>
+                {hasPosition && position.data ? (
+                  <p className="text-xs text-[var(--text-faint)]">
+                    Your balance{' '}
+                    <Money
+                      variant="stat"
+                      atomic={position.data.currentValue.toAtomic()}
+                      className="inline"
+                    />
+                  </p>
+                ) : (
+                  <p className="text-xs text-[var(--text-faint)]">Deposit USDC below to start earning.</p>
+                )}
+              </div>
+              <Button className="rounded-full px-6" asChild>
+                <a href="#deposit">Deposit USDC</a>
+              </Button>
             </CardContent>
           </Card>
         </section>
 
-        <section className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-2">
+        <section className="reveal-section reveal-d-2 grid gap-3 sm:grid-cols-3">
+          <SnapshotMetric
+            icon={<Wallet className="h-4 w-4" strokeWidth={1.75} />}
+            label="Pool size"
+            tip={EARN_COPY.poolSize}
+            value={<Money variant="stat" atomic={stats.data?.totalDeposits.toAtomic()} />}
+          />
+          <SnapshotMetric
+            icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
+            label="Lender APY"
+            tip={EARN_COPY.apyCurrent}
+            value={
+              <span className="text-base font-medium tabular-nums text-[var(--green)]">
+                {stats.data?.apyPct ?? '0.00%'}
+              </span>
+            }
+            hint={`30d avg ${stats.data?.trailing30dApyPct ?? '0.00%'}`}
+          />
+          <SnapshotMetric
+            icon={<Activity className="h-4 w-4" strokeWidth={1.75} />}
+            label="Your earnings"
+            tip={EARN_COPY.yourEarnings}
+            value={
+              hasPosition && position.data ? (
+                !position.data.indexerSynced ? (
+                  <span className="text-base font-medium text-[var(--text-muted)]">Syncing…</span>
+                ) : (
+                  <Money variant="stat" atomic={position.data.yieldEarned.toAtomic()} />
+                )
+              ) : (
+                <span className="text-base font-medium text-[var(--text-muted)]">—</span>
+              )
+            }
+            hint={hasPosition ? 'Accruing via exchange rate' : 'Deposit to earn'}
+          />
+        </section>
+
+        <section id="deposit" className="reveal-section reveal-d-3 scroll-mt-24">
           <DepositWithdrawCard
             wallet={wallet}
             position={position.data?.dto}
             stats={stats.data?.dto}
           />
-
-          <Card className={surfacePremium}>
-            <CardHeader className="border-b border-[var(--line)] pb-4">
-              <CardTitle className="flex items-center gap-2 text-base font-medium">
-                Your position
-                <InfoTip
-                  label="Lender position"
-                  content="rlUSDC balance and USDC value after the pool exchange rate. Deposit to populate this panel."
-                />
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="px-6 pb-6 pt-5">
-              {hasPosition && position.data ? (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-                      rlUSDC
-                    </p>
-                    <Money
-                      variant="stat"
-                      atomic={position.data.rlUsdcBalance.toAtomic()}
-                      symbol="rlUSDC"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-                      Current value
-                    </p>
-                    <Money variant="stat" accent atomic={position.data.currentValue.toAtomic()} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_35%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_10%,var(--surface))] px-3 py-2.5 text-xs text-[var(--text-muted)]">
-                      <Link href="/rewards" className="font-medium text-[var(--text)] underline-offset-4 hover:underline">
-                        Gold rewards tier
-                      </Link>
-                      <span className="text-[var(--text-faint)]"> · 1.5× points this epoch</span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_10%,transparent)] bg-[color-mix(in_srgb,var(--surface)_40%,transparent)] px-5 py-10 text-center text-sm text-[var(--text-muted)]">
-                  No rlUSDC yet — deposit USDC to start earning.
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </section>
 
-        <Card className={`reveal-section reveal-d-4 ${surfacePremium}`}>
-          <CardHeader className="flex flex-row items-center justify-between border-b border-[var(--line)] py-4">
-            <CardTitle className="text-base font-medium">APY · 30 days</CardTitle>
-            <span className="text-[10px] uppercase tracking-wider text-[var(--text-faint)]">
-              Hourly
+        <section className="reveal-section reveal-d-4 flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/portfolio">Portfolio</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/borrow">Borrow</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/rewards">Rewards</Link>
+          </Button>
+        </section>
+
+        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}>
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="flex items-center gap-2 text-base font-medium text-[var(--text)]">
+              Pool details
+              <InfoTip label="Pool details" content={EARN_COPY.utilisation} />
             </span>
-          </CardHeader>
-          <CardContent className="px-6 pb-6 pt-4">
-            <ApyChart points={apy.data?.points || []} />
-          </CardContent>
-        </Card>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+              <InlineGlance
+                label="Utilisation"
+                tip={EARN_COPY.utilisation}
+                value={stats.data?.utilisationPct ?? '0.00%'}
+              />
+              <InlineGlance
+                label="Deployed"
+                tip="USDC currently lent to borrowers."
+                value={<Money variant="stat" atomic={stats.data?.deployedCapital.toAtomic()} />}
+              />
+              <InlineGlance
+                label="Reserve fund"
+                tip={EARN_COPY.reserve}
+                value={<Money variant="stat" atomic={stats.data?.reserveFund.toAtomic()} decimals={2} />}
+              />
+              <InlineGlance
+                label="Exchange rate"
+                tip={EARN_COPY.exchangeRate}
+                value={
+                  <span className="text-base font-medium font-mono text-[var(--text)]">
+                    {stats.data?.dto.exchangeRate ?? '1.000000'}
+                  </span>
+                }
+              />
+              <InlineGlance
+                label="Zone"
+                tip={EARN_COPY.zone}
+                value={
+                  <Badge
+                    variant="default"
+                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
+                  >
+                    {stats.data?.zoneLabel ?? poolZoneLabel(stats.data?.zone)}
+                  </Badge>
+                }
+              />
+              {hasPosition && position.data ? (
+                <>
+                  <InlineGlance
+                    label="Your rlUSDC"
+                    tip={EARN_COPY.yourBalance}
+                    value={
+                      <Money
+                        variant="stat"
+                        atomic={position.data.rlUsdcBalance.toAtomic()}
+                        symbol="rlUSDC"
+                      />
+                    }
+                  />
+                  <InlineGlance
+                    label="Current value"
+                    tip="USDC value of your rlUSDC at the current rate."
+                    value={
+                      <Money variant="stat" accent atomic={position.data.currentValue.toAtomic()} />
+                    }
+                  />
+                </>
+              ) : null}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+
+        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}>
+          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+            <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
+              Rate history · 30 days
+              <InfoTip label="Rate history" content={EARN_COPY.apyTrailing} />
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <CardContent className="px-5 pb-5 pt-2">
+              <ApyChart points={apy.data?.points || []} />
+            </CardContent>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </TooltipProvider>
-  );
-}
-
-function MetricTile({
-  icon,
-  label,
-  value,
-  tip,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: ReactNode;
-  tip?: string;
-}) {
-  return (
-    <Card className={surfacePremium}>
-      <CardContent className="p-4">
-        <div className="flex gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] text-[var(--text-faint)] ring-1 ring-[color-mix(in_srgb,var(--text)_6%,transparent)]">
-            {icon}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-              {label}
-              {tip ? <InfoTip label={label} content={tip} /> : null}
-            </p>
-            <div className="tabular-nums">{value}</div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function InlineStat({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: ReactNode;
-  mono?: boolean;
-}) {
-  return (
-    <div className="space-y-1">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
-        {label}
-      </p>
-      <div
-        className={`text-sm font-semibold tabular-nums text-[var(--text)] ${mono ? 'font-mono text-[13px] font-medium' : ''}`}
-      >
-        {value}
-      </div>
-    </div>
   );
 }
 

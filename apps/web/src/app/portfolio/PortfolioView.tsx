@@ -1,9 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
-import clsx from 'clsx';
-import { Calendar, CircleDollarSign, HandCoins, Lock } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
+import {
+  Calendar,
+  ChevronDown,
+  HandCoins,
+  Landmark,
+  LayoutGrid,
+  Lock,
+} from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { usePoolStats } from '@/hooks/usePool';
@@ -18,11 +24,12 @@ import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { InfoTip } from '@/components/layout/InfoTip';
+import { ChainBadge } from '@/components/layout/ChainBadge';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { surfacePremium } from '@/lib/chrome';
 import { timeOfDayGreeting } from '@/lib/time-greeting';
-import { configuredChainLabel } from '@/lib/network';
-import { borrowablePoolFootnote } from '@/lib/pool-footnotes';
-import { formatUSDC } from '@revalon/types';
 import { PendingOpenBanner } from '@/components/PendingOpenBanner';
 import {
   aggregateActiveLoans,
@@ -30,6 +37,22 @@ import {
   sumAtomic,
   totalPositionValueAtomic,
 } from '@/lib/portfolio-dashboard';
+
+const PORTFOLIO_COPY = {
+  about:
+    'Your home base: how much USDC you can borrow against prediction-market positions, what is locked as loan collateral, and any open loans.',
+  available:
+    'USDC you can borrow right now against floor pairs in your wallet. Goes to zero while collateral is locked for an active loan.',
+  locked:
+    'Floor pairs held in RelayVault while a loan is open, or in your wallet ready to borrow against.',
+  debt: 'Principal plus fees still owed on open loans. Repay to unlock collateral and borrow again.',
+  pool:
+    'RelayLendingPool stats — where lenders deposit USDC. APY comes from borrower origination fees.',
+  positions:
+    'YES/NO shares per market. Floor pairs are the minimum of YES and NO — that is what we lend against.',
+  breakdown:
+    'Floor is mergeable YES+NO pairs. Risk is the leftover side at market price. Unsupported markets cannot be used as collateral.',
+} as const;
 
 export default function PortfolioView() {
   const { ready, authenticated, login } = usePrivy();
@@ -60,6 +83,7 @@ export default function PortfolioView() {
     () => loanRows.filter((l) => l.state === 'active').slice(0, 6),
     [loanRows],
   );
+  const firstActiveLoanId = activeLoans[0]?.loanId;
 
   const loanTotals = useMemo(() => aggregateActiveLoans(loanRows), [loanRows]);
   const vaultCollateral = useMemo(() => aggregateVaultCollateral(loanRows), [loanRows]);
@@ -72,7 +96,6 @@ export default function PortfolioView() {
   const walletRisk = portfolio.data?.breakdown.riskAtomic ?? '0';
 
   const lockedFloorDisplay = hasVaultCollateral ? vaultCollateral.floorAtomic : walletFloor;
-  const lockedRiskDisplay = hasVaultCollateral ? vaultCollateral.riskAtomic : walletRisk;
   const totalEconomicAtomic = totalPositionValueAtomic(walletFloor, walletRisk, vaultCollateral);
 
   const vaultLegRows = useMemo(
@@ -201,7 +224,6 @@ export default function PortfolioView() {
   }
 
   const spotApyPct = ((stats.data?.apyBps ?? 0) / 100).toFixed(2);
-  const trailApyPct = ((stats.data?.trailing30dApyBps ?? 0) / 100).toFixed(2);
   const utilPct = ((stats.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const showBackgroundSync = portfolio.isFetching && !portfolio.isPending;
   const showProfilePrompt =
@@ -210,516 +232,499 @@ export default function PortfolioView() {
     hasToken &&
     profile.isSuccess &&
     !profile.data?.displayName?.trim();
+  const canBorrowNow = BigInt(walletBorrowable || '0') > 0n;
+  const positionCount =
+    (portfolio.data?.legs.length ?? 0) +
+    (hasVaultCollateral ? vaultCollateral.marketCount : 0);
 
   return (
-    <div className="space-y-10 pb-20">
-      {showProfilePrompt ? (
-        <aside
-          className="reveal-section reveal-d-0 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--blue)_35%,var(--line))] bg-[color-mix(in_srgb,var(--blue)_6%,var(--surface))] p-4 sm:flex-row sm:items-center sm:justify-between"
-          role="status"
-        >
-          <div className="min-w-0 space-y-1">
-            <p className="eyebrow text-[var(--text)]">Profile</p>
-            <p className="text-sm text-[var(--text-muted)]">
-              How should we call you? Add a display name once — we&apos;ll use it across the app
-              (you can change it anytime in Settings).
-            </p>
-          </div>
-          <Link
-            href="/settings#profile"
-            className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--text)] px-5 py-2.5 text-sm font-medium text-[var(--bg)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]"
+    <TooltipProvider delayDuration={200}>
+      <div className="space-y-8 pb-20">
+        {showProfilePrompt ? (
+          <aside
+            className="reveal-section reveal-d-0 flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--blue)_35%,var(--line))] bg-[color-mix(in_srgb,var(--blue)_6%,var(--surface))] p-4 sm:flex-row sm:items-center sm:justify-between"
+            role="status"
           >
-            Set display name
-          </Link>
-        </aside>
-      ) : null}
-      {/* Hero */}
-      <section
-        className={clsx(
-          'reveal-section reveal-d-1 flex flex-wrap items-start gap-6',
-          showBackgroundSync && 'justify-between',
-        )}
-      >
-        <div className="min-w-0 max-w-2xl space-y-3">
-          <p className="eyebrow">{configuredChainLabel()}</p>
-          <h1 className="text-4xl font-semibold tracking-tight text-[var(--text)] md:text-5xl">
-            {timeOfDayGreeting()}, {displayGreetingName}
-          </h1>
-          <p className="text-[15px] leading-relaxed text-[var(--text-muted)]">
-            Your prediction market collateral and borrow base — floor pairs unlock liquidity.
-          </p>
-        </div>
-        {showBackgroundSync ? (
-          <p
-            className="flex shrink-0 items-center gap-2 text-[12px] text-[var(--text-faint)]"
-            aria-live="polite"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--green)] opacity-35" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--green)]" />
-            </span>
-            Updating
-          </p>
+            <div className="min-w-0 space-y-1">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                Profile
+              </p>
+              <p className="text-sm text-[var(--text-muted)]">
+                Add a display name once — we&apos;ll greet you by name across the app.
+              </p>
+            </div>
+            <Link
+              href="/settings#profile"
+              className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--text)] px-5 py-2.5 text-sm font-medium text-[var(--bg)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]"
+            >
+              Set display name
+            </Link>
+          </aside>
         ) : null}
-      </section>
 
-      {/* Top metrics */}
-      <section className="reveal-section reveal-d-2 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <DashboardMetric
-          icon={<CircleDollarSign className="h-4 w-4" strokeWidth={1.75} />}
-          label="Borrowable now"
-          value={<Money variant="display" atomic={walletBorrowable} />}
-          sub={
-            hasActiveLoan ? (
-              <span>
-                Wallet is empty —{' '}
-                <span className="text-[var(--text)]">
-                  {vaultCollateral.marketCount} position
-                  {vaultCollateral.marketCount === 1 ? '' : 's'} locked in vault
+        <header className="reveal-section reveal-d-1 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+                {timeOfDayGreeting()}, {displayGreetingName}
+                <InfoTip label="About portfolio" content={PORTFOLIO_COPY.about} />
+              </h1>
+              <p className="max-w-xl text-sm text-[var(--text-muted)]">
+                What you can borrow, what&apos;s locked, and open loans — at a glance.
+              </p>
+              <ChainBadge />
+            </div>
+            {showBackgroundSync ? (
+              <p
+                className="flex shrink-0 items-center gap-2 text-[11px] text-[var(--text-faint)]"
+                aria-live="polite"
+              >
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--text-faint)] opacity-40" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--text-faint)]" />
                 </span>
-                . Repay to unlock borrow capacity.
-              </span>
-            ) : (
-              borrowablePoolFootnote(stats.data)
-            )
-          }
-        />
-        <DashboardMetric
-          icon={<HandCoins className="h-4 w-4" strokeWidth={1.75} />}
-          label="Yield earned"
-          value={
-            hasLenderPosition ? (
-              !lender.data!.indexerSynced ? (
-                <span className="font-mono text-[var(--text-muted)]">—</span>
-              ) : (
-                <Money variant="display" atomic={lender.data!.yieldEarned.toAtomic()} />
-              )
-            ) : (
-              <Money variant="display" atomic="0" />
-            )
-          }
-          sub={
-            hasLenderPosition && lender.data!.indexerSynced === false
-              ? 'indexer rebuilding — value & rate above are accurate'
-              : `${trailApyPct}% trailing (30d avg) · ${spotApyPct}% lender tier rate`
-          }
-        />
-        <DashboardMetric
-          icon={<Lock className="h-4 w-4" strokeWidth={1.75} />}
-          label="Collateral locked"
-          value={<Money variant="display" atomic={lockedFloorDisplay} />}
-          sub={
-            hasVaultCollateral
-              ? `${vaultCollateral.marketCount} positions in RelayVault · floor pairs + ${formatUSDC(lockedRiskDisplay, { decimals: 0 })} risk`
-              : `${portfolio.data?.legs.length ?? 0} positions · floor pairs`
-          }
-        />
-        <DashboardMetric
-          icon={<Calendar className="h-4 w-4" strokeWidth={1.75} />}
-          label={hasActiveLoan ? 'Outstanding debt' : 'System mode'}
-          value={
-            hasActiveLoan ? (
-              <Money variant="display" atomic={loanTotals.outstandingAtomic} />
-            ) : (
-              <span className="text-[clamp(1.25rem,2.5vw,1.75rem)] font-semibold tracking-tight text-[var(--green)]">
-                NORMAL
-              </span>
-            )
-          }
-          sub={
-            hasActiveLoan
-              ? `${loanTotals.count} active loan · principal ${formatUSDC(loanTotals.principalAtomic, { decimals: 0 })}`
-              : undefined
-          }
-        />
-      </section>
-
-      {/* Active loans + protocol pulse */}
-      <section className="reveal-section reveal-d-3 grid gap-5 lg:grid-cols-2">
-        <Card className={surfacePremium}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Active loans</CardTitle>
-            {activeLoans.length > 0 || pendingOpens.length > 0 ? (
-              <Badge variant="default" className="rounded-full font-mono text-[11px]">
-                {[
-                  activeLoans.length > 0 ? `${activeLoans.length} open` : null,
-                  pendingOpens.length > 0 ? `${pendingOpens.length} confirming` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Badge>
+                Updating
+              </p>
             ) : null}
-          </CardHeader>
-          <CardContent className="px-6 pb-6 pt-0">
-            <PendingOpenBanner items={pendingOpens} />
-            {activeLoans.length === 0 && pendingOpens.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-6 py-12 text-center">
-                <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-                  No active loans — borrow against your floor pairs to see them here.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-                <table className="w-full min-w-[320px] text-sm">
-                  <thead>
-                    <tr className="eyebrow border-b border-[var(--line)] bg-[var(--surface)] text-left">
-                      <th className="px-4 py-3 font-medium">Market</th>
-                      <th className="px-4 py-3 font-medium">Principal</th>
-                      <th className="px-4 py-3 font-medium">Maturity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeLoans.map((loan) => (
-                      <tr
-                        key={loan.loanId}
-                        className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_65%,transparent)]"
-                      >
-                        <td
-                          className="max-w-[160px] truncate px-4 py-3 font-mono text-[13px]"
-                          title={loan.loanId}
-                        >
-                          {loan.loanId.slice(0, 12)}…
-                        </td>
-                        <td className="px-4 py-3">
-                          <Money atomic={loan.principalAtomic} decimals={2} />
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[13px] text-[var(--text-muted)]">
-                          {new Date(loan.maturityTs * 1000).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className={surfacePremium}>
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-semibold tracking-tight">Protocol pulse</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-6 gap-y-8 px-6 pb-6 pt-0">
-            <PulseStat
-              label="Total deposits"
-              value={<Money variant="display" atomic={stats.data?.totalDepositsAtomic} />}
-            />
-            <PulseStat
-              label="Utilisation"
-              value={
-                <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
-                  {utilPct}%
-                </span>
-              }
-            />
-            <PulseStat
-              label="APY current"
-              value={
-                <span className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold tabular-nums text-[var(--green)]">
-                  {spotApyPct}%
-                </span>
-              }
-            />
-            <PulseStat
-              label={hasActiveLoan ? 'Position value' : 'Borrow base'}
-              value={
-                <Money
-                  variant="display"
-                  atomic={hasActiveLoan ? totalEconomicAtomic : walletBorrowable}
-                />
-              }
-            />
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Quick actions */}
-      <section className="reveal-section reveal-d-4 flex flex-wrap gap-3">
-        <Link href="/borrow">
-          <Button size="lg" className="h-11 rounded-full px-7">
-            Borrow against positions
-          </Button>
-        </Link>
-        <Link href="/earn">
-          <Button variant="secondary" size="lg" className="h-11 rounded-full px-7">
-            Deposit to earn
-          </Button>
-        </Link>
-        <Link href="/kalshi">
-          <Button variant="ghost" size="lg" className="h-11 rounded-full border px-7">
-            Add Kalshi positions
-          </Button>
-        </Link>
-        <Link href="/rewards">
-          <Button variant="ghost" size="lg" className="h-11 rounded-full border px-7">
-            View rewards
-          </Button>
-        </Link>
-      </section>
-
-      {/* Lending position */}
-      <Card className={`reveal-section reveal-d-5 ${surfacePremium}`}>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-6">
-          <div className="min-w-0 space-y-2">
-            <CardTitle className="text-lg font-semibold tracking-tight">Lending position</CardTitle>
-            <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">
-              Your share of{' '}
-              <span className="font-mono text-[13px] text-[var(--text)]">RelayLendingPool</span> —
-              origination fee split 60% / 30% / 10%.
-            </p>
           </div>
-          <Link href="/earn">
-            <Button variant="secondary" size="sm" className="rounded-full px-5">
-              {hasLenderPosition ? 'Manage' : 'Deposit'}
-            </Button>
-          </Link>
-        </CardHeader>
-        <CardContent className="px-6 pb-8 pt-8">
-          {hasLenderPosition ? (
-            <div className="grid gap-8 md:grid-cols-4 md:items-start">
-              <DetailStat
-                label="Cost basis"
-                value={
-                  !lender.data!.indexerSynced ? (
-                    <span className="font-mono text-[var(--text-muted)]">—</span>
+        </header>
+
+        <section className="reveal-section reveal-d-2">
+          <Card className={surfacePremium}>
+            <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                  {hasActiveLoan && !canBorrowNow ? 'Borrowing paused' : 'Available to borrow'}
+                  <InfoTip label="Available to borrow" content={PORTFOLIO_COPY.available} />
+                </p>
+                <Money variant="display" atomic={walletBorrowable} />
+                {hasActiveLoan && !canBorrowNow ? (
+                  <p className="text-xs text-[var(--text-faint)]">
+                    Collateral is locked — repay to borrow again.
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {canBorrowNow ? (
+                  <Button className="rounded-full px-6" asChild>
+                    <Link href="/borrow">Borrow USDC</Link>
+                  </Button>
+                ) : hasActiveLoan && firstActiveLoanId ? (
+                  <Button className="rounded-full px-6" asChild>
+                    <Link href={`/loans/${firstActiveLoanId}`}>Repay loan</Link>
+                  </Button>
+                ) : (
+                  <Button variant="secondary" className="rounded-full px-6" asChild>
+                    <Link href="/earn">Deposit to earn</Link>
+                  </Button>
+                )}
+                {hasActiveLoan ? (
+                  <Button variant="secondary" className="rounded-full px-6" asChild>
+                    <Link href="/loans">All loans</Link>
+                  </Button>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+
+        <section className="reveal-section reveal-d-2 grid gap-3 sm:grid-cols-3">
+          <SnapshotMetric
+            icon={<Lock className="h-4 w-4" strokeWidth={1.75} />}
+            label="Locked as collateral"
+            tip={PORTFOLIO_COPY.locked}
+            value={<Money variant="stat" atomic={lockedFloorDisplay} />}
+            hint={
+              hasVaultCollateral
+                ? `${vaultCollateral.marketCount} market${vaultCollateral.marketCount === 1 ? '' : 's'} in vault`
+                : positionCount > 0
+                  ? `${positionCount} market${positionCount === 1 ? '' : 's'}`
+                  : undefined
+            }
+          />
+          <SnapshotMetric
+            icon={<Calendar className="h-4 w-4" strokeWidth={1.75} />}
+            label="You owe"
+            tip={PORTFOLIO_COPY.debt}
+            value={
+              hasActiveLoan ? (
+                <Money variant="stat" atomic={loanTotals.outstandingAtomic} />
+              ) : (
+                <span className="text-base font-medium text-[var(--text-muted)]">No loans</span>
+              )
+            }
+            hint={
+              hasActiveLoan
+                ? `${loanTotals.count} active · due ${new Date(activeLoans[0]!.maturityTs * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                : undefined
+            }
+          />
+          <SnapshotMetric
+            icon={<HandCoins className="h-4 w-4" strokeWidth={1.75} />}
+            label="Lending earnings"
+            tip="Yield from USDC deposited in RelayLendingPool — accrues via rlUSDC exchange rate."
+            value={
+              hasLenderPosition ? (
+                !lender.data!.indexerSynced ? (
+                  <span className="text-base font-medium text-[var(--text-muted)]">Syncing…</span>
+                ) : (
+                  <Money variant="stat" atomic={lender.data!.yieldEarned.toAtomic()} />
+                )
+              ) : (
+                <span className="text-base font-medium text-[var(--text-muted)]">—</span>
+              )
+            }
+            hint={hasLenderPosition ? `${spotApyPct}% pool APY` : 'Deposit on Earn'}
+          />
+        </section>
+
+        <section className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-2">
+          <Card className={surfacePremium}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                Open loans
+                <InfoTip
+                  label="Open loans"
+                  content="USDC borrowed against your collateral. Tap a row to view details or repay."
+                />
+              </CardTitle>
+              {activeLoans.length > 0 || pendingOpens.length > 0 ? (
+                <Badge
+                  variant="default"
+                  className="rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
+                >
+                  {activeLoans.length > 0 ? `${activeLoans.length} open` : null}
+                  {pendingOpens.length > 0
+                    ? `${activeLoans.length > 0 ? ' · ' : ''}${pendingOpens.length} confirming`
+                    : null}
+                </Badge>
+              ) : null}
+            </CardHeader>
+            <CardContent className="px-5 pb-5 pt-4">
+              <PendingOpenBanner items={pendingOpens} />
+              {activeLoans.length === 0 && pendingOpens.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_10%,transparent)] px-5 py-10 text-center text-sm text-[var(--text-muted)]">
+                  No open loans.{' '}
+                  {canBorrowNow ? (
+                    <Link href="/borrow" className="text-[var(--text)] underline-offset-4 hover:underline">
+                      Borrow against your positions →
+                    </Link>
                   ) : (
-                    <Money variant="display" atomic={lender.data!.costBasis.toAtomic()} />
-                  )
+                    'Mint positions on the faucet to get started.'
+                  )}
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+                  {activeLoans.map((loan) => (
+                    <li key={loan.loanId}>
+                      <Link
+                        href={`/loans/${loan.loanId}`}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_65%,transparent)]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[var(--text)]">Loan</p>
+                          <p className="text-xs text-[var(--text-faint)]">
+                            Due{' '}
+                            {new Date(loan.maturityTs * 1000).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </p>
+                        </div>
+                        <Money variant="stat" atomic={loan.principalAtomic} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className={surfacePremium}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                <Landmark className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
+                Pool
+                <InfoTip label="Lending pool" content={PORTFOLIO_COPY.pool} />
+              </CardTitle>
+              <Button variant="ghost" size="sm" className="h-8 rounded-full px-3 text-xs" asChild>
+                <Link href="/earn">Earn →</Link>
+              </Button>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-4 px-5 pb-5 pt-4">
+              <InlineGlance
+                label="Total deposits"
+                value={<Money variant="stat" atomic={stats.data?.totalDepositsAtomic} />}
+              />
+              <InlineGlance
+                label="Utilisation"
+                tip="Share of lender capital currently deployed to borrowers."
+                value={
+                  <span className="text-base font-medium tabular-nums text-[var(--green)]">
+                    {utilPct}%
+                  </span>
                 }
               />
-              <DetailStat
+              <InlineGlance
+                label="Lender APY"
+                tip="Current tier rate from RelayLendingPool — rises as utilisation increases."
+                value={
+                  <span className="text-base font-medium tabular-nums text-[var(--green)]">
+                    {spotApyPct}%
+                  </span>
+                }
+              />
+              <InlineGlance
+                label="Your markets"
+                tip="Combined floor + risk value across wallet and vault."
+                value={
+                  <Money
+                    variant="stat"
+                    atomic={hasActiveLoan ? totalEconomicAtomic : walletBorrowable}
+                  />
+                }
+              />
+            </CardContent>
+          </Card>
+        </section>
+
+        <section className="reveal-section reveal-d-4 flex flex-wrap items-center gap-2">
+          <Button size="sm" className="rounded-full px-5" asChild>
+            <Link href="/borrow">Borrow</Link>
+          </Button>
+          <Button variant="secondary" size="sm" className="rounded-full px-5" asChild>
+            <Link href="/earn">Earn</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/faucet">Faucet</Link>
+          </Button>
+          <span className="hidden text-[var(--text-faint)] sm:inline">·</span>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/kalshi">Kalshi</Link>
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-full px-4 text-[var(--text-muted)]" asChild>
+            <Link href="/rewards">Rewards</Link>
+          </Button>
+        </section>
+
+        {hasLenderPosition ? (
+          <Card className={`reveal-section reveal-d-5 ${surfacePremium}`}>
+            <CardHeader className="flex flex-row items-center justify-between border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                Your lending deposit
+                <InfoTip
+                  label="Lending deposit"
+                  content="USDC in RelayLendingPool. You hold rlUSDC; yield accrues through the exchange rate."
+                />
+              </CardTitle>
+              <Button variant="secondary" size="sm" className="rounded-full px-4" asChild>
+                <Link href="/earn/positions">Manage</Link>
+              </Button>
+            </CardHeader>
+            <CardContent className="grid gap-5 px-5 py-5 sm:grid-cols-3">
+              <InlineGlance
                 label="Current value"
                 value={
-                  <Money variant="display" accent atomic={lender.data!.currentValue.toAtomic()} />
+                  <Money variant="stat" accent atomic={lender.data!.currentValue.toAtomic()} />
                 }
               />
-              <DetailStat
+              <InlineGlance
                 label="Yield earned"
                 value={
                   !lender.data!.indexerSynced ? (
-                    <span className="font-mono text-[var(--text-muted)]">—</span>
+                    <span className="text-base font-medium text-[var(--text-muted)]">—</span>
                   ) : (
-                    <Money variant="display" atomic={lender.data!.yieldEarned.toAtomic()} />
+                    <Money variant="stat" atomic={lender.data!.yieldEarned.toAtomic()} />
                   )
                 }
               />
-              <div className="rounded-2xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
-                <p className="eyebrow">rlUSDC balance</p>
-                <div className="mt-2">
+              <InlineGlance
+                label="rlUSDC balance"
+                value={
                   <Money
-                    variant="display"
+                    variant="stat"
                     atomic={lender.data!.rlUsdcBalance.toAtomic()}
                     symbol="rlUSDC"
                   />
-                </div>
-                <p className="mt-3 font-mono text-[11px] text-[var(--text-faint)]">
-                  Exchange rate: {lender.data!.exchangeRate}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <p className="py-4 text-center text-sm text-[var(--text-muted)]">
-              No lender deposits yet.{' '}
-              <Link
-                href="/earn"
-                className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
-              >
-                Open a lending position →
-              </Link>
-            </p>
-          )}
-        </CardContent>
-      </Card>
+                }
+              />
+            </CardContent>
+          </Card>
+        ) : null}
 
-      {/* Position legs */}
-      <Card className={`reveal-section reveal-d-6 ${surfacePremium} overflow-hidden`}>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-5">
-          <CardTitle className="text-lg font-semibold tracking-tight">Position legs</CardTitle>
-          <span className="font-mono text-[11px] text-[var(--text-faint)]">
-            {portfolio.data?.legs.length ?? 0} in wallet
-            {vaultLegRows.length > 0 ? ` · ${vaultLegRows.length} in vault` : ''} · policy v
-            {portfolio.data?.policyVersion}
-          </span>
-        </CardHeader>
-        <CardContent className="px-0 pb-0 pt-0">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead>
-                <tr className="eyebrow border-b border-[var(--line)] bg-[var(--surface)] text-left">
-                  <th className="px-6 py-4 font-medium">Market</th>
-                  <th className="px-6 py-4 text-right font-medium">YES</th>
-                  <th className="px-6 py-4 text-right font-medium">NO</th>
-                  <th className="px-6 py-4 text-right font-medium">Floor</th>
-                  <th className="px-6 py-4 text-right font-medium">Residual</th>
-                  <th className="px-6 py-4 text-right font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {portfolio.data?.legs.map((leg, i) => (
-                  <tr
-                    key={leg.conditionId + String(i)}
-                    className="border-t border-[var(--line)] transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]"
-                  >
-                    <td className="px-6 py-5">
-                      <div className="font-medium leading-snug text-[var(--text)]">
-                        {leg.marketTitle || 'Untitled market'}
-                      </div>
-                      <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
-                        {leg.conditionId.slice(0, 18)}…
-                      </div>
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.yesBalanceAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.noBalanceAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono text-[var(--green)]">
-                      <Money atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.residualAtomic} symbol="" decimals={2} />
-                      {leg.residualSide !== 'NONE' && (
-                        <span className="ml-1 text-[11px] text-[var(--text-faint)]">
-                          {leg.residualSide}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-5 text-right">
-                      {leg.isAllowlisted ? (
-                        <Badge variant="success" className="rounded-full">
-                          Allowlisted
-                        </Badge>
-                      ) : (
-                        <Badge variant="warning" className="rounded-full">
-                          {leg.unsupportedReason || 'Unsupported'}
-                        </Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {vaultLegRows.map((leg) => (
-                  <tr
-                    key={`${leg.loanId}-${leg.conditionId}`}
-                    className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
-                  >
-                    <td className="px-6 py-5">
-                      <div className="font-medium text-[var(--text)]">
-                        {leg.marketTitle || 'Loan collateral'}
-                      </div>
-                      <div className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">
-                        <Link
-                          href={`/loans/${leg.loanId}`}
-                          className="text-[var(--blue)] hover:underline"
+        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} overflow-hidden rounded-2xl`}>
+            <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+              <span className="flex items-center gap-2 text-base font-medium text-[var(--text)]">
+                <LayoutGrid className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
+                Markets & collateral
+                <InfoTip label="Markets" content={PORTFOLIO_COPY.positions} />
+                <Badge
+                  variant="default"
+                  className="ml-1 rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
+                >
+                  {portfolio.data?.legs.length ?? 0} wallet
+                  {vaultLegRows.length > 0 ? ` · ${vaultLegRows.length} vault` : ''}
+                </Badge>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--line)] bg-[var(--surface)] text-left text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+                        <th className="px-5 py-3">Market</th>
+                        <th className="px-5 py-3 text-right">Floor</th>
+                        <th className="px-5 py-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {portfolio.data?.legs.map((leg, i) => (
+                        <tr
+                          key={leg.conditionId + String(i)}
+                          className="border-t border-[var(--line)]"
                         >
-                          View loan
-                        </Link>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.yesQtyAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.noQtyAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono text-[var(--green)]">
-                      <Money atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right font-mono">
-                      <Money atomic={leg.residualAtomic} symbol="" decimals={2} />
-                    </td>
-                    <td className="px-6 py-5 text-right">
-                      <Badge className="rounded-full">Locked in vault</Badge>
-                    </td>
-                  </tr>
-                ))}
-                {portfolio.data &&
-                  portfolio.data.legs.length === 0 &&
-                  vaultLegRows.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="p-12 text-center">
-                        <p className="text-[var(--text-muted)]">
-                          No Polymarket positions found for this wallet.
-                        </p>
-                        <div className="mt-5 flex flex-wrap justify-center gap-3">
-                          <Link href="/faucet">
-                            <Button className="rounded-full">Get test positions →</Button>
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                          <td className="px-5 py-4">
+                            <div className="text-sm font-medium text-[var(--text)]">
+                              {leg.marketTitle || 'Untitled market'}
+                            </div>
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <Money variant="stat" atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            {leg.isAllowlisted ? (
+                              <Badge
+                                variant="success"
+                                className="rounded-full font-normal normal-case tracking-normal"
+                              >
+                                Ready
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="warning"
+                                className="rounded-full font-normal normal-case tracking-normal"
+                              >
+                                Unsupported
+                              </Badge>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      {vaultLegRows.map((leg) => (
+                        <tr
+                          key={`${leg.loanId}-${leg.conditionId}`}
+                          className="border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--blue)_4%,transparent)]"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="text-sm font-medium text-[var(--text)]">
+                              {leg.marketTitle || 'Loan collateral'}
+                            </div>
+                            <Link
+                              href={`/loans/${leg.loanId}`}
+                              className="text-xs text-[var(--blue)] underline-offset-4 hover:underline"
+                            >
+                              View loan
+                            </Link>
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <Money variant="stat" atomic={leg.floorPairsAtomic} symbol="" decimals={2} />
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <Badge className="rounded-full font-normal normal-case tracking-normal">
+                              In vault
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                      {portfolio.data &&
+                        portfolio.data.legs.length === 0 &&
+                        vaultLegRows.length === 0 && (
+                          <tr>
+                            <td colSpan={3} className="p-10 text-center text-sm text-[var(--text-muted)]">
+                              No positions yet.{' '}
+                              <Link href="/faucet" className="text-[var(--text)] underline-offset-4 hover:underline">
+                                Get test positions →
+                              </Link>
+                            </td>
+                          </tr>
+                        )}
+                    </tbody>
+                  </table>
+                </div>
+            </CollapsibleContent>
+        </Collapsible>
 
-      {/* Floor / risk / unsupported */}
-      <section className="reveal-section reveal-d-6 grid gap-4 md:grid-cols-3">
-        <DetailStat
-          label="Floor (mergeable pairs)"
-          value={
-            <Money
-              variant="display"
-              atomic={sumAtomic([walletFloor, vaultCollateral.floorAtomic])}
-            />
-          }
-          bordered
-        />
-        <DetailStat
-          label="Risk (residual at mark)"
-          value={
-            <Money variant="display" atomic={sumAtomic([walletRisk, vaultCollateral.riskAtomic])} />
-          }
-          bordered
-        />
-        <DetailStat
-          label="Unsupported"
-          value={<Money variant="display" atomic={portfolio.data?.breakdown.unsupportedAtomic} />}
-          bordered
-        />
-      </section>
-
-      <div className="reveal-section reveal-d-6 flex justify-end pt-2">
-        <Link href="/borrow">
-          <Button size="lg" className="rounded-full px-10">
-            Continue to borrow →
-          </Button>
-        </Link>
+        <Collapsible defaultOpen={false} className={`reveal-section reveal-d-6 ${surfacePremium} rounded-2xl`}>
+            <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+              <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
+                Collateral breakdown
+                <InfoTip label="Breakdown" content={PORTFOLIO_COPY.breakdown} />
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 sm:grid-cols-3">
+                <InlineGlance
+                  label="Floor pairs"
+                  value={
+                    <Money
+                      variant="stat"
+                      atomic={sumAtomic([walletFloor, vaultCollateral.floorAtomic])}
+                    />
+                  }
+                />
+                <InlineGlance
+                  label="Risk at mark"
+                  value={
+                    <Money
+                      variant="stat"
+                      atomic={sumAtomic([walletRisk, vaultCollateral.riskAtomic])}
+                    />
+                  }
+                />
+                <InlineGlance
+                  label="Unsupported"
+                  value={
+                    <Money variant="stat" atomic={portfolio.data?.breakdown.unsupportedAtomic} />
+                  }
+                />
+              </div>
+            </CollapsibleContent>
+        </Collapsible>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
 
-function DashboardMetric({
+function SnapshotMetric({
   icon,
   label,
+  tip,
   value,
-  sub,
+  hint,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
-  value: React.ReactNode;
-  /** Optional — omit when there is nothing factual to add under the headline figure */
-  sub?: React.ReactNode;
+  tip: string;
+  value: ReactNode;
+  hint?: string;
 }) {
-  const subClass =
-    typeof sub === 'string'
-      ? 'text-[13px] font-medium tracking-tight text-[var(--green)]'
-      : 'text-[13px] leading-relaxed text-[var(--text-muted)]';
-
   return (
     <Card className={surfacePremium}>
-      <CardContent className="p-6">
-        <div className="flex gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
+      <CardContent className="p-4">
+        <div className="flex gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface)] text-[var(--text-faint)] ring-1 ring-[color-mix(in_srgb,var(--text)_6%,transparent)]">
             {icon}
           </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <p className="eyebrow leading-none">{label}</p>
-            <div className="min-h-[2.5rem]">{value}</div>
-            {sub ? <p className={subClass}>{sub}</p> : null}
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+              {label}
+              <InfoTip label={label} content={tip} />
+            </p>
+            <div className="tabular-nums">{value}</div>
+            {hint ? <p className="text-[11px] text-[var(--text-faint)]">{hint}</p> : null}
           </div>
         </div>
       </CardContent>
@@ -727,36 +732,22 @@ function DashboardMetric({
   );
 }
 
-function PulseStat({ label, value }: { label: string; value: React.ReactNode }) {
+function InlineGlance({
+  label,
+  tip,
+  value,
+}: {
+  label: string;
+  tip?: string;
+  value: ReactNode;
+}) {
   return (
-    <div className="min-w-0 space-y-2">
-      <p className="eyebrow">{label}</p>
+    <div className="min-w-0 space-y-1">
+      <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+        {label}
+        {tip ? <InfoTip label={label} content={tip} /> : null}
+      </p>
       <div className="tabular-nums">{value}</div>
     </div>
   );
-}
-
-function DetailStat({
-  label,
-  value,
-  bordered,
-}: {
-  label: string;
-  value: React.ReactNode;
-  bordered?: boolean;
-}) {
-  const inner = (
-    <>
-      <p className="eyebrow">{label}</p>
-      <div className="mt-3">{value}</div>
-    </>
-  );
-  if (bordered) {
-    return (
-      <Card className={surfacePremium}>
-        <CardContent className="p-6">{inner}</CardContent>
-      </Card>
-    );
-  }
-  return <div>{inner}</div>;
 }
