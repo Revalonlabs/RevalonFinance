@@ -156,12 +156,22 @@ export function useTxFlow(): TxFlowResult {
           store().setStatus(txId, 'submitted', { stepLabel: step.label });
           markTxPhase(opts.action.kind, txId, 'submitted');
 
-          const receipt = await publicClient.waitForTransactionReceipt({
-            hash,
-            confirmations: step.confirmations ?? 1,
-            pollingInterval: 1_500,
-            timeout: 120_000,
-          });
+          let receipt;
+          try {
+            receipt = await publicClient.waitForTransactionReceipt({
+              hash,
+              confirmations: step.confirmations ?? 1,
+              pollingInterval: 1_500,
+              timeout: 120_000,
+            });
+          } catch {
+            // Amoy RPC can lag behind waitForTransactionReceipt — fall back to a
+            // direct receipt read before surfacing a timeout to the user.
+            receipt = await publicClient.getTransactionReceipt({ hash });
+            if (!receipt) {
+              throw new Error(`Transaction confirmation timeout (${hash})`);
+            }
+          }
           store().setStatus(txId, 'mined', {
             stepLabel: step.label,
             blockNumber: Number(receipt.blockNumber),
@@ -177,11 +187,7 @@ export function useTxFlow(): TxFlowResult {
         store().setStatus(txId, 'confirmed');
         markTxPhase(opts.action.kind, txId, 'confirmed');
         markTxComplete(opts.action.kind, txId, 'confirmed');
-
-        // Clear the drawer chip after a short success beat.
-        window.setTimeout(() => {
-          useTxStore.getState().dismiss(txId);
-        }, 4_000);
+        useTxStore.getState().dismiss(txId);
 
         // Invalidate downstream consumers — the realtime stream often beats
         // these but the manual invalidation guarantees consistency.

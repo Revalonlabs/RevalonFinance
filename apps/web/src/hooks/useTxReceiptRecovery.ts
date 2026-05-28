@@ -15,26 +15,33 @@ export function useTxReceiptRecovery() {
   const pending = useTxStore(useShallow(selectPendingTxs));
   const setStatus = useTxStore((s) => s.setStatus);
   const fail = useTxStore((s) => s.fail);
+  const dismiss = useTxStore((s) => s.dismiss);
 
   useEffect(() => {
     if (!publicClient) return;
 
-    const stuck = pending.filter((t) => t.status === 'submitted' && t.hashes.length > 0);
-    if (stuck.length === 0) return;
-
     let cancelled = false;
 
-    void (async () => {
+    const poll = async () => {
+      if (cancelled) return;
+
+      const stuck = Object.values(useTxStore.getState().txs).filter(
+        (t) => !t.dismissedAt && t.status === 'submitted' && t.hashes.length > 0,
+      );
+      if (stuck.length === 0) return;
+
       for (const tx of stuck) {
         const hash = tx.hashes[tx.hashes.length - 1]!;
         try {
           const receipt = await publicClient.getTransactionReceipt({ hash });
           if (cancelled || !receipt) continue;
+
+          const current = useTxStore.getState().txs[tx.id];
+          if (!current || current.status !== 'submitted') continue;
+
           if (receipt.status === 'success') {
             setStatus(tx.id, 'confirmed', { blockNumber: Number(receipt.blockNumber) });
-            window.setTimeout(() => {
-              useTxStore.getState().dismiss(tx.id);
-            }, 4_000);
+            dismiss(tx.id);
           } else {
             fail(tx.id, {
               code: 'REVERTED',
@@ -45,10 +52,14 @@ export function useTxReceiptRecovery() {
           /* still pending on chain */
         }
       }
-    })();
+    };
+
+    void poll();
+    const intervalId = window.setInterval(poll, 1_500);
 
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
     };
-  }, [pending, publicClient, setStatus, fail]);
+  }, [pending, publicClient, setStatus, fail, dismiss]);
 }
