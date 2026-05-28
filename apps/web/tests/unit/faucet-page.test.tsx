@@ -102,7 +102,7 @@ describe('Faucet page', () => {
       screen.getByRole('heading', { name: /Step 1 — Get your test stablecoins/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: /Step 2 — Mint mock Polymarket positions/i }),
+      screen.getByRole('heading', { name: /Step 2 — Mint mock positions/i }),
     ).toBeInTheDocument();
   });
 

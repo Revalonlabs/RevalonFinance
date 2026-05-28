@@ -24,7 +24,7 @@ describe('analytics — dataLayer + gtag plumbing', () => {
     track.faucetClaimRequested({ wallet_prefix: '0x1234abcd' });
     track.faucetClaimSucceeded({
       wallet_prefix: '0x1234abcd',
-      markets_count: 3,
+      positions_count: 3,
       tx_count: 4,
     });
     track.faucetClaimFailed({ wallet_prefix: '0x1234abcd', message: 'cooldown' });
@@ -42,7 +42,7 @@ describe('analytics — dataLayer + gtag plumbing', () => {
     ]);
 
     const succeeded = dl.find((e) => e.event === 'faucet_claim_succeeded');
-    expect(succeeded?.markets_count).toBe(3);
+    expect(succeeded?.positions_count).toBe(3);
     expect(succeeded?.tx_count).toBe(4);
   });
 
