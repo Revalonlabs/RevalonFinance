@@ -9,7 +9,13 @@
  * row — proving the render loop is broken and the selector is stable.
  */
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('wagmi', () => ({
+  usePublicClient: () => ({
+    getTransactionReceipt: vi.fn().mockRejectedValue(new Error('not mined')),
+  }),
+}));
 
 import { TxDrawer } from '@/components/tx/TxDrawer';
 import { useTxStore } from '@/lib/tx/store';
@@ -56,7 +62,7 @@ describe('<TxDrawer />', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/^submitted$/i)).toBeInTheDocument();
+      expect(screen.getByText(/confirming/i)).toBeInTheDocument();
     });
   });
 });

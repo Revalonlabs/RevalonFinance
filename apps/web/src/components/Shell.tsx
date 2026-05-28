@@ -36,10 +36,17 @@ function isActive(pathname: string | null, href: string): boolean {
 
 function navPillClass(active: boolean) {
   return clsx(
-    'rounded-full px-3 py-1.5 text-sm font-medium tracking-tight transition-[color,background-color,box-shadow] duration-200',
+    'shell-nav-link rounded-full px-3 py-1.5 transition-[color,background-color,box-shadow] duration-200',
     active
-      ? 'bg-[var(--surface)] text-[var(--text)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]'
-      : 'text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-[var(--text)]',
+      ? 'shell-nav-link--active bg-[var(--surface)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]'
+      : 'hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]',
+  );
+}
+
+function mobileNavLinkClass(active: boolean) {
+  return clsx(
+    'shell-nav-link block px-2 py-3 transition-colors hover:bg-[var(--surface)]',
+    active ? 'shell-nav-link--active' : '',
   );
 }
 
@@ -119,7 +126,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--text)_7%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_82%,transparent)] backdrop-blur-xl backdrop-saturate-150">
+      <header className="shell-chrome sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--text)_7%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_82%,transparent)] backdrop-blur-xl backdrop-saturate-150">
         <div
           className={clsx(
             chromeContentMax,
@@ -128,20 +135,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         >
           <Link
             href="/portfolio"
-            className="group shrink-0 rounded-lg px-0.5 py-1 outline-none transition-opacity hover:opacity-[0.92] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)]"
+            className="shell-logo shrink-0 rounded-lg px-0.5 py-1 outline-none transition-opacity hover:opacity-[0.92] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)]"
             aria-label="Revalon Finance home"
           >
-            <span
-              className="flex min-w-0 items-baseline gap-1.5 sm:gap-2 [font-family:var(--font-syne),var(--font-epilogue),system-ui,sans-serif]"
-              aria-hidden
-            >
-              <span className="truncate text-[17px] font-extrabold leading-none tracking-[-0.04em] text-black sm:text-[18px] dark:text-white">
-                Revalon
-              </span>
-              <span className="truncate text-[11px] font-medium uppercase leading-none tracking-[0.2em] text-[var(--text-muted)] sm:text-[12px]">
-                Finance
-              </span>
-            </span>
+            Revalon<sup>Finance</sup>
           </Link>
 
           <nav
@@ -185,10 +182,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </SheetTrigger>
             <SheetContent
               side="right"
-              className="flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
+              className="shell-chrome flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
             >
               <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
-                <SheetTitle className="text-base">Menu</SheetTitle>
+                <SheetTitle className="shell-chrome-menu-label">Menu</SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col py-2" aria-label="Mobile">
                 {[
@@ -202,7 +199,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       href={n.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2 py-3 text-sm font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--text)]"
+                      className="shell-nav-link block px-2 py-3 transition-colors hover:bg-[var(--surface)]"
                       onClick={() => setMobileOpen(false)}
                     >
                       {n.label}
@@ -211,12 +208,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={n.href}
                       href={n.href}
-                      className={clsx(
-                        'px-2 py-3 text-sm font-medium transition-colors hover:bg-[var(--surface)]',
-                        isActive(pathname, n.href)
-                          ? 'text-[var(--text)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text)]',
-                      )}
+                      className={mobileNavLinkClass(isActive(pathname, n.href))}
                       onClick={() => setMobileOpen(false)}
                     >
                       {n.label}
@@ -241,7 +233,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     className={clsx(
-                      'flex cursor-pointer items-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[var(--surface)] px-3 py-1.5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]',
+                      'shell-chrome-btn flex cursor-pointer items-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[var(--surface)] px-3 py-1.5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]',
                       'outline-none',
                     )}
                     {...accountMenu.triggerHoverProps}
@@ -249,8 +241,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     <Wallet className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden />
                     <span
                       className={clsx(
-                        'max-w-[10rem] truncate text-xs text-[var(--text)]',
-                        accountLabelMono ? 'mono' : 'font-medium tracking-tight',
+                        'max-w-[10rem] truncate text-[10px] tracking-[0.08em]',
+                        accountLabelMono
+                          ? 'shell-chrome-mono normal-case'
+                          : 'uppercase text-[var(--text)]',
                       )}
                     >
                       {accountLabel}
@@ -264,34 +258,36 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuContent
                   align="end"
                   sideOffset={2}
-                  className="min-w-[12rem]"
+                  className="shell-chrome min-w-[12rem]"
                   {...accountMenu.contentHoverProps}
                 >
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="shell-dropdown-item">
                     <Link
                       href="/loans"
-                      className={isActive(pathname, '/loans') ? 'text-[var(--text)]' : ''}
+                      className={isActive(pathname, '/loans') ? 'shell-nav-link--active' : ''}
                     >
                       <FileText className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
                       Your loans
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="shell-dropdown-item">
                     <Link
                       href="/settings"
-                      className={isActive(pathname, '/settings') ? 'text-[var(--text)]' : ''}
+                      className={isActive(pathname, '/settings') ? 'shell-nav-link--active' : ''}
                     >
                       <Settings className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
                       Settings
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild className="shell-dropdown-item">
                     <Link href="/rewards" className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#ef9f27]/60 bg-[#faeeda] px-2 py-0.5 text-[11px] font-medium text-[#633806]">
+                      <span className="shell-chrome-mono inline-flex items-center gap-1 rounded-full border border-[#ef9f27]/60 bg-[#faeeda] px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-[#633806]">
                         <Gem className="h-3 w-3" />
                         Gold
                       </span>
-                      <span className="text-[var(--text-muted)]">Rewards & tier</span>
+                      <span className="shell-nav-link normal-case tracking-[0.08em]">
+                        Rewards & tier
+                      </span>
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -299,12 +295,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     disabled
                     className="cursor-default opacity-100 focus:bg-transparent"
                   >
-                    <span className="mono text-[10px] leading-relaxed text-[var(--text-faint)]">
+                    <span className="shell-chrome-mono text-[9px] leading-relaxed tracking-[0.08em] text-[var(--text-faint)]">
                       Polygon · Amoy testnet
                     </span>
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    className="font-mono text-xs"
+                    className="shell-dropdown-item shell-chrome-btn cursor-pointer"
                     onSelect={(e) => {
                       e.preventDefault();
                       logout();
@@ -321,7 +317,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 variant="default"
                 size="sm"
                 disabled={!ready}
-                className="rounded-full px-4 text-sm"
+                className="shell-chrome-btn rounded-full px-4"
               >
                 <LogIn className="mr-1.5 h-3.5 w-3.5" />
                 Connect
@@ -337,14 +333,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <FinancialErrorBoundary context="route-root">{children}</FinancialErrorBoundary>
       </main>
 
-      <footer className="mt-12 border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)]">
-        <div
-          className={clsx(
-            chromeContentMax,
-            'mx-auto px-4 py-6 text-xs text-[var(--text-faint)] md:px-6',
-          )}
-        >
-          <span>© Revalon Finance — Floor-aware lending</span>
+      <footer className="shell-chrome mt-12 border-t border-[color-mix(in_srgb,var(--text)_7%,transparent)]">
+        <div className={clsx(chromeContentMax, 'mx-auto px-4 py-6 md:px-6')}>
+          <span className="shell-footer-copy">© Revalon Finance — Floor-aware lending</span>
         </div>
       </footer>
     </div>

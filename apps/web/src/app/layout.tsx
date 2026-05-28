@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { DM_Mono, Epilogue, Syne } from 'next/font/google';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
 import Script from 'next/script';
 import './globals.css';
 import { Providers } from './providers';
@@ -168,7 +170,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${epilogue.variable} ${dmMono.variable} ${syne.variable}`}
+      className={`${epilogue.variable} ${dmMono.variable} ${syne.variable} ${GeistSans.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
       <head>

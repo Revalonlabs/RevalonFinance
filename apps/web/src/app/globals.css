@@ -75,6 +75,116 @@ h4 {
   font-size: 11px;
 }
 
+/* Navbar wordmark — matches Desktop/revalonfinance ConceptNav (.concept-logo) */
+.shell-logo {
+  font-family: var(--font-geist-sans), 'Geist', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 4px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #141210;
+  text-decoration: none;
+}
+
+.shell-logo sup {
+  margin-left: 4px;
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-transform: none;
+  vertical-align: super;
+  color: rgba(20, 18, 16, 0.4);
+}
+
+[data-theme='dark'] .shell-logo {
+  color: #e2ddd6;
+}
+
+[data-theme='dark'] .shell-logo sup {
+  color: rgba(226, 221, 214, 0.35);
+}
+
+/* Shell chrome — Geist typography for navbar + footer (ConceptNav / concept-footer) */
+.shell-chrome {
+  font-family: var(--font-geist-sans), 'Geist', system-ui, sans-serif;
+  font-weight: 400;
+}
+
+.shell-nav-link {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 2.5px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: rgba(20, 18, 16, 0.72);
+  text-decoration: none;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+
+.shell-nav-link:hover {
+  color: #141210;
+}
+
+.shell-nav-link--active {
+  color: #141210;
+}
+
+[data-theme='dark'] .shell-nav-link {
+  color: rgba(248, 244, 238, 0.88);
+}
+
+[data-theme='dark'] .shell-nav-link:hover,
+[data-theme='dark'] .shell-nav-link--active {
+  color: #f8f4ee;
+}
+
+.shell-chrome-mono {
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.shell-chrome-btn {
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.shell-chrome-menu-label {
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.shell-footer-copy {
+  font-family: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  color: rgba(20, 18, 16, 0.45);
+}
+
+[data-theme='dark'] .shell-footer-copy {
+  color: rgba(226, 221, 214, 0.35);
+}
+
+.shell-dropdown-item {
+  font-family: var(--font-geist-sans), 'Geist', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--blue) 35%, transparent);
   color: var(--text);
