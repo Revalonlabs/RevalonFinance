@@ -7,6 +7,7 @@ import { getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 
 const PUBLIC_PREFIXES = ['/beta', '/api', '/_next', '/favicon', '/robots', '/sitemap'];
+const VERIFIED_TOKEN_KEY = 'revalon_beta_verified_token';
 
 function isPublicPath(pathname: string | null): boolean {
   if (!pathname) return true;
@@ -28,13 +29,30 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Avoid blocking every navigation: once a token is verified in this browser
+    // session, trust it until it changes (or the backend rejects it later).
+    if (typeof window !== 'undefined' && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token) {
+      setVerified(true);
+      return;
+    }
+
     let cancelled = false;
     (async () => {
       try {
         await Invites.verifyBetaToken(getClient(), token);
-        if (!cancelled) setVerified(true);
+        if (!cancelled) {
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem(VERIFIED_TOKEN_KEY, token);
+          }
+          setVerified(true);
+        }
       } catch {
-        if (!cancelled) router.replace('/beta');
+        if (!cancelled) {
+          if (typeof window !== 'undefined') {
+            sessionStorage.removeItem(VERIFIED_TOKEN_KEY);
+          }
+          router.replace('/beta');
+        }
       }
     })();
     return () => {
