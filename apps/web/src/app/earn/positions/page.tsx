@@ -62,7 +62,7 @@ export default function EarnPositionsPage() {
         <section className="reveal-section reveal-d-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Stat
             label="rlUSDC balance"
-            value={<Money atomic={pos.data.rlUsdcBalance.toAtomic()} symbol="rlUSDC" />}
+            value={<Money variant="stat" atomic={pos.data.rlUsdcBalance.toAtomic()} symbol="rlUSDC" />}
           />
           <Stat
             label="Cost basis"
@@ -70,13 +70,13 @@ export default function EarnPositionsPage() {
               !pos.data.indexerSynced ? (
                 <UnknownStat hint="indexer rebuilding" />
               ) : (
-                <Money atomic={pos.data.costBasis.toAtomic()} />
+                <Money variant="stat" atomic={pos.data.costBasis.toAtomic()} />
               )
             }
           />
           <Stat
             label="Current value"
-            value={<Money accent atomic={pos.data.currentValue.toAtomic()} />}
+            value={<Money variant="stat" accent atomic={pos.data.currentValue.toAtomic()} />}
           />
           <Stat
             label="Yield earned"
@@ -84,7 +84,7 @@ export default function EarnPositionsPage() {
               !pos.data.indexerSynced ? (
                 <UnknownStat hint="indexer rebuilding" />
               ) : (
-                <Money atomic={pos.data.yieldEarned.toAtomic()} />
+                <Money variant="stat" atomic={pos.data.yieldEarned.toAtomic()} />
               )
             }
           />
@@ -126,7 +126,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
     <Card className={surfacePremium}>
       <CardContent className="p-6">
         <p className="eyebrow">{label}</p>
-        <div className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text)]">{value}</div>
+        <div className="mt-3 tabular-nums">{value}</div>
       </CardContent>
     </Card>
   );

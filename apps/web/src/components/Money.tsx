@@ -21,7 +21,7 @@ export function Money({
   className?: string;
   symbolClassName?: string;
   decimals?: number;
-  variant?: 'default' | 'display';
+  variant?: 'default' | 'display' | 'stat';
   accent?: boolean;
   /** Count-up animation for display figures (respects prefers-reduced-motion). */
   animate?: boolean;
@@ -31,19 +31,26 @@ export function Money({
   const numberClass =
     variant === 'display'
       ? clsx(
-          'font-semibold tabular-nums tracking-tight text-[clamp(1.25rem,2.5vw,1.75rem)]',
+          'font-medium tabular-nums tracking-normal text-[clamp(1.05rem,2vw,1.45rem)]',
           accent ? 'text-[var(--green)]' : 'text-[var(--text)]',
         )
-      : clsx('mono', accent && 'text-[var(--green)]');
+      : variant === 'stat'
+        ? clsx(
+            'text-base font-medium tabular-nums tracking-normal',
+            accent ? 'text-[var(--green)]' : 'text-[var(--text)]',
+          )
+        : clsx('mono', accent && 'text-[var(--green)]');
 
   const unitClass = clsx(
     variant === 'display'
-      ? 'ml-2 text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-[var(--currency-label)]'
-      : 'ml-1 text-[var(--currency-label)]',
+      ? 'ml-1.5 text-[10px] font-normal uppercase tracking-[0.06em] text-[var(--text-muted)]'
+      : variant === 'stat'
+        ? 'ml-1.5 text-[11px] font-normal text-[var(--text-muted)]'
+        : 'ml-1 text-[var(--currency-label)]',
     symbolClassName,
   );
 
-  if (variant === 'display' && animate) {
+  if ((variant === 'display' || variant === 'stat') && animate) {
     const money = MoneyModel.fromAtomic(atomic);
     return (
       <span className={className}>

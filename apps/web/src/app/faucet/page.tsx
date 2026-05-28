@@ -7,7 +7,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronRight,
-  CircleHelp,
   Clock,
   Droplets,
   ExternalLink,
@@ -25,6 +24,7 @@ import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
 import { toUserMessage } from '@/lib/api-errors';
+import { InfoTip } from '@/components/layout/InfoTip';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
 import { Badge } from '@/components/ui/badge';
@@ -356,34 +356,6 @@ export default function FaucetPage() {
 function MetaHints() {
   return (
     <p className="text-xs text-[var(--text-faint)]">Gas covered by Revalon · 24h claim cooldown</p>
-  );
-}
-
-function InfoTip({
-  content,
-  label,
-  className,
-}: {
-  content: string;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className={clsx(
-            'inline-flex shrink-0 rounded-md p-0.5 text-[var(--text-faint)] outline-none transition-colors hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
-            className,
-          )}
-          aria-label={label}
-        >
-          <CircleHelp className="h-3.5 w-3.5" aria-hidden />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{content}</TooltipContent>
-    </Tooltip>
   );
 }
 

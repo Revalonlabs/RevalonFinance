@@ -212,14 +212,22 @@ function DepositPanel({
         <div className="grid gap-3 border-t border-[var(--line)] pt-6 sm:grid-cols-3">
           <MiniStat
             label="Cost basis"
-            value={<Money atomic={position.costBasisAtomic ?? position.usdcDepositedAtomic} />}
+            value={
+              <Money
+                variant="stat"
+                atomic={position.costBasisAtomic ?? position.usdcDepositedAtomic}
+              />
+            }
           />
           <MiniStat
             label="Current value"
-            value={<Money accent atomic={position.currentUsdcValueAtomic} />}
+            value={<Money variant="stat" accent atomic={position.currentUsdcValueAtomic} />}
             highlight
           />
-          <MiniStat label="Yield earned" value={<Money atomic={position.yieldEarnedAtomic} />} />
+          <MiniStat
+            label="Yield earned"
+            value={<Money variant="stat" atomic={position.yieldEarnedAtomic} />}
+          />
         </div>
       ) : null}
     </div>
@@ -447,7 +455,7 @@ function MiniStat({
       }
     >
       <p className="eyebrow">{label}</p>
-      <div className="mt-2 text-lg font-semibold">{value}</div>
+      <div className="mt-2 tabular-nums">{value}</div>
     </div>
   );
 }

@@ -58,9 +58,20 @@ import {
 } from '@revalon/types';
 import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
-import { configuredChainLabel } from '@/lib/network';
-import { poolZoneLabel } from '@/lib/pool-footnotes';
 import { toUserMessage } from '@/lib/api-errors';
+import { InfoTip } from '@/components/layout/InfoTip';
+import { PageChrome } from '@/components/layout/PageChrome';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { poolZoneLabel } from '@/lib/pool-footnotes';
+
+const BORROW_COPY = {
+  about:
+    'Draw USDC against floor pairs without selling your thesis. Pick principal and term, get a signed quote, then open the loan on-chain in one flow.',
+  activeLoan:
+    'Collateral stays in the vault while the loan is open — your borrow base reads zero until you repay. View the loan to repay or wait until it closes to borrow again.',
+  poolLiquidity:
+    'Live lending pool snapshot from the same feed as Portfolio. Utilisation and APY shift as borrowers draw and repay.',
+} as const;
 
 const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
   { label: '7d', days: 7 },
@@ -195,96 +206,72 @@ export default function BorrowPage() {
   }, [wallet, portfolio.data]);
 
   return (
-    <div className="space-y-8 pb-20">
-      <header className="reveal-section reveal-d-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[var(--text)]">
+    <TooltipProvider delayDuration={200}>
+      <div className="space-y-6 pb-20">
+        <PageChrome
+          className="reveal-section reveal-d-1"
+          icon={
             <HandCoins
-              className="h-8 w-8 shrink-0 text-emerald-300/90"
+              className="h-6 w-6 shrink-0 text-[var(--text-muted)]"
               strokeWidth={1.75}
               aria-hidden
             />
-            Borrow
-          </h1>
-          <p className="mt-1 max-w-2xl text-[var(--text-muted)]">
-            Draw USDC against floor pairs without unwinding your thesis. Choose principal and term,
-            then settle the signed quote on-chain in one flow.
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          {configuredChainLabel()}
-        </span>
-      </header>
+          }
+          title="Borrow"
+          description="USDC against floor pairs — quote, sign, open on-chain."
+          aboutLabel="How borrowing works"
+          aboutContent={BORROW_COPY.about}
+        />
 
-      {activeLoanCount > 0 ? (
-        <section className="reveal-section reveal-d-2">
-          <Card className={surfacePremium}>
-            <CardContent className="space-y-3 px-6 py-5">
-              <p className="text-sm font-medium text-[var(--text)]">
-                You have {activeLoanCount} active loan{activeLoanCount === 1 ? '' : 's'}.
-              </p>
-              <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
-                Collateral is locked in the vault while the loan is open — your wallet borrow base
-                shows zero until you repay. View loan details or repay to borrow again.
-              </p>
-              <div className="flex flex-wrap gap-2">
+        {activeLoanCount > 0 ? (
+          <section className="reveal-section reveal-d-2">
+            <Card className={surfacePremium}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
+                <CardTitle className="flex items-center gap-2 text-base font-medium">
+                  {activeLoanCount} active loan{activeLoanCount === 1 ? '' : 's'}
+                  <InfoTip label="Active loan" content={BORROW_COPY.activeLoan} />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2 pt-4">
                 {firstActiveLoanId ? (
-                  <Button className="h-10 rounded-full px-6" asChild>
-                    <Link href={`/loans/${firstActiveLoanId}`}>View loan & repay</Link>
+                  <Button size="sm" className="rounded-full px-5" asChild>
+                    <Link href={`/loans/${firstActiveLoanId}`}>View & repay</Link>
                   </Button>
                 ) : null}
-                <Button variant="secondary" className="h-10 rounded-full px-6" asChild>
+                <Button variant="secondary" size="sm" className="rounded-full px-5" asChild>
                   <Link href="/loans">All loans</Link>
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </section>
-      ) : null}
+              </CardContent>
+            </Card>
+          </section>
+        ) : null}
 
-      <section className="reveal-section reveal-d-2">
-        <Card className={surfacePremium}>
-          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)] ring-1 ring-[color-mix(in_srgb,var(--text)_8%,transparent)]">
-                <Gauge className="h-5 w-5" strokeWidth={1.75} aria-hidden />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <p className="eyebrow">Pool liquidity</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Live lending pool snapshot — same feed as Portfolio.
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-6 sm:justify-end">
-              <div>
-                <p className="eyebrow">Utilisation</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--green)]">
-                  {utilPct}%
-                </p>
-              </div>
-              <div>
-                <p className="eyebrow">Lender APY</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--green)]">
-                  {apyPct}%
-                </p>
-              </div>
-              <div>
-                <p className="eyebrow">Zone</p>
-                <div className="mt-1">
+        <section className="reveal-section reveal-d-2">
+          <Card className={surfacePremium}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--line)] py-4">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                <Gauge className="h-4 w-4 text-[var(--text-faint)]" aria-hidden />
+                Pool
+                <InfoTip label="Pool liquidity" content={BORROW_COPY.poolLiquidity} />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 px-6 py-4 sm:grid-cols-3">
+              <PoolStat label="Utilisation" value={`${utilPct}%`} accent />
+              <PoolStat label="Lender APY" value={`${apyPct}%`} accent />
+              <PoolStat
+                label="Zone"
+                value={
                   <Badge
                     variant="default"
-                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[11px]"
+                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-mono text-[10px] font-normal normal-case tracking-normal"
                   >
                     {poolZoneLabel(pool.data?.zone)}
                   </Badge>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
+                }
+              />
+            </CardContent>
+          </Card>
+        </section>
 
       <div className="reveal-section reveal-d-3 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card className={surfacePremium}>
@@ -754,6 +741,33 @@ export default function BorrowPage() {
           </DialogHeader>
         </DialogContent>
       </Dialog>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function PoolStat({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: ReactNode;
+  accent?: boolean;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+        {label}
+      </p>
+      <div
+        className={clsx(
+          'text-lg font-semibold tabular-nums',
+          accent ? 'text-[var(--green)]' : 'text-[var(--text)]',
+        )}
+      >
+        {value}
+      </div>
     </div>
   );
 }
