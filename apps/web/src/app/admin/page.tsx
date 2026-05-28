@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import {
   useActiveDriftAlerts,
+  useAllowlistConditions,
   useAuditEvents,
   useCategoryUtilisation,
-  useMarkets,
   useShadowAnalyse,
   useSystemStatus,
   useUpsertMarket,
@@ -22,7 +22,7 @@ import { toUserMessage } from '@/lib/api-errors';
 
 export default function AdminPage() {
   const status = useSystemStatus();
-  const markets = useMarkets();
+  const conditions = useAllowlistConditions();
   const audit = useAuditEvents();
   const upsert = useUpsertMarket();
   const shadow = useShadowAnalyse();
@@ -61,7 +61,9 @@ export default function AdminPage() {
       {isTestnet() ? <TestnetTools loans={adminLoans} /> : null}
 
       {status.error ? <AdminError text={`System status: ${toUserMessage(status.error)}`} /> : null}
-      {markets.error ? <AdminError text={`Markets: ${toUserMessage(markets.error)}`} /> : null}
+      {conditions.error ? (
+        <AdminError text={`Allowlist: ${toUserMessage(conditions.error)}`} />
+      ) : null}
       {audit.error ? <AdminError text={`Audit events: ${toUserMessage(audit.error)}`} /> : null}
 
       <section className="grid md:grid-cols-4 gap-4">
@@ -104,31 +106,33 @@ export default function AdminPage() {
 
       <section className="card">
         <div className="px-5 py-4 border-b border-revalon-line/70 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[var(--text)]">Polymarket markets allowlist</h2>
+          <h2 className="text-lg font-semibold text-[var(--text)]">
+            Polymarket condition allowlist
+          </h2>
           <span className="text-xs text-[var(--text-faint)]">
-            {markets.data?.markets?.length ?? 0} active
+            {conditions.data?.markets?.length ?? 0} active
           </span>
         </div>
         <div className="space-y-2 px-5 pt-4 text-sm text-[var(--text-muted)]">
           <p>
             Portfolio and borrow flows only price CTF positions for{' '}
-            <strong className="text-[var(--text)]">active</strong> markets in this table. After the
-            sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
-            <strong className="text-[var(--text)]">add markets manually</strong> (e.g. for MockCTF
-            test markets on Amoy).
+            <strong className="text-[var(--text)]">active</strong> conditions in this table. After
+            the sync job runs, Predexy-backed titles appear here automatically; you can also{' '}
+            <strong className="text-[var(--text)]">add conditions manually</strong> (e.g. for
+            MockCTF test conditions on Amoy).
           </p>
           <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--text-faint)]">
             <li>
               <strong>Condition ID</strong> — Gnosis Conditional Tokens{' '}
               <span className="mono">prepareCondition</span> hash (bytes32). On Polymarket Gamma,
-              each market exposes <span className="mono">conditionId</span>; see{' '}
+              each condition exposes <span className="mono">conditionId</span>; see{' '}
               <a
                 className="text-[var(--blue)] underline"
                 href="https://docs.polymarket.com/developers/gamma-markets-api/get-markets"
                 target="_blank"
                 rel="noreferrer"
               >
-                Polymarket Gamma API → markets
+                Polymarket Gamma API
               </a>
               .
             </li>
@@ -153,7 +157,7 @@ export default function AdminPage() {
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Market title"
+            placeholder="Condition title"
           />
           <Input
             value={yesId}
@@ -188,12 +192,12 @@ export default function AdminPage() {
               })
             }
           >
-            {upsert.isPending ? 'Saving…' : 'Add / update market'}
+            {upsert.isPending ? 'Saving…' : 'Add / update condition'}
           </Button>
         </div>
         {upsert.error ? (
           <div className="px-5 pb-3">
-            <AdminError text={`Upsert market failed: ${toUserMessage(upsert.error)}`} />
+            <AdminError text={`Upsert condition failed: ${toUserMessage(upsert.error)}`} />
           </div>
         ) : null}
         <div className="overflow-x-auto">
@@ -210,7 +214,7 @@ export default function AdminPage() {
               </tr>
             </thead>
             <tbody>
-              {markets.data?.markets?.map((m) => (
+              {conditions.data?.markets?.map((m) => (
                 <tr key={m.conditionId} className="border-t border-revalon-line/40">
                   <td className="p-4 text-[var(--text)]">{m.title}</td>
                   <td className="p-4 mono text-xs break-all max-w-[140px]">{m.conditionId}</td>
@@ -320,7 +324,7 @@ export default function AdminPage() {
         <h2 className="text-lg font-semibold text-[var(--text)]">Shadow analyse</h2>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Run the underwriting decomposition without writing a quote. Useful for verifying
-          borrowers&apos; positions before whitelisting markets.
+          borrowers&apos; positions before whitelisting conditions.
         </p>
         <div className="mt-4 flex gap-2">
           <Input

@@ -10,9 +10,9 @@ import { useTxFlow } from '@/lib/tx/useTxFlow';
 const MOCK_CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
   '0xa71B9CAa063DA72b67c1f41e54cfd8bbE579B39D') as `0x${string}`;
 
-export function useFaucetMarkets() {
+export function useFaucetConditions() {
   return useQuery({
-    queryKey: ['faucet', 'markets'],
+    queryKey: ['faucet', 'conditions'],
     queryFn: () => Faucet.listMarkets(getClient()),
     staleTime: 60_000,
   });
@@ -38,7 +38,7 @@ export function useClaimFaucet() {
     onSuccess: (receipt, address) => {
       track.faucetClaimSucceeded({
         wallet_prefix: address.slice(0, 10),
-        markets_count: receipt.marketsCount,
+        positions_count: receipt.marketsCount,
         tx_count: receipt.txHashes.length,
       });
       qc.invalidateQueries({ queryKey: ['faucet', 'status', address] });

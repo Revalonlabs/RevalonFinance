@@ -17,7 +17,6 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
 import { useMounted } from '@/hooks/useMounted';
-import { REVALON_MARKETS_URL } from '@/lib/external-urls';
 import { chromeContentMax } from '@/lib/chrome';
 import { RealtimeIndicator } from '@/components/layout/RealtimeIndicator';
 import { FinancialErrorBoundary } from '@/components/FinancialErrorBoundary';
@@ -28,7 +27,6 @@ const NAV_ITEMS: NavLink[] = [
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/borrow', label: 'Borrow' },
   { href: '/earn', label: 'Earn' },
-  { href: REVALON_MARKETS_URL, label: 'Markets', external: true },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {

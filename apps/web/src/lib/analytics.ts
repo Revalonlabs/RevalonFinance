@@ -166,10 +166,14 @@ export const track = {
   faucetClaimRequested(params: { wallet_prefix: string }) {
     push('faucet_claim_requested', params);
   },
-  faucetClaimSucceeded(params: { wallet_prefix: string; markets_count: number; tx_count: number }) {
+  faucetClaimSucceeded(params: {
+    wallet_prefix: string;
+    positions_count: number;
+    tx_count: number;
+  }) {
     push('faucet_claim_succeeded', {
       wallet_prefix: params.wallet_prefix,
-      markets_count: params.markets_count,
+      positions_count: params.positions_count,
       tx_count: params.tx_count,
     });
   },
@@ -181,7 +185,7 @@ export const track = {
   },
 
   /**
-   * Admin / market-allowlist events — surface when admins seed markets so we
+   * Admin / allowlist events — surface when admins seed conditions so we
    * can report market-onboarding velocity to investors.
    */
   marketAllowlisted(params: { source: string; condition_id_prefix: string }) {

@@ -274,8 +274,8 @@ export default function PortfolioView() {
               <span>
                 Wallet is empty —{' '}
                 <span className="text-[var(--text)]">
-                  {vaultCollateral.marketCount} market{vaultCollateral.marketCount === 1 ? '' : 's'}{' '}
-                  locked in vault
+                  {vaultCollateral.marketCount} position
+                  {vaultCollateral.marketCount === 1 ? '' : 's'} locked in vault
                 </span>
                 . Repay to unlock borrow capacity.
               </span>
@@ -310,8 +310,8 @@ export default function PortfolioView() {
           value={<Money variant="display" atomic={lockedFloorDisplay} />}
           sub={
             hasVaultCollateral
-              ? `${vaultCollateral.marketCount} markets in RelayVault · floor pairs + ${formatUSDC(lockedRiskDisplay, { decimals: 0 })} risk`
-              : `${portfolio.data?.legs.length ?? 0} markets · floor pairs`
+              ? `${vaultCollateral.marketCount} positions in RelayVault · floor pairs + ${formatUSDC(lockedRiskDisplay, { decimals: 0 })} risk`
+              : `${portfolio.data?.legs.length ?? 0} positions · floor pairs`
           }
         />
         <DashboardMetric

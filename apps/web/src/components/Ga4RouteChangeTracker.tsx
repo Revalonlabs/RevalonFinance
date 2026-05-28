@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 
 /**
  * SPA route changes for GA4. The layout snippet records the initial page view on full load.
- * Next.js soft navigations (e.g. / → /markets → /arbitrage) fire here so every path counts.
+ * Next.js soft navigations (e.g. / → /portfolio → /borrow) fire here so every path counts.
  */
 
 export function Ga4RouteChangeTracker({ measurementId }: { measurementId: string }) {

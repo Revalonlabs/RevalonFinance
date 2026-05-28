@@ -18,11 +18,11 @@ export function useSystemStatus() {
   });
 }
 
-export function useMarkets() {
+export function useAllowlistConditions() {
   const { authenticated } = usePrivy();
   const hasToken = useHasUsableAccessToken();
   return useQuery({
-    queryKey: ['markets'],
+    queryKey: ['allowlist-conditions'],
     enabled: authenticated && hasToken,
     queryFn: () => Admin.listMarkets(getClient()),
   });
@@ -32,7 +32,7 @@ export function useUpsertMarket() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: MarketAllowlistEntry) => Admin.upsertMarket(getClient(), body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['markets'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['allowlist-conditions'] }),
   });
 }
 

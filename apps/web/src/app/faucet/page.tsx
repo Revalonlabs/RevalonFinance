@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Droplets, ExternalLink } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import {
-  useFaucetMarkets,
+  useFaucetConditions,
   useFaucetStatus,
   useClaimFaucet,
   useMintCtfPositions,
@@ -72,12 +72,12 @@ function useCountdown(deadlineSecs: number | undefined): string {
 export default function FaucetPage() {
   const wallet = useWalletAddress();
   const { ready, authenticated, login } = usePrivy();
-  const markets = useFaucetMarkets();
+  const conditions = useFaucetConditions();
   const status = useFaucetStatus(wallet);
   const claim = useClaimFaucet();
   const mintCtf = useMintCtfPositions(wallet);
 
-  const [mintedMarkets, setMintedMarkets] = useState<Record<string, string>>({});
+  const [mintedConditions, setMintedConditions] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (wallet) track.faucetViewed({ wallet_prefix: wallet.slice(0, 10) });
@@ -97,7 +97,7 @@ export default function FaucetPage() {
         ? 'Claim both again later'
         : 'Claim both pUSD + USDC';
 
-  const allowlistedMarkets = markets.data?.markets ?? status.data?.markets ?? [];
+  const allowlistedConditions = conditions.data?.markets ?? status.data?.markets ?? [];
 
   return (
     <div className="space-y-10">
@@ -109,7 +109,8 @@ export default function FaucetPage() {
           </h1>
           <p className="mt-1 text-[var(--text-muted)] max-w-2xl">
             Claim free test pUSD, USDC, and POL gas. Then mint mock Polymarket YES/NO positions for
-            each allowlisted market. Everything is free, on Polygon Amoy, and resets every 24 hours.
+            each allowlisted condition. Everything is free, on Polygon Amoy, and resets every 24
+            hours.
           </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-700/15 px-3 py-1.5 text-xs text-emerald-300">
@@ -229,9 +230,7 @@ export default function FaucetPage() {
       {/* ── Per-market CTF claim panel ──────────────────────────────── */}
       <section id="step-2" className="card card-padded space-y-5 scroll-mt-8">
         <div>
-          <h2 className="text-xl font-semibold text-[var(--text)]">
-            Step 2 — Mint mock Polymarket positions
-          </h2>
+          <h2 className="text-xl font-semibold text-[var(--text)]">Step 2 — Mint mock positions</h2>
           <p className="mt-1 text-sm text-revalon-300/80">
             Each click mints 100 YES + 100 NO ERC-1155 tokens to your wallet, paid with the POL we
             just dripped. These show up as floor on{' '}
@@ -242,28 +241,28 @@ export default function FaucetPage() {
           </p>
         </div>
 
-        {markets.isLoading && (
-          <div className="text-sm text-revalon-300/70">Loading allowlisted markets…</div>
+        {conditions.isLoading && (
+          <div className="text-sm text-revalon-300/70">Loading allowlisted conditions…</div>
         )}
-        {markets.error ? (
+        {conditions.error ? (
           <div className="text-sm text-rose-300/80">
-            Could not load markets: {toUserMessage(markets.error)}
+            Could not load allowlisted conditions: {toUserMessage(conditions.error)}
           </div>
         ) : null}
 
-        {!markets.isLoading && allowlistedMarkets.length === 0 && (
+        {!conditions.isLoading && allowlistedConditions.length === 0 && (
           <div className="rounded-lg border border-yellow-500/30 bg-yellow-900/10 p-4 text-sm text-yellow-200/90">
-            No markets in the allowlist yet. An admin must add a market first via{' '}
+            No conditions in the allowlist yet. An admin must add one first via{' '}
             <Link href="/admin" className="underline">
-              Admin → Add market
+              Admin → Add condition
             </Link>{' '}
-            before you can claim CTF positions.
+            before you can mint positions.
           </div>
         )}
 
         <div className="grid md:grid-cols-2 gap-3">
-          {allowlistedMarkets.map((m) => {
-            const txHash = mintedMarkets[m.conditionId];
+          {allowlistedConditions.map((m) => {
+            const txHash = mintedConditions[m.conditionId];
             return (
               <div
                 key={m.conditionId}
@@ -302,7 +301,7 @@ export default function FaucetPage() {
                         yesAtomic: m.yesAtomic,
                         noAtomic: m.noAtomic,
                       });
-                      setMintedMarkets((prev) => ({ ...prev, [m.conditionId]: hash }));
+                      setMintedConditions((prev) => ({ ...prev, [m.conditionId]: hash }));
                     } catch {
                       // wagmi surfaces the error via mintCtf.error; the button
                       // re-enables automatically.

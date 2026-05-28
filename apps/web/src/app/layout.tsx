@@ -48,7 +48,7 @@ const CONTENTSQUARE_UXA_URL: string | null =
 export const metadata: Metadata = {
   metadataBase: new URL('https://app.revalonlabs.xyz'),
   title: {
-    default: 'Revalon Finance — Floor-aware lending for prediction markets',
+    default: 'Revalon Finance — Floor-aware lending for event positions',
     template: '%s · Revalon Finance',
   },
   description:
@@ -89,7 +89,7 @@ export const metadata: Metadata = {
     apple: '/RevalonLogo.jpg',
   },
   openGraph: {
-    title: 'Revalon Finance — Floor-aware lending for prediction markets',
+    title: 'Revalon Finance — Floor-aware lending for event positions',
     description: 'Borrow USDC against your Polymarket and Kalshi positions without selling.',
     url: 'https://app.revalonlabs.xyz',
     siteName: 'Revalon Finance',
@@ -99,7 +99,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Revalon Finance — Floor-aware lending for prediction markets',
+    title: 'Revalon Finance — Floor-aware lending for event positions',
     description: 'Borrow USDC against your Polymarket and Kalshi positions without selling.',
     images: ['/RevalonLogo.jpg'],
     creator: '@revalonfinance',
@@ -129,7 +129,7 @@ const structuredData = {
       logo: 'https://app.revalonlabs.xyz/RevalonLogo.jpg',
       sameAs: ['https://twitter.com/revalonfinance', 'https://github.com/revalonlabs'],
       description:
-        'Floor-aware lending protocol for Polymarket and Kalshi prediction-market positions on Polygon.',
+        'Floor-aware lending protocol for Polymarket and Kalshi event positions on Polygon.',
     },
     {
       '@type': 'WebApplication',

@@ -14,7 +14,6 @@ type PublicStats = {
   utilisationBps: number;
   betaUsers: number;
   waitlistSize: number;
-  marketsSupported: number;
   updatedAtUnix: number;
   polygonscanBaseUrl: string;
   loanManagerAddress: string;
@@ -107,7 +106,6 @@ export default function AnalyticsPage() {
           <Metric title="Current APY" value={pctFromBps(stats.currentApyBps)} />
           <Metric title="Utilisation" value={pctFromBps(stats.utilisationBps)} />
           <Metric title="Beta Users" value={`${stats.betaUsers}`} />
-          <Metric title="Markets Supported" value={`${stats.marketsSupported}`} />
         </section>
       ) : null}
 

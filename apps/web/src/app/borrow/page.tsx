@@ -352,7 +352,7 @@ export default function BorrowPage() {
                     href="/faucet"
                     className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
                   >
-                    Mint test markets from the faucet
+                    Mint test positions from the faucet
                   </Link>{' '}
                   and refresh your portfolio.
                 </div>

@@ -56,7 +56,7 @@ export default function RewardsPage() {
         <Tier
           name="Silver"
           range="1,000-4,999 pts"
-          perks={['1.25× multiplier', '10% fee rebate on loans', 'Priority queue for markets']}
+          perks={['1.25× multiplier', '10% fee rebate on loans', 'Priority queue for new cohorts']}
         />
         <Tier
           name="Gold"
