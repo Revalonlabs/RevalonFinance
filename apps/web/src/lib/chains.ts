@@ -2,12 +2,12 @@ import type { Chain } from 'viem';
 import { polygon as polygonBase, polygonAmoy as polygonAmoyBase } from 'wagmi/chains';
 
 /**
- * The default RPC baked into `wagmi/chains` for Amoy (`rpc-amoy.polygon.technology`)
- * is rate-limited and frequently returns "HTTP request failed" during gas
- * estimation. Worse, Privy embedded wallets default to their own hosted proxy
- * (`<chain>.rpc.privy.systems`), which fails on some mobile networks with
- * "Load failed" — breaking client-side txs (faucet "mint test positions",
- * borrow, repay) for social/email users.
+ * SECURITY: the browser must NEVER talk to a third-party RPC directly. Doing so
+ * either ships the Alchemy key in the client bundle or lets anyone abuse our
+ * node from the UI. Instead every chain call — wagmi reads AND the Privy
+ * embedded wallet's gas/nonce/balance/broadcast calls — is routed at our own
+ * origin (`/api/v1/rpc`), which the Go API proxies to the server-side upstream
+ * with the key kept on the server. See services/api/internal/rpcproxy.
  *
  * Privy's embedded-wallet RPC selection priority is:
  *   1. chain.rpcUrls.privyWalletOverride.http[0]   (highest — explicit opt-out)
@@ -16,41 +16,42 @@ import { polygon as polygonBase, polygonAmoy as polygonAmoyBase } from 'wagmi/ch
  *   4. chain.rpcUrls.public / default
  *
  * Because Privy injects `rpcUrls.privy` (#3), overriding only default/public
- * (#4) is NOT enough — Privy keeps using the failing proxy. We therefore set
- * `privyWalletOverride` (#1) too, which forces BOTH Privy's embedded wallet and
- * wagmi onto our reliable, redundant endpoint set. An optional env override
- * (NEXT_PUBLIC_RPC_URL_AMOY) lets an operator point at a dedicated node.
+ * (#4) is NOT enough — Privy keeps using its own proxy. We therefore also set
+ * `privyWalletOverride` (#1), forcing BOTH Privy's embedded wallet and wagmi
+ * onto our same-origin proxy. No RPC URL is ever exposed to the client.
  */
-function withRpcUrls(chain: Chain, urls: string[]): Chain {
-  if (urls.length === 0) return chain;
-  const httpUrls = { http: urls } as const;
+
+/**
+ * Resolve the same-origin proxy URL. viem's `http()` transport needs an
+ * absolute URL, so we derive it from the current origin in the browser and fall
+ * back to the configured site URL during SSR/build (where it is not used for
+ * live chain traffic).
+ */
+function rpcProxyUrl(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/api/v1/rpc`;
+  }
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
+  return site ? `${site}/api/v1/rpc` : 'http://127.0.0.1:3000/api/v1/rpc';
+}
+
+function withProxyRpc(chain: Chain): Chain {
+  const url = rpcProxyUrl();
+  const httpUrls = { http: [url] } as const;
   return {
     ...chain,
     rpcUrls: {
       ...chain.rpcUrls,
-      default: { ...chain.rpcUrls.default, http: urls },
-      public: { ...chain.rpcUrls.default, http: urls },
-      // Force Privy's embedded wallet off `*.rpc.privy.systems`.
+      default: { ...chain.rpcUrls.default, http: [url] },
+      public: { ...chain.rpcUrls.default, http: [url] },
+      // Force Privy's embedded wallet off `*.rpc.privy.systems` onto our proxy.
       privyWalletOverride: httpUrls,
     },
   };
 }
 
-const AMOY_RPC_URLS = [
-  process.env.NEXT_PUBLIC_RPC_URL_AMOY,
-  'https://polygon-amoy-bor-rpc.publicnode.com',
-  'https://polygon-amoy.drpc.org',
-  'https://rpc-amoy.polygon.technology',
-].filter((url): url is string => Boolean(url));
-
-const POLYGON_RPC_URLS = [
-  process.env.NEXT_PUBLIC_RPC_URL_POLYGON,
-  'https://polygon-bor-rpc.publicnode.com',
-  'https://polygon-rpc.com',
-].filter((url): url is string => Boolean(url));
-
-export const polygonAmoy = withRpcUrls(polygonAmoyBase, AMOY_RPC_URLS);
-export const polygon = withRpcUrls(polygonBase, POLYGON_RPC_URLS);
+export const polygonAmoy = withProxyRpc(polygonAmoyBase);
+export const polygon = withProxyRpc(polygonBase);
 
 export const SUPPORTED_CHAINS = [polygonAmoy, polygon] as const;
 

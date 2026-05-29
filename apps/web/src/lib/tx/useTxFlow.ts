@@ -171,7 +171,11 @@ export function useTxFlow(): TxFlowResult {
             maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
             ...(gasLimit ? { gas: gasLimit } : {}),
           } as Parameters<typeof writeContractAsync>[0];
-          const hash = await writeContractAsync(writeArgs);
+          // Backstop timeout: if the wallet provider never resolves the signature
+          // request (observed when an embedded-wallet RPC hiccup wedges Privy's
+          // flow), the tx would otherwise spin on "Confirm in wallet" forever.
+          // Surface a clear, dismissible error instead of an infinite spinner.
+          const hash = await withSignatureTimeout(writeContractAsync(writeArgs));
           hashes.push(hash);
           store().appendHash(txId, hash);
           store().setStatus(txId, 'submitted', { stepLabel: step.label });
@@ -290,6 +294,30 @@ async function estimateGasLimit(
     // still has a valid, broadcastable gas limit.
     return 1_200_000n;
   }
+}
+
+/** Max time to wait for a wallet to return a signature before giving up. */
+const SIGNATURE_TIMEOUT_MS = 240_000;
+
+/**
+ * Race a wallet signature against a generous timeout. Embedded wallets resolve
+ * near-instantly; external wallets (MetaMask) leave the user time to confirm.
+ * If neither resolves in 4 minutes the request is almost certainly wedged — we
+ * reject with a calm, actionable message so the TxDrawer item leaves the
+ * spinner state and becomes a dismissible error rather than hanging forever.
+ */
+function withSignatureTimeout<T>(p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          'The wallet did not respond in time. If you approved the transaction, it may still complete — check your portfolio shortly.',
+        ),
+      );
+    }, SIGNATURE_TIMEOUT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer)) as Promise<T>;
 }
 
 function isLikelyRevert(err: unknown): boolean {

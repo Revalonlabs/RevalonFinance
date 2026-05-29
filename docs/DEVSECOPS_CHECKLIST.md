@@ -20,6 +20,8 @@ This repo implements the automated portions of the [DevSecOps Private Beta Secur
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | **Contracts**  | `betaAllowlist`, `allowlistRequired`, `BETA_OPS_ROLE`, `openLoan` allowlist guard                      |
 | **API**        | CORS allowlist, security headers, 64KB body limit, sanitized 500s, admin wallet allowlist              |
+| **RPC**        | Server-side JSON-RPC proxy (`/api/v1/rpc`): method allowlist, per-IP rate limit, key never on client   |
+| **RPC**        | Server-side JSON-RPC proxy (`/api/v1/rpc`): method allowlist, per-IP rate limit, key never on client   |
 | **Invites**    | `009_invites.sql`, `POST /invites/redeem`, `POST /admin/invites`, on-chain `addToAllowlist` via keeper |
 | **Frontend**   | CSP + security headers, `/beta` invite page, `BetaGate` client guard                                   |
 | **Monitoring** | Vault vs DB drift (5m), rate-limit probe webhook, structured logs                                      |

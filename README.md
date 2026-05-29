@@ -147,6 +147,24 @@ The Next config rewrites `/api/v1/*` to `API_INTERNAL_URL` (when set, used in
 Docker) or `NEXT_PUBLIC_API_URL` (used on host). Browsers always hit
 `http://localhost:3000` and proxy to the Go API transparently.
 
+#### Chain RPC is server-side only
+
+The browser never calls a third-party node. **All** chain traffic — wagmi reads
+(`eth_call`, balances, receipts, logs) **and** the Privy embedded wallet's
+gas/nonce/broadcast — is sent to the same-origin proxy `POST /api/v1/rpc`, which
+the Go API forwards to `RPC_URL_PRIMARY` → `RPC_URL_FALLBACK` server-side. This
+keeps the Alchemy key off the client and stops the node being abused from the UI.
+
+- Frontend wiring: `apps/web/src/lib/chains.ts` points every chain's `rpcUrls`
+  (including Privy's `privyWalletOverride`) at `${origin}/api/v1/rpc`.
+- Backend proxy: `services/api/internal/rpcproxy` — JSON-RPC method allowlist
+  (reads + `eth_sendRawTransaction`; account/admin/debug methods rejected),
+  per-IP rate limit (`LimitRPC`, 600/min), and primary→fallback failover.
+- There is intentionally **no** `NEXT_PUBLIC_RPC_URL_*`. Setting one would
+  re-expose the node to the client — leave it unset in every environment
+  (including the DigitalOcean web component).
+- CSP `connect-src` for RPC is just `'self'`; no node origins are whitelisted.
+
 #### Caveats — running everything in Docker on an 8 GiB Mac
 
 Docker Desktop's VM size is configured globally and competes with macOS itself

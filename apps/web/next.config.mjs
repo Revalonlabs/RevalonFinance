@@ -53,6 +53,12 @@ const nextConfig = {
 
   // ── Security headers — DevSecOps plan Layer 5 ─────────────────────────
   async headers() {
+    // SECURITY: the browser never talks to a third-party RPC. All chain calls
+    // (wagmi reads AND the Privy embedded wallet's gas/nonce/broadcast) go to
+    // same-origin `/api/v1/rpc`, which the Go API proxies server-side with the
+    // Alchemy key kept off the client. So connect-src needs only 'self' for RPC
+    // — no node origins, no API key exposure. The remaining hosts are Privy
+    // auth/signing, WalletConnect relays (external wallets), and Sentry.
     const connectSrc = [
       "'self'",
       'https://auth.privy.io',
@@ -60,8 +66,6 @@ const nextConfig = {
       'wss://relay.walletconnect.com',
       'wss://relay.walletconnect.org',
       'https://explorer-api.walletconnect.com',
-      'https://polygon-amoy.g.alchemy.com',
-      'https://polygon-mainnet.g.alchemy.com',
       'https://*.sentry.io',
     ].join(' ');
     const csp = [

@@ -70,14 +70,32 @@ func (r *RateLimiter) Limit(bucket string, limit int, window time.Duration) gin.
 	}
 }
 
-// LimitGlobal is a convenience wrapper that bans pure-CPU DOS at the load balancer level.
+// LimitGlobal is a convenience wrapper that bans pure-CPU DOS at the load
+// balancer level. The JSON-RPC proxy (/api/v1/rpc) is exempted because chain
+// reads poll frequently during tx flows (receipts, balances, gas); it carries
+// its own, more generous per-IP bucket via LimitRPC.
 func (r *RateLimiter) LimitGlobal() gin.HandlerFunc {
-	return r.Limit("ip", 60, time.Minute)
+	inner := r.Limit("ip", 60, time.Minute)
+	return func(c *gin.Context) {
+		if c.FullPath() == "/api/v1/rpc" {
+			c.Next()
+			return
+		}
+		inner(c)
+	}
 }
 
 // LimitQuotes — 20/min per address per system design.
 func (r *RateLimiter) LimitQuotes() gin.HandlerFunc {
 	return r.Limit("address", 20, time.Minute)
+}
+
+// LimitRPC bounds abuse of the upstream node through the same-origin JSON-RPC
+// proxy. Chain reads are cheap but frequent (receipt polling at ~1.5s, balance
+// refetches), so the per-IP ceiling is high while still capping a scripted
+// client from burning Alchemy quota.
+func (r *RateLimiter) LimitRPC() gin.HandlerFunc {
+	return r.Limit("rpc_ip", 600, time.Minute)
 }
 
 // CORSPreflight is a tiny helper used during health checks; not a full CORS impl.

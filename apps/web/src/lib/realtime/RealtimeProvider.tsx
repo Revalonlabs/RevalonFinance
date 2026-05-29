@@ -297,12 +297,16 @@ export function RealtimeProvider({ children, disabled }: Props) {
     };
   }, [authenticated, address, qc, getAccessToken, isDisabled]);
 
-  // ── viem chain watcher — belt-and-suspenders ─────────────────────
-  // If the SSE buffer dropped an event (rare but happens at high tps), the
-  // viem watcher catches the same on-chain event and invalidates the cache
-  // a block or two later. Worst case we double-invalidate, which is cheap.
+  // ── viem chain watcher — belt-and-suspenders (OFF by default) ─────
+  // SSE is the primary realtime transport. This viem fallback polls the chain
+  // RPC (eth_getLogs / eth_getFilterChanges) on an interval, which — now that
+  // every chain call is proxied same-origin — shows up as a constant stream of
+  // /api/v1/rpc requests even on pages with no loans (e.g. the faucet). That is
+  // wasteful and burns Alchemy quota for an edge case SSE already covers, so it
+  // is disabled unless explicitly opted in via NEXT_PUBLIC_CHAIN_EVENT_WATCHER=1.
+  const chainWatcherEnabled = process.env.NEXT_PUBLIC_CHAIN_EVENT_WATCHER === '1';
   useEffect(() => {
-    if (isDisabled || !address || !publicClient) return undefined;
+    if (!chainWatcherEnabled || isDisabled || !address || !publicClient) return undefined;
     let unwatch: (() => void) | undefined;
     try {
       unwatch = publicClient.watchContractEvent({
@@ -323,7 +327,7 @@ export function RealtimeProvider({ children, disabled }: Props) {
     return () => {
       unwatch?.();
     };
-  }, [address, publicClient, qc, isDisabled]);
+  }, [chainWatcherEnabled, address, publicClient, qc, isDisabled]);
 
   return <RealtimeContext.Provider value={state}>{children}</RealtimeContext.Provider>;
 }

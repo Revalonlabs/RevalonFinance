@@ -31,6 +31,7 @@ import (
 	"github.com/revalon/api/internal/middleware"
 	"github.com/revalon/api/internal/portfolio"
 	"github.com/revalon/api/internal/quotes"
+	"github.com/revalon/api/internal/rpcproxy"
 	"github.com/revalon/api/internal/streams"
 	"github.com/revalon/api/internal/underwriting"
 	"github.com/revalon/api/internal/userprofile"
@@ -131,6 +132,7 @@ func Build(deps Deps) *gin.Engine {
 	policyProvider := NewPolicyProvider(deps.Chain)
 
 	v1 := r.Group("/api/v1")
+	registerRPC(v1, deps)
 	registerPublic(v1, deps)
 	registerPortfolio(v1, deps, policyProvider)
 	registerQuotes(v1, deps, policyProvider)
@@ -165,6 +167,20 @@ func Build(deps Deps) *gin.Engine {
 	}
 
 	return r
+}
+
+// ─────────  same-origin JSON-RPC proxy  ─────────
+
+// registerRPC mounts the server-side JSON-RPC passthrough so the browser never
+// talks to a third-party node directly (the Alchemy key stays on the server).
+// It is rate-limited per-IP via LimitRPC and exempted from the strict global
+// IP limit (chain reads poll frequently during tx flows).
+func registerRPC(g *gin.RouterGroup, d Deps) {
+	var rl gin.HandlerFunc
+	if d.RateLimiter != nil {
+		rl = d.RateLimiter.LimitRPC()
+	}
+	rpcproxy.NewHandler(d.Log, d.Cfg.RPCPrimary, d.Cfg.RPCFallback).Register(g, rl)
 }
 
 // ─────────  public metrics  ─────────
