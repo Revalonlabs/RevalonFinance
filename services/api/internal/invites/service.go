@@ -21,7 +21,7 @@ type AllowlistGate interface {
 	AddToAllowlist(ctx context.Context, wallet string) (txHash string, err error)
 }
 
-// ChainAllowlist uses the keeper/deployer hot wallet.
+// ChainAllowlist uses the deployer hot wallet (BETA_OPS_ROLE on PolicyRegistry).
 type ChainAllowlist struct {
 	Chain  *contracts.Client
 	Wallet *faucet.Wallet
@@ -286,7 +286,7 @@ func (s *Service) VerifyAccessToken(token string) (*BetaClaims, error) {
 
 // SyncRedeemedBorrowers backfills on-chain allowlist entries for every wallet
 // that already redeemed an invite in Postgres. Repairs prod drift where app
-// access worked but addToAllowlist never ran (missing keeper key).
+// access worked but addToAllowlist never ran (deployer key missing on API).
 func (s *Service) SyncRedeemedBorrowers(ctx context.Context) (int, error) {
 	if s.chain == nil || s.store == nil {
 		return 0, nil

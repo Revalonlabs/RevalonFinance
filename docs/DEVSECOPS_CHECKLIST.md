@@ -22,7 +22,7 @@ This repo implements the automated portions of the [DevSecOps Private Beta Secur
 | **API**        | CORS allowlist, security headers, 64KB body limit, sanitized 500s, admin wallet allowlist              |
 | **RPC**        | Server-side JSON-RPC proxy (`/api/v1/rpc`): method allowlist, per-IP rate limit, key never on client   |
 | **RPC**        | Server-side JSON-RPC proxy (`/api/v1/rpc`): method allowlist, per-IP rate limit, key never on client   |
-| **Invites**    | `009_invites.sql`, `POST /invites/redeem`, `POST /admin/invites`, on-chain `addToAllowlist` via keeper |
+| **Invites**    | `009_invites.sql`, `POST /invites/redeem`, `POST /admin/invites`, on-chain `addToAllowlist` via deployer |
 | **Frontend**   | CSP + security headers, `/beta` invite page, `BetaGate` client guard                                   |
 | **Monitoring** | Vault vs DB drift (5m), rate-limit probe webhook, structured logs                                      |
 
@@ -46,7 +46,7 @@ This repo implements the automated portions of the [DevSecOps Private Beta Secur
 ### Smart contracts (**manual**)
 
 - [ ] Redeploy `RelayPolicyRegistry` with beta allowlist (constructor now takes `betaOps` address)
-- [ ] Grant `BETA_OPS_ROLE` to keeper; use `KEEPER_PRIVATE_KEY` for invite redemption txs
+- [ ] Confirm deployer holds `BETA_OPS_ROLE` (default from deploy script); `DEPLOYER_PRIVATE_KEY` drives invite redeem + allowlist
 - [ ] Run `forge test --fuzz-runs 1000000` locally before launch
 - [ ] Verify all contracts on Polygonscan
 - [ ] Gnosis Safe 3-of-5 on hardware wallets; practice emergency pause under 10 minutes

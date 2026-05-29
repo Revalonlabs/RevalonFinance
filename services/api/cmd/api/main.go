@@ -187,9 +187,9 @@ func main() {
 		log.Info("KEEPER_PRIVATE_KEY unset — /admin/testnet/* endpoints will return 503")
 	}
 
-	// Deployer hot wallet — testnet faucet + borrower-allowlist fallback when the
-	// keeper key is unset (common on DO where only DEPLOYER_PRIVATE_KEY is set).
-	// The deploy script grants BETA_OPS_ROLE to the deployer address.
+	// Deployer hot wallet — testnet faucet, invite redeem, and borrower allowlist.
+	// The deploy script grants BETA_OPS_ROLE to the deployer address. Invites and
+	// borrowing never use KEEPER_PRIVATE_KEY — only the keeper/admin-testnet paths do.
 	var deployerWallet *faucet.Wallet
 	if cfg.DeployerPrivateKey != "" && cfg.ChainID != 137 {
 		dw, err := faucet.NewWallet(chainClient.Client, chainClient, cfg.DeployerPrivateKey)
@@ -230,18 +230,13 @@ func main() {
 	var inviteSvc *invites.Service
 	if cfg.InviteSigningKey != "" {
 		var allowlist invites.AllowlistGate
-		allowlistWallet := keeperWallet
-		if allowlistWallet == nil {
-			allowlistWallet = deployerWallet
-		}
-		if allowlistWallet != nil {
-			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: allowlistWallet}
-			log.Info("borrower allowlist writer ready",
-				zap.String("address", allowlistWallet.Address().Hex()),
-				zap.Bool("viaKeeper", keeperWallet != nil),
+		if deployerWallet != nil {
+			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: deployerWallet}
+			log.Info("borrower allowlist writer ready (deployer)",
+				zap.String("address", deployerWallet.Address().Hex()),
 			)
-		} else {
-			log.Warn("borrower allowlist writer unavailable — set KEEPER_PRIVATE_KEY or DEPLOYER_PRIVATE_KEY")
+		} else if cfg.ChainID != 137 {
+			log.Warn("borrower allowlist writer unavailable — set DEPLOYER_PRIVATE_KEY on testnet")
 		}
 		var inviteMailer invites.InviteMailer
 		if cfg.ResendAPIKey != "" {
