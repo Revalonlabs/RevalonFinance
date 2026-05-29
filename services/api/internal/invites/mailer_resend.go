@@ -107,7 +107,7 @@ func inviteHTML(code, redeemURL string) string {
 <tr><td align="center">
 <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#fffdf9;border:1px solid #ece5da;border-radius:20px;padding:32px;">
 <tr><td>
-<p style="margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#4f46e5;">Private beta</p>
+<p style="margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#0f9d6b;">Private beta</p>
 <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1a1715;">You&rsquo;re invited to Revalon</h1>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#6b6157;">Borrow USDC against your Polymarket positions without selling. Use the code below to unlock the closed beta on Polygon Amoy.</p>
 <p style="margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#9a9088;">Your invite code</p>
