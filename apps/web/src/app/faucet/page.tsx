@@ -311,14 +311,16 @@ export default function FaucetPage() {
                   <li
                     key={m.conditionId}
                     className={clsx(
-                      'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5',
+                      'flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:py-2.5',
                       minted
                         ? 'border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[color-mix(in_srgb,var(--green)_6%,var(--bg-elevated))]'
                         : 'border-[var(--line)] bg-[var(--surface)]',
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-[var(--text)]">{m.title}</p>
+                      <p className="text-sm font-medium leading-snug text-[var(--text)] sm:truncate">
+                        {m.title}
+                      </p>
                       {txHash ? (
                         <div className="mt-1">
                           <TxChip hash={txHash} />
@@ -332,6 +334,7 @@ export default function FaucetPage() {
                     <Button
                       variant={minted ? 'secondary' : 'default'}
                       size="sm"
+                      className="w-full shrink-0 sm:w-auto"
                       disabled={!authenticated || mintCtf.isPending || minted}
                       onClick={async () => {
                         try {

@@ -43,34 +43,34 @@ export function Calendar({
         month: 'flex flex-col gap-2',
 
         // Caption row holds the month label + nav chevrons.
-        month_caption: 'relative flex h-8 items-center justify-center px-8',
-        caption_label: 'text-[13px] font-medium tracking-tight text-[var(--text)]',
+        month_caption: 'relative mb-1 flex h-7 items-center justify-center px-7',
+        caption_label:
+          'pointer-events-none text-[12px] font-medium tracking-tight text-[var(--text)]',
 
-        // Chevrons floated inside the caption row, perfectly aligned.
-        nav: 'absolute inset-x-0 top-0 flex h-8 items-center justify-between',
+        // Chevrons — z-10 so they stay above the centred caption label.
+        nav: 'absolute inset-x-0 top-0 z-10 flex h-7 items-center justify-between px-0.5',
         button_previous: cn(
-          'inline-flex h-7 w-7 items-center justify-center rounded-full',
+          'relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full',
           'text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]',
           'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
-          'disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)]',
+          'disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)]',
         ),
         button_next: cn(
-          'inline-flex h-7 w-7 items-center justify-center rounded-full',
+          'relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full',
           'text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]',
           'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
-          'disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)]',
+          'disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)]',
         ),
 
-        // Grid-based rows guarantee column alignment — flex was the source of
-        // the slight horizontal drift in the previous revision.
-        month_grid: 'w-full border-collapse space-y-0.5',
-        weekdays: 'grid grid-cols-7',
+        // Grid-based rows guarantee column alignment.
+        month_grid: 'w-full border-collapse',
+        weekdays: 'grid grid-cols-7 mb-0.5',
         weekday:
-          'h-7 text-center text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-faint)] leading-7',
+          'h-6 text-center text-[9px] font-medium uppercase tracking-[0.06em] text-[var(--text-faint)] leading-6',
         week: 'grid grid-cols-7',
         day: 'p-0 text-center',
         day_button: cn(
-          'mx-auto inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-medium tabular-nums',
+          'mx-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-medium tabular-nums',
           'text-[var(--text)] hover:bg-[var(--surface)]',
           'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--blue)]/40',
           'disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent',

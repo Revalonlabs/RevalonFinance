@@ -35,7 +35,7 @@ export const LoanIdSchema = TxHashSchema;
 // custom calendar picker. The form schema is shared with the next-safe-action
 // server action and the API request body.
 
-export const BORROW_TERM_MIN_DAYS = 1;
+export const BORROW_TERM_MIN_DAYS = 7;
 export const BORROW_TERM_MAX_DAYS = 60;
 
 /**
@@ -48,7 +48,7 @@ export const BORROW_TERM_MAX_DAYS = 60;
 export const BorrowTermSchema = z
   .string()
   .regex(/^\d+$/u, 'Term must be a whole number of days')
-  .refine((v) => Number(v) >= BORROW_TERM_MIN_DAYS, `Minimum term is ${BORROW_TERM_MIN_DAYS} day`)
+  .refine((v) => Number(v) >= BORROW_TERM_MIN_DAYS, `Minimum term is ${BORROW_TERM_MIN_DAYS} days`)
   .refine(
     (v) => Number(v) <= BORROW_TERM_MAX_DAYS,
     `Maximum term is ${BORROW_TERM_MAX_DAYS} days in beta`,

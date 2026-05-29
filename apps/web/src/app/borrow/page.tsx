@@ -110,6 +110,13 @@ function startOfDay(d: Date): Date {
   return copy;
 }
 
+/** First local-midnight of the month containing `d`. */
+function startOfMonth(d: Date): Date {
+  const copy = startOfDay(d);
+  copy.setDate(1);
+  return copy;
+}
+
 /** Whole days between two local-midnight dates. Rounds via Math.round to absorb DST drift. */
 function diffInDays(later: Date, earlier: Date): number {
   return Math.round((startOfDay(later).getTime() - startOfDay(earlier).getTime()) / DAY_MS);
@@ -170,6 +177,7 @@ export default function BorrowPage() {
   const [submittedTx, setSubmittedTx] = useState<string | null>(null);
   const [ltvDialogOpen, setLtvDialogOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(startOfToday()));
 
   const maturityDate = useMemo(() => maturityDateFromTermDays(termDaysNum), [termDaysNum]);
   const isCustomTerm = !TERM_PRESETS.some((p) => p.days === termDaysNum);
@@ -195,6 +203,18 @@ export default function BorrowPage() {
     d.setDate(d.getDate() + BORROW_TERM_MAX_DAYS);
     return d;
   }, []);
+  const calendarStartMonth = useMemo(() => startOfMonth(calendarFrom), [calendarFrom]);
+  const calendarEndMonth = useMemo(() => startOfMonth(calendarTo), [calendarTo]);
+
+  const handleCalendarOpenChange = (open: boolean) => {
+    if (open) {
+      const target = startOfMonth(maturityDate);
+      if (target < calendarStartMonth) setCalendarMonth(calendarStartMonth);
+      else if (target > calendarEndMonth) setCalendarMonth(calendarEndMonth);
+      else setCalendarMonth(target);
+    }
+    setCalendarOpen(open);
+  };
 
   const borrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
   const borrowableHuman = formatUSDC(borrowable, { decimals: 6 });
@@ -469,7 +489,7 @@ export default function BorrowPage() {
                       </button>
                     );
                   })}
-                  <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                  <Popover open={calendarOpen} onOpenChange={handleCalendarOpenChange}>
                     <PopoverTrigger asChild>
                       <button
                         type="button"
@@ -492,7 +512,12 @@ export default function BorrowPage() {
                         {isCustomTerm ? `${termDaysNum}d · custom` : 'Custom'}
                       </button>
                     </PopoverTrigger>
-                    <PopoverContent align="start" sideOffset={8} className="w-auto p-2">
+                    <PopoverContent
+                      align="start"
+                      sideOffset={8}
+                      collisionPadding={16}
+                      className="w-[min(calc(100vw-2rem),16.75rem)] p-1.5"
+                    >
                       <Calendar
                         mode="single"
                         required
@@ -504,10 +529,14 @@ export default function BorrowPage() {
                           setCalendarOpen(false);
                         }}
                         disabled={{ before: calendarFrom, after: calendarTo }}
-                        defaultMonth={maturityDate}
+                        startMonth={calendarStartMonth}
+                        endMonth={calendarEndMonth}
+                        month={calendarMonth}
+                        onMonthChange={setCalendarMonth}
+                        className="mx-auto"
                       />
-                      <p className="mt-1 border-t border-[var(--line)] px-2 pt-2 text-[11px] leading-tight text-[var(--text-faint)]">
-                        {`Term must be between ${BORROW_TERM_MIN_DAYS} and ${BORROW_TERM_MAX_DAYS} days (until ${DATE_FORMATTER.format(calendarTo)}).`}
+                      <p className="mt-1.5 border-t border-[var(--line)] px-1 pt-1.5 text-[10px] leading-snug text-[var(--text-faint)]">
+                        {`Pick a date ${BORROW_TERM_MIN_DAYS}–${BORROW_TERM_MAX_DAYS} days out (through ${DATE_FORMATTER.format(calendarTo)}).`}
                       </p>
                     </PopoverContent>
                   </Popover>
