@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import {
   ArrowRight,
@@ -10,10 +11,16 @@ import {
   Clock,
   Droplets,
   ExternalLink,
+  HandCoins,
+  PartyPopper,
   Wallet,
+  X,
 } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
+import { useQueryClient } from '@tanstack/react-query';
+import { Portfolio } from '@revalon/sdk';
 import { toast } from 'sonner';
+import { getClient } from '@/lib/api';
 import {
   useFaucetConditions,
   useFaucetStatus,
@@ -103,6 +110,7 @@ export default function FaucetPage() {
   const mintCtf = useMintCtfPositions(wallet);
 
   const [mintedConditions, setMintedConditions] = useState<Record<string, string>>({});
+  const [completeDismissed, setCompleteDismissed] = useState(false);
 
   useEffect(() => {
     track.faucetViewed({ wallet_prefix: wallet ? wallet.slice(0, 10) : 'anon' });
@@ -119,9 +127,23 @@ export default function FaucetPage() {
 
   const allowlistedConditions = conditions.data?.markets ?? status.data?.markets ?? [];
 
+  const mintedCount = Object.keys(mintedConditions).length;
+  // Both onboarding steps are done: stablecoins claimed AND at least one mock
+  // position minted this session. This is the "aha" — they now have collateral
+  // to borrow against. Celebrate it and guide them to the payoff (portfolio).
+  const journeyComplete = step1Done && mintedCount > 0;
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="mx-auto w-full max-w-2xl space-y-6 pb-12">
+        {journeyComplete && !completeDismissed ? (
+          <JourneyComplete
+            wallet={wallet}
+            mintedCount={mintedCount}
+            onDismiss={() => setCompleteDismissed(true)}
+          />
+        ) : null}
+
         <header className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
@@ -361,6 +383,108 @@ export default function FaucetPage() {
 function MetaHints() {
   return (
     <p className="text-xs text-[var(--text-faint)]">Gas covered by Revalon · 24h claim cooldown</p>
+  );
+}
+
+/** Seconds before we softly redirect to the portfolio (cancellable). */
+const REDIRECT_SECONDS = 7;
+
+/**
+ * Onboarding payoff. Shown once the trader has both claimed stablecoins and
+ * minted a position. We pre-warm the /portfolio route + its data so the landing
+ * is instant and already shows the new balances (no spinner = the real "aha"),
+ * then offer a gentle, cancellable auto-redirect plus a manual CTA. Auto-redirect
+ * preserves agency: power users can "Stay here" to mint the remaining markets.
+ */
+function JourneyComplete({
+  wallet,
+  mintedCount,
+  onDismiss,
+}: {
+  wallet: string | undefined;
+  mintedCount: number;
+  onDismiss: () => void;
+}) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [seconds, setSeconds] = useState(REDIRECT_SECONDS);
+  const [paused, setPaused] = useState(false);
+
+  // Warm destinations so the landing is instant with fresh post-mint data.
+  useEffect(() => {
+    router.prefetch('/portfolio');
+    router.prefetch('/borrow');
+    if (wallet) {
+      void qc.prefetchQuery({
+        queryKey: ['portfolio', wallet],
+        queryFn: () => Portfolio.getPortfolio(getClient(), wallet),
+      });
+    }
+  }, [router, qc, wallet]);
+
+  useEffect(() => {
+    if (paused) return undefined;
+    if (seconds <= 0) {
+      router.push('/portfolio');
+      return undefined;
+    }
+    const id = setTimeout(() => setSeconds((s) => s - 1), 1_000);
+    return () => clearTimeout(id);
+  }, [seconds, paused, router]);
+
+  return (
+    <Card
+      className={clsx(
+        surfacePremium,
+        'relative overflow-hidden border-[color-mix(in_srgb,var(--green)_40%,transparent)]',
+      )}
+    >
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={onDismiss}
+        className="absolute right-3 top-3 rounded-md p-1 text-[var(--text-faint)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--text)]"
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </button>
+      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3 pr-6 sm:pr-0">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--green)_15%,transparent)]">
+            <PartyPopper className="h-5 w-5 text-[var(--green)]" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <p className="text-base font-semibold text-[var(--text)]">You&apos;re all set</p>
+            <p className="text-sm text-[var(--text-muted)]">
+              Test funds claimed and {mintedCount} position{mintedCount === 1 ? '' : 's'} minted.
+              Borrow against your collateral or view your portfolio.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:min-w-[11rem] sm:items-stretch">
+          <Button onClick={() => router.push('/borrow?from=faucet')} className="gap-1.5">
+            <HandCoins className="h-4 w-4" aria-hidden />
+            Borrow now
+          </Button>
+          <Button variant="secondary" onClick={() => router.push('/portfolio')} className="gap-1.5">
+            View portfolio
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Button>
+          {paused ? (
+            <span className="text-center text-xs text-[var(--text-faint)] sm:text-right">
+              Auto-redirect paused
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPaused(true)}
+              className="text-center text-xs text-[var(--text-faint)] transition-colors hover:text-[var(--text-muted)] sm:text-right"
+            >
+              Redirecting in {seconds}s · Stay here
+            </button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
@@ -130,6 +131,9 @@ const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 
 export default function BorrowPage() {
   const wallet = useWalletAddress();
+  const searchParams = useSearchParams();
+  const fromFaucet = searchParams.get('from') === 'faucet';
+  const prefilledFromFaucet = useRef(false);
   const portfolio = usePortfolio(wallet);
   const pool = usePoolStats();
   const createQuote = useCreateQuote();
@@ -218,6 +222,22 @@ export default function BorrowPage() {
     if (!wallet || !portfolio.data) return;
     track.portfolioViewed(wallet);
   }, [wallet, portfolio.data]);
+
+  // Faucet onboarding: prefill max borrowable so first-time traders land ready
+  // to request a quote in one tap (principal + default 30d term already set).
+  useEffect(() => {
+    if (!fromFaucet || prefilledFromFaucet.current || !portfolio.data) return;
+    const borrowableAtomic = portfolio.data.breakdown.borrowableNowAtomic ?? '0';
+    if (BigInt(borrowableAtomic) <= 0n) return;
+    prefilledFromFaucet.current = true;
+    setValue('principal', formatUSDC(borrowableAtomic, { decimals: 6, commas: false }), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    document
+      .getElementById('borrow-principal')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [fromFaucet, portfolio.data, setValue]);
 
   return (
     <TooltipProvider delayDuration={200}>
