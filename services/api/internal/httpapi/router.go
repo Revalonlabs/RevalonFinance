@@ -52,6 +52,7 @@ type Deps struct {
 	Liquidation  *liquidation.Service
 	Kalshi       *kalshi.Service
 	PrivyAuth    *middleware.PrivyAuth
+	PrivyDir     *middleware.PrivyDirectory
 	RateLimiter  *middleware.RateLimiter
 	Drift        *drift.Store
 	FeatureStore *underwriting.FeatureStore
@@ -142,7 +143,7 @@ func Build(deps Deps) *gin.Engine {
 	if deps.Invites != nil {
 		adminGate := []gin.HandlerFunc{
 			deps.PrivyAuth.Required(),
-			middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses),
+			middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses, deps.Log, deps.Cfg.GoEnv != "production", deps.PrivyDir),
 		}
 		(&invites.Handler{Svc: deps.Invites, Log: deps.Log}).Register(v1, adminGate...)
 	}
@@ -757,7 +758,7 @@ func registerAdmin(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 	auth := d.PrivyAuth.Required()
 	chain := []gin.HandlerFunc{
 		auth,
-		middleware.AdminAllowlist(d.Cfg.AdminWalletAddresses),
+		middleware.AdminAllowlist(d.Cfg.AdminWalletAddresses, d.Log, d.Cfg.GoEnv != "production", d.PrivyDir),
 	}
 	gp := g.Group("/admin", chain...)
 

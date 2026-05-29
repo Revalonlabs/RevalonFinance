@@ -278,6 +278,26 @@ If you still see 401s:
 2. Confirm token audience matches `PRIVY_APP_ID`.
 3. Confirm backend JWKS URL resolves and server clock is sane.
 
+#### `forbidden` on `/api/v1/admin/*` (403)
+
+Admin routes are gated by `middleware.AdminAllowlist`. It accepts **any wallet
+linked to your Privy user** that is on `ADMIN_WALLET_ADDRESSES` — embedded or
+external (MetaMask, Backpack, …). It checks the JWT claim first, then falls back
+to the authoritative Privy user API (`PrivyDirectory`, needs `PRIVY_APP_SECRET`)
+to resolve every linked wallet.
+
+If you still get 403:
+
+- Ensure the admin wallet is **linked to your Privy account** (log in with it
+  once, or use _Link wallet_). A wallet only connected in MetaMask but never
+  linked to Privy isn't attributed to your user, **or**
+- add your actual wallet to both `ADMIN_WALLET_ADDRESSES` (API) and
+  `NEXT_PUBLIC_ADMIN_WALLET_ADDRESSES` (web route guard), **or**
+- confirm `PRIVY_APP_SECRET` is set so the authoritative fallback can run.
+
+Outside production the 403 body names the authenticated vs. expected wallets so
+the mismatch is obvious. Full operator guide: [`docs/ADMIN_OPERATIONS.md`](docs/ADMIN_OPERATIONS.md).
+
 ### Troubleshooting Redis / Docker Compose
 
 **`No such image: redis:7.x-alpine`**  
@@ -471,14 +491,26 @@ POST /api/v1/kalshi/api-key                         (auth)
 GET  /api/v1/kalshi/positions/:address              (auth)
 POST /api/v1/kalshi/portfolio-snapshot              (auth)
 
-# Admin
-GET  /api/v1/admin/system-status                    (auth)
-GET  /api/v1/admin/markets                          (auth)
-POST /api/v1/admin/markets                          (auth)
-GET  /api/v1/admin/audit-events                     (auth)
-GET  /api/v1/admin/drift/active                     (auth)
-GET  /api/v1/admin/categories                       (auth)
-POST /api/v1/admin/shadow-analyse                   (auth)
+# Admin (auth + ADMIN_WALLET_ADDRESSES allowlist on every route)
+GET  /api/v1/admin/system-status                    (admin)
+GET  /api/v1/admin/markets                          (admin)
+POST /api/v1/admin/markets                          (admin)
+GET  /api/v1/admin/audit-events                     (admin)
+GET  /api/v1/admin/drift/active                     (admin)
+GET  /api/v1/admin/categories                       (admin)
+POST /api/v1/admin/shadow-analyse                   (admin)
+POST /api/v1/admin/loans/:loanId/resync             (admin)
+
+# Admin — invites (frictionless founder invite system)
+GET  /api/v1/admin/invites                          (admin)
+POST /api/v1/admin/invites                          (admin)  ← single code, optional email
+POST /api/v1/admin/invites/bulk                     (admin)  ← up to 50 code-only invites
+POST /api/v1/admin/invites/:code/resend             (admin)  ← re-email an existing code
+
+# Admin — testnet liquidation harness (chain != 137 AND keeper wallet loaded)
+POST /api/v1/admin/testnet/set-grace-period         (admin)
+POST /api/v1/admin/testnet/force-overdue            (admin)
+POST /api/v1/admin/testnet/execute-plan             (admin)
 
 # Faucet (testnet only)
 GET  /api/v1/faucet/markets

@@ -258,6 +258,7 @@ func main() {
 		Liquidation:  liquidationSvc,
 		Kalshi:       kalshiSvc,
 		PrivyAuth:    privy,
+		PrivyDir:     middleware.NewPrivyDirectory(cfg.PrivyAppID, cfg.PrivyAppSecret),
 		RateLimiter:  rateLimiter,
 		Drift:        drift.NewStore(pool),
 		FeatureStore: featureStore,

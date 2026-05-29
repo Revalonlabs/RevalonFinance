@@ -75,9 +75,28 @@ jobs:
     name: Deploy to DigitalOcean Droplet
     runs-on: ubuntu-latest
     needs: build-and-publish-images
-    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_target == 'digitalocean' && secrets.DO_SSH_HOST != '' && secrets.DO_SSH_USER != '' && secrets.DO_SSH_PRIVATE_KEY != '' }}
+    # NOTE: the `secrets` context is NOT allowed in a job-level `if` — using it
+    # there makes the whole workflow error out instantly (0s, no logs). We only
+    # gate on event/input here, then no-op inside the step when SSH secrets are
+    # absent so the job stays green on pushes and in forks without secrets.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_target == 'digitalocean' }}
     steps:
+      - name: Check deploy secrets are present
+        id: deploy_secrets
+        env:
+          DO_SSH_HOST: ${{ secrets.DO_SSH_HOST }}
+          DO_SSH_USER: ${{ secrets.DO_SSH_USER }}
+          DO_SSH_PRIVATE_KEY: ${{ secrets.DO_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$DO_SSH_HOST" ] && [ -n "$DO_SSH_USER" ] && [ -n "$DO_SSH_PRIVATE_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DigitalOcean SSH secrets not configured — skipping deploy."
+          fi
+
       - name: Deploy over SSH
+        if: ${{ steps.deploy_secrets.outputs.ready == 'true' }}
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DO_SSH_HOST }}

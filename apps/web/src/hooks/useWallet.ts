@@ -49,3 +49,30 @@ export function useWalletAddress(): string | undefined {
 
   return address;
 }
+
+/**
+ * Every EVM address the logged-in Privy user currently has connected/linked —
+ * the embedded wallet AND any external wallet (MetaMask, Backpack, Rabby, …).
+ *
+ * Use this for allowlist checks (e.g. the /admin guard) where the relevant
+ * wallet may not be the primary one returned by useWalletAddress().
+ */
+export function useWalletAddresses(): string[] {
+  const { authenticated, ready, user } = usePrivy();
+  const { wallets, ready: walletsReady } = useWallets();
+
+  if (!authenticated || !ready || !walletsReady) return [];
+
+  const out: string[] = [];
+  const push = (addr?: string) => {
+    if (!addr) return;
+    const lower = addr.toLowerCase();
+    if (!out.includes(lower)) out.push(lower);
+  };
+
+  push(user?.wallet?.address);
+  for (const w of wallets) {
+    if (w.type === 'ethereum') push(w.address);
+  }
+  return out;
+}

@@ -20,10 +20,10 @@
 // `apps/contracts/scripts/deploy.ts`).
 //
 // Authentication is the same Privy JWT middleware that protects the rest of
-// /admin/*. Because the existing admin surface has no role allowlist (see
-// router.go:611-613), the testnet routes inherit "any authenticated user"
-// today; adding a tighter allowlist is a follow-up that affects all admin
-// routes uniformly, not just these.
+// /admin/*, plus middleware.AdminAllowlist — so only a wallet listed in
+// ADMIN_WALLET_ADDRESSES (matched against the wallets inside the caller's Privy
+// JWT) can reach these routes. The testnet chain/keeper gates below are an
+// additional, independent layer on top of that allowlist.
 package httpapi
 
 import (
