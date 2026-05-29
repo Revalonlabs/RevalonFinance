@@ -147,6 +147,12 @@ export function useTxFlow(): TxFlowResult {
           // step.build, so this is a safe boundary.
           const writeArgs = {
             ...args,
+            // Pin the sender to the resolved signer. ensureSigner.resolve()
+            // already switched the wagmi connector to this wallet; pinning
+            // `account` is defense-in-depth — if the connector somehow didn't
+            // switch, wagmi throws "account not found" instead of silently
+            // signing with the wrong wallet (e.g. an injected MetaMask).
+            account: signerAddr,
             maxFeePerGas: gas.maxFeePerGas,
             maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
           } as Parameters<typeof writeContractAsync>[0];

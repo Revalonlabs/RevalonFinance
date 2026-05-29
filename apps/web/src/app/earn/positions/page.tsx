@@ -8,6 +8,7 @@ import { Money } from '@/components/Money';
 import { Card, CardContent } from '@/components/ui/card';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
+import { toUserMessage } from '@/lib/api-errors';
 import { DepositWithdrawCard } from '../DepositWithdrawCard';
 
 export default function EarnPositionsPage() {
@@ -31,9 +32,7 @@ export default function EarnPositionsPage() {
       </section>
 
       {pos.isLoading ? <p className="text-sm text-[var(--text-muted)]">Loading position…</p> : null}
-      {pos.error ? (
-        <p className="text-sm text-rose-300">Failed: {(pos.error as Error).message}</p>
-      ) : null}
+      {pos.error ? <p className="text-sm text-rose-300">{toUserMessage(pos.error)}</p> : null}
 
       {pos.data && !pos.data.indexerSynced ? (
         <section

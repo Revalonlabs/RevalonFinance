@@ -24,6 +24,7 @@ import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { track } from '@/lib/analytics';
 import { toUserMessage } from '@/lib/api-errors';
+import { formatTransactionError } from '@/lib/tx-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
 import { surfacePremium } from '@/lib/chrome';
 import { configuredChainLabel } from '@/lib/network';
@@ -322,7 +323,9 @@ export default function FaucetPage() {
                             [m.conditionId]: txHash,
                           }));
                         } catch (err) {
-                          toast.error('Mint failed', { description: toUserMessage(err) });
+                          toast.error('Mint failed', {
+                            description: formatTransactionError(err),
+                          });
                         }
                       }}
                     >
@@ -345,7 +348,9 @@ export default function FaucetPage() {
               })}
             </ul>
 
-            {mintCtf.error ? <Alert tone="error">{toUserMessage(mintCtf.error)}</Alert> : null}
+            {mintCtf.error ? (
+              <Alert tone="error">{formatTransactionError(mintCtf.error)}</Alert>
+            ) : null}
           </CardContent>
         </Card>
       </div>

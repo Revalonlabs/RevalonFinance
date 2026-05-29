@@ -1,5 +1,12 @@
 import { RevalonAPIError } from '@revalon/sdk';
 
+import {
+  classifyConnectionError,
+  connectionMessage,
+  looksLikeRawBlob,
+  rawErrorMessage,
+} from '@/lib/errors';
+
 export function toUserMessage(err: unknown): string {
   if (err instanceof RevalonAPIError) {
     switch (err.code) {
@@ -30,11 +37,20 @@ export function toUserMessage(err: unknown): string {
       case 'internal':
         return 'Something went wrong on the server. Please try again shortly.';
       default:
-        return err.message || 'Request failed. Please try again.';
+        return looksLikeRawBlob(err.message)
+          ? 'Request failed. Please try again.'
+          : err.message || 'Request failed. Please try again.';
     }
   }
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
+
+  // Offline / fetch / RPC failures — calm connectivity copy instead of
+  // "Failed to fetch" / "Load failed" / raw provider text.
+  const raw = rawErrorMessage(err);
+  const conn = classifyConnectionError(raw.toLowerCase());
+  if (conn) return connectionMessage(conn, 'api');
+
+  // Curated short messages pass through; anything that smells like a raw
+  // technical dump is replaced with a generic, safe fallback.
+  if (raw && !looksLikeRawBlob(raw)) return raw;
   return 'Something went wrong. Please try again.';
 }

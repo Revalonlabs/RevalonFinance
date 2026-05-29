@@ -16,6 +16,7 @@ import {
 import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
+import { formatTransactionError } from '@/lib/tx-errors';
 import type { RepayPreview } from '@revalon/types';
 import { Loader2, ShieldCheck, AlertTriangle, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -116,7 +117,7 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
                     await repay.signer.ensure();
                   } catch (e) {
                     toast.error('Could not switch wallet', {
-                      description: e instanceof Error ? e.message : String(e),
+                      description: formatTransactionError(e),
                     });
                   }
                 }}

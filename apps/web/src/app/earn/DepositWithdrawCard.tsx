@@ -48,7 +48,7 @@ import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import { useDepositToPool, useWithdrawFromPool } from '@/hooks/usePool';
-import { toUserMessage } from '@/lib/api-errors';
+import { formatTransactionError } from '@/lib/tx-errors';
 
 interface DepositWithdrawCardProps {
   wallet: string | undefined;
@@ -471,6 +471,8 @@ function formatUsdcInputFromAtomic(atomic: string): string {
   }
 }
 
+// Deposit & withdraw are on-chain txs (useTxFlow), so wallet/RPC/gas/revert
+// errors get the chain-aware formatter — not the backend API formatter.
 function errorMessage(err: unknown): string {
-  return toUserMessage(err);
+  return formatTransactionError(err);
 }

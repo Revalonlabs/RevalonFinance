@@ -25,6 +25,7 @@ const RepayLoanModal = dynamic(
 );
 import { healthColor } from '@/lib/health-color';
 import { surfacePremium } from '@/lib/chrome';
+import { toUserMessage } from '@/lib/api-errors';
 import type { Loan, LoanState, RepayPreview } from '@revalon/types';
 
 const DETAIL_COPY = {
@@ -60,7 +61,7 @@ export default function LoanDetailPage() {
       <div className="mx-auto max-w-lg">
         <Card className={surfacePremium}>
           <CardContent className="p-8 text-sm text-rose-300">
-            Failed to load loan: {(loan.error as Error)?.message}
+            {loan.error ? toUserMessage(loan.error) : 'This loan could not be found.'}
           </CardContent>
         </Card>
       </div>

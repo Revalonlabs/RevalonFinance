@@ -2,16 +2,15 @@
  * Turn viem / wallet errors into short, user-facing copy (toasts, banners).
  * Avoid leaking long RPC blobs; keep actionable hints.
  */
-export function formatTransactionError(err: unknown): string {
-  const raw =
-    err instanceof Error
-      ? err.message
-      : typeof err === 'string'
-        ? err
-        : err != null && typeof err === 'object' && 'message' in err
-          ? String((err as { message?: unknown }).message)
-          : '';
+import {
+  classifyConnectionError,
+  connectionMessage,
+  looksLikeRawBlob,
+  rawErrorMessage,
+} from '@/lib/errors';
 
+export function formatTransactionError(err: unknown): string {
+  const raw = rawErrorMessage(err);
   const m = raw.toLowerCase();
 
   if (
@@ -21,6 +20,13 @@ export function formatTransactionError(err: unknown): string {
   ) {
     return 'You cancelled the request in your wallet.';
   }
+
+  // Network / RPC reachability (e.g. the mobile "HTTP request failed" against
+  // the Privy RPC, or a flaky public node). Map to calm copy instead of the
+  // raw viem dump. Checked before fee/revert because a transport failure can
+  // wrap any inner message.
+  const conn = classifyConnectionError(m);
+  if (conn) return connectionMessage(conn, 'chain');
 
   if (
     m.includes('gas price below minimum') ||
@@ -50,12 +56,22 @@ export function formatTransactionError(err: unknown): string {
     return 'A conflicting transaction is pending. Wait for it to confirm or speed up / cancel it in your wallet.';
   }
 
+  if (m.includes('account') && (m.includes('not found') || m.includes('does not match'))) {
+    return 'This transaction must be signed from a different wallet. Switch to the correct wallet in your wallet menu and try again.';
+  }
+
+  if (m.includes('chain') && (m.includes('mismatch') || m.includes('does not match'))) {
+    return 'Your wallet is on the wrong network. Switch to Polygon Amoy and try again.';
+  }
+
   if (m.includes('execution reverted')) {
     return 'The contract rejected this transaction. The quote may have expired, already been used, or no longer matches your positions — request a new quote and try again.';
   }
 
-  if (raw.length > 220) {
-    return `${raw.slice(0, 200)}…`;
+  // Never surface a raw provider/RPC/stack dump (the old code truncated it to
+  // 200 chars, which is exactly the unreadable mobile experience we're killing).
+  if (looksLikeRawBlob(raw)) {
+    return 'Something went wrong submitting the transaction. Please try again in a moment.';
   }
 
   return raw || 'Something went wrong submitting the transaction. Please try again.';

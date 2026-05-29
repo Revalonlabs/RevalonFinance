@@ -7,6 +7,7 @@ import { ArrowRight, Check, KeyRound, Lock, ShieldCheck, Wallet } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getClient } from '@/lib/api';
+import { toUserMessage } from '@/lib/api-errors';
 import { setBetaAccessToken } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useAccount } from 'wagmi';
@@ -57,7 +58,7 @@ function BetaAccessInner() {
       setBetaAccessToken(res.betaAccessToken);
       router.replace('/portfolio');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not redeem invite.');
+      setError(toUserMessage(e));
     } finally {
       setPending(false);
     }

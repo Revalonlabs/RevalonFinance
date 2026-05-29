@@ -1,38 +1,42 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { useWallets, useActiveWallet, type ConnectedWallet } from '@privy-io/react-auth';
+import { useWallets, type ConnectedWallet } from '@privy-io/react-auth';
+import { useSetActiveWallet } from '@privy-io/wagmi';
+import { useAccount } from 'wagmi';
 
 /**
  * useEnsureSigner — guards every chain write that has an on-chain
  * `msg.sender == X` guard (RelayLoanManager.openLoan guard #4 and
- * repayFullAndClose's `LM: !borrower` require).
+ * repayFullAndClose's `LM: !borrower` require) AND guarantees the tx is signed
+ * by the *intended* wallet.
  *
- * Privy + wagmi will happily sign with whichever wallet happens to be active
- * for the *session* (usually `user.wallet.address`, set by PrivyWalletAligner).
- * That works fine when the user has only one wallet — but it silently routes
- * the tx to the wrong wallet whenever:
+ * THE BUG THIS FIXES: when a user signs in with email/social, Privy creates an
+ * embedded wallet (the "primary" wallet the UI shows). But if the browser also
+ * has an injected wallet (MetaMask) it auto-connects as a wagmi connector — and
+ * wagmi's `useWriteContract` signs with whatever connector is *wagmi-active*,
+ * not with Privy's session wallet. The old code called `setActiveWallet` from
+ * `@privy-io/react-auth`, which only moves Privy's session pointer and does NOT
+ * switch the wagmi connector. Result: a faucet/borrow tx the user expected to
+ * sign with their embedded wallet got signed (and funds minted) with MetaMask.
  *
- *   • a user opened a loan with MetaMask, later signed back in with email and
- *     got an auto-created embedded wallet (now "primary"), then clicks Repay;
- *   • a user has both MetaMask and an embedded wallet linked and the loan
- *     was opened with the non-primary one;
- *   • a user has multiple injected wallets (MetaMask + Rabby) and the wrong
- *     one is "first" in `wallets`.
+ * The fix: use `useSetActiveWallet()` from `@privy-io/wagmi`, which actually
+ * re-points the wagmi connection at the chosen Privy wallet and resolves once
+ * the connector ref is flushed — so the next `useWriteContract` signs with it.
+ * We read the live active account from wagmi's `useAccount()` for the same
+ * reason (it reflects the connector that will actually sign).
  *
  * The hook does NOT auto-switch on render (that would yank focus mid-flow).
- * Callers explicitly invoke `ensure()` immediately before signing, which
- * either resolves with the matching wallet (after switching wagmi to it) or
- * rejects with a precise, user-actionable error.
+ * Callers explicitly invoke `ensure()`/`resolve()` immediately before signing.
  *
- * The hook also tolerates checksummed / lowercased / `0x` prefixed inputs.
+ * The hook tolerates checksummed / lowercased / `0x` prefixed inputs.
  */
 export interface UseEnsureSignerResult {
   /** Wallet currently active in wagmi (may be undefined while Privy hydrates). */
   active?: ConnectedWallet;
   /** All wallets Privy knows for this user (injected + embedded + smart). */
   available: ConnectedWallet[];
-  /** True iff `active.address` already matches `target` (case-insensitive). */
+  /** True iff the wagmi-active address already matches `target` (case-insensitive). */
   matches: boolean;
   /** Lowercase target — useful for rendering. */
   target: string;
@@ -54,33 +58,31 @@ export interface UseEnsureSignerResult {
 
 export function useEnsureSigner(targetAddress: string | undefined): UseEnsureSignerResult {
   const { wallets } = useWallets();
-  const { wallet: rawActive, setActiveWallet } = useActiveWallet();
+  const { setActiveWallet } = useSetActiveWallet();
+  const { address: activeAddress } = useAccount();
 
   const target = (targetAddress ?? '').trim().toLowerCase();
-
-  // Narrow `useActiveWallet().wallet` to the EVM variant. The Solana wallet
-  // shape doesn't have `chainId` / `getEthereumProvider`, so we just drop it —
-  // the repay/open flows are EVM-only.
-  const active = useMemo<ConnectedWallet | undefined>(() => {
-    if (!rawActive) return undefined;
-    return rawActive.type === 'ethereum' ? (rawActive as ConnectedWallet) : undefined;
-  }, [rawActive]);
 
   const available = useMemo(
     () => wallets.filter((w) => w.type === 'ethereum' && !!w.address),
     [wallets],
   );
 
-  const matches = !!target && !!active && active.address.toLowerCase() === target;
+  // The wallet that wagmi will actually sign with — derived from the live
+  // wagmi connection, NOT Privy's session pointer.
+  const active = useMemo<ConnectedWallet | undefined>(() => {
+    if (!activeAddress) return undefined;
+    const lower = activeAddress.toLowerCase();
+    return available.find((w) => w.address.toLowerCase() === lower);
+  }, [activeAddress, available]);
+
+  const matches = !!target && !!activeAddress && activeAddress.toLowerCase() === target;
 
   const resolve = useCallback(
     async (addr: string): Promise<ConnectedWallet> => {
       const wanted = (addr ?? '').trim().toLowerCase();
       if (!wanted) {
         throw new Error('useEnsureSigner.resolve: address is empty');
-      }
-      if (active && active.address.toLowerCase() === wanted) {
-        return active;
       }
       const match = available.find((w) => w.address.toLowerCase() === wanted);
       if (!match) {
@@ -93,16 +95,20 @@ export function useEnsureSigner(targetAddress: string | undefined): UseEnsureSig
               : `(no wallets linked). Connect that wallet via your wallet menu and retry.`),
         );
       }
-      setActiveWallet(match);
-      // wagmi can take a tick to flush its internal connector switch. Yield
-      // once so the very next `useWriteContract` call observes the new
-      // connector. (Without this, the first tx after a switch occasionally
-      // signs with the *previous* wallet because wagmi's connector ref is
-      // updated in a microtask.)
-      await new Promise((r) => setTimeout(r, 0));
+
+      // Already the wagmi-active account → nothing to switch.
+      if (activeAddress && activeAddress.toLowerCase() === wanted) {
+        return match;
+      }
+
+      // CRITICAL: switch the *wagmi* connector (not just Privy's session
+      // wallet) so the next useWriteContract signs with `match` rather than
+      // whatever injected wallet (e.g. MetaMask) is wagmi-active. Awaiting the
+      // promise guarantees the connector ref is flushed before we sign.
+      await setActiveWallet(match);
       return match;
     },
-    [active, available, setActiveWallet],
+    [available, activeAddress, setActiveWallet],
   );
 
   const ensure = useCallback(async (): Promise<ConnectedWallet> => {

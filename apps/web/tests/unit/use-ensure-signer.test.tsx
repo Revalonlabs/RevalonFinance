@@ -35,16 +35,23 @@ const solanaWallet = {
 };
 
 let mockWallets: Array<typeof walletA> = [];
-let mockActive: typeof walletA | typeof solanaWallet | undefined;
+// The wallet wagmi will actually sign with — represented by its address, since
+// the hook now reads the live wagmi account via `useAccount()` rather than
+// Privy's session pointer.
+let mockActiveAddress: string | undefined;
 
 vi.mock('@privy-io/react-auth', () => ({
   useWallets: () => ({ wallets: mockWallets, ready: true }),
-  useActiveWallet: () => ({
-    wallet: mockActive,
-    setActiveWallet,
-    connect: vi.fn(),
-    network: 'eip155:80002',
-  }),
+}));
+
+// The wagmi-aware switcher: the ONLY thing that actually re-points the wagmi
+// connection (and therefore what useWriteContract signs with).
+vi.mock('@privy-io/wagmi', () => ({
+  useSetActiveWallet: () => ({ setActiveWallet }),
+}));
+
+vi.mock('wagmi', () => ({
+  useAccount: () => ({ address: mockActiveAddress }),
 }));
 
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
@@ -52,13 +59,13 @@ import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 beforeEach(() => {
   setActiveWallet.mockReset();
   mockWallets = [];
-  mockActive = undefined;
+  mockActiveAddress = undefined;
 });
 
 describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () => {
   it('matches=true when active wallet equals target', () => {
     mockWallets = [walletA, walletB];
-    mockActive = walletA;
+    mockActiveAddress = walletA.address;
 
     const { result } = renderHook(() => useEnsureSigner(walletA.address));
 
@@ -72,7 +79,7 @@ describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () 
     // email and Privy made walletB active (auto-created embedded wallet
     // or a different injected connector took over).
     mockWallets = [walletA, walletB];
-    mockActive = walletB;
+    mockActiveAddress = walletB.address;
 
     const { result } = renderHook(() => useEnsureSigner(walletA.address));
 
@@ -94,7 +101,7 @@ describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () 
     // disconnected the extension and only has an embedded wallet in this
     // session. The borrower is no longer in the wallets list at all.
     mockWallets = [walletB]; // walletA is missing
-    mockActive = walletB;
+    mockActiveAddress = walletB.address;
 
     const { result } = renderHook(() => useEnsureSigner(walletA.address));
 
@@ -113,7 +120,7 @@ describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () 
     // different borrower. The mutation calls `resolve(quote.borrower)`
     // and that must work regardless of the render-time target.
     mockWallets = [walletA, walletB];
-    mockActive = walletA;
+    mockActiveAddress = walletA.address;
 
     const { result } = renderHook(() => useEnsureSigner(walletA.address));
 
@@ -129,18 +136,19 @@ describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () 
 
   it('drops the Solana wallet variant from active (EVM-only flow)', () => {
     mockWallets = [walletA];
-    mockActive = solanaWallet;
+    mockActiveAddress = solanaWallet.address;
 
     const { result } = renderHook(() => useEnsureSigner(walletA.address));
 
-    // active is narrowed to ConnectedWallet (Ethereum); Solana drops out.
+    // active resolves only from the EVM wallet list; a non-EVM active address
+    // has no match, so `active` is undefined and matches=false.
     expect(result.current.active).toBeUndefined();
     expect(result.current.matches).toBe(false);
   });
 
   it('ensure() (the render-time variant) throws when target is empty', async () => {
     mockWallets = [walletA];
-    mockActive = walletA;
+    mockActiveAddress = walletA.address;
 
     const { result } = renderHook(() => useEnsureSigner(undefined));
 
@@ -153,7 +161,7 @@ describe('useEnsureSigner — regression: wallet-A loan vs wallet-B active', () 
 
   it('resolve handles checksummed inputs case-insensitively', async () => {
     mockWallets = [walletA, walletB];
-    mockActive = walletB;
+    mockActiveAddress = walletB.address;
 
     const { result } = renderHook(() => useEnsureSigner(undefined));
 
