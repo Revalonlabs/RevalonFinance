@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import {
   useActiveDriftAlerts,
+  useAdminAccess,
   useAllowlistConditions,
   useAuditEvents,
   useCategoryUtilisation,
@@ -18,10 +19,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Lock, Shield } from 'lucide-react';
+import { Loader2, Lock, Shield } from 'lucide-react';
 import { TestnetTools } from '@/components/admin/TestnetTools';
 import { InviteManager } from '@/components/admin/InviteManager';
-import { adminWalletList, isAdminWallet, isTestnet } from '@/lib/network';
+import { isAdminWallet, isTestnet } from '@/lib/network';
 import { toUserMessage } from '@/lib/api-errors';
 import { surfacePremium } from '@/lib/chrome';
 
@@ -31,58 +32,72 @@ function shortAddr(a?: string | null): string {
 }
 
 /**
- * Route guard: only the configured admin wallet can see the console. This is a
- * UX gate — the Go API enforces the same allowlist on every request — but it
- * stops a non-admin wallet from rendering controls (and firing 403s) at all.
+ * Route guard. Two ways to pass, both consistent with the Go API:
+ *   1. Fast path — a connected/linked wallet is on the client allowlist
+ *      (NEXT_PUBLIC_ADMIN_WALLET_ADDRESSES). Instant, no flicker.
+ *   2. Authoritative path — the API authorises this session (useAdminAccess
+ *      probes /admin/system-status). This works even when the client env isn't
+ *      set, so admin is never blocked by a missing/duplicated frontend var.
  */
 export default function AdminPage() {
-  const { ready, authenticated, login } = usePrivy();
+  const { login } = usePrivy();
   const wallets = useWalletAddresses();
-  const allowlistConfigured = adminWalletList().length > 0;
-  // Accept ANY connected/linked wallet that's on the allowlist — embedded or
-  // external (MetaMask/Backpack/…) — matching the server-side behaviour.
-  const adminMatch = wallets.find((w) => isAdminWallet(w));
-  const wallet = adminMatch ?? wallets[0];
+  const envMatch = wallets.find((w) => isAdminWallet(w));
+  const access = useAdminAccess();
 
-  if (ready && authenticated && adminMatch) {
+  if (envMatch || access.isAdmin) {
     return <AdminConsole />;
   }
 
+  return <AdminGate wallet={wallets[0]} access={access} onConnect={() => login()} />;
+}
+
+function AdminGate({
+  wallet,
+  access,
+  onConnect,
+}: {
+  wallet?: string;
+  access: ReturnType<typeof useAdminAccess>;
+  onConnect: () => void;
+}) {
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-md flex-col justify-center">
       <div className={`${surfacePremium} p-6 sm:p-8`}>
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-faint)] ring-1 ring-[color-mix(in_srgb,var(--text)_6%,transparent)]">
-          <Lock className="h-5 w-5" aria-hidden />
+          {access.checking || !access.ready ? (
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+          ) : (
+            <Lock className="h-5 w-5" aria-hidden />
+          )}
         </div>
         <h1 className="mt-5 text-2xl font-semibold tracking-tight text-[var(--text)]">
           Admin access only
         </h1>
-        {!ready ? (
-          <p className="mt-3 text-sm text-[var(--text-muted)]">Checking wallet…</p>
-        ) : !authenticated || !wallet ? (
+
+        {!access.ready || access.checking ? (
+          <p className="mt-3 text-sm text-[var(--text-muted)]">Verifying admin access…</p>
+        ) : access.needsAuth ? (
           <>
             <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
               This console is restricted to the Revalon admin wallet. Connect that wallet to
               continue.
             </p>
-            <Button className="mt-5 rounded-full" onClick={() => login()}>
+            <Button className="mt-5 rounded-full" onClick={onConnect}>
               Connect admin wallet
             </Button>
           </>
+        ) : access.otherError ? (
+          <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
+            Couldn’t verify admin access right now. Refresh and try again.
+          </p>
         ) : (
-          <>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-              The connected wallet{' '}
-              <span className="font-mono text-[var(--text)]">{shortAddr(wallet)}</span> is not an
-              admin wallet. Sign in with the admin wallet to access this area.
-            </p>
-            {!allowlistConfigured ? (
-              <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                No admin wallet is configured. Set{' '}
-                <code className="font-mono">NEXT_PUBLIC_ADMIN_WALLET_ADDRESSES</code>.
-              </p>
-            ) : null}
-          </>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
+            The connected wallet{' '}
+            <span className="font-mono text-[var(--text)]">{shortAddr(wallet)}</span> is not an
+            admin wallet. Sign in with the admin wallet (the one on{' '}
+            <code className="font-mono">ADMIN_WALLET_ADDRESSES</code>) to access this area.
+          </p>
         )}
       </div>
     </div>

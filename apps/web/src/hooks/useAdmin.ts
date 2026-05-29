@@ -1,10 +1,51 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Admin, Invites } from '@revalon/sdk';
+import { Admin, Invites, RevalonAPIError } from '@revalon/sdk';
 import type { CreateInviteRequest, MarketAllowlistEntry } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
+
+/**
+ * Authoritative admin check: probes a cheap admin endpoint and reports whether
+ * the API authorises this session. This is the source of truth for the /admin
+ * route guard — it stays consistent with the server's ADMIN_WALLET_ADDRESSES
+ * regardless of any client-side env, so admin works whether you connect an
+ * embedded wallet or an external one (MetaMask/Backpack/…).
+ */
+export function useAdminAccess() {
+  const { ready, authenticated } = usePrivy();
+  const hasToken = useHasUsableAccessToken();
+  const enabled = ready && authenticated && hasToken;
+  const q = useQuery({
+    queryKey: ['admin-access'],
+    enabled,
+    queryFn: () => Admin.getSystemStatus(getClient()),
+    staleTime: 30_000,
+    retry: (count, err) => {
+      // Never retry on auth failures — a 403 means "not admin", not a blip.
+      if (
+        err instanceof RevalonAPIError &&
+        (err.code === 'forbidden' || err.code === 'unauthorized')
+      ) {
+        return false;
+      }
+      return count < 2;
+    },
+  });
+  const forbidden =
+    q.error instanceof RevalonAPIError &&
+    (q.error.code === 'forbidden' || q.error.code === 'unauthorized');
+  return {
+    ready,
+    authenticated,
+    needsAuth: ready && !authenticated,
+    checking: enabled && (q.isLoading || q.isPending) && !q.isError && !q.isSuccess,
+    isAdmin: q.isSuccess,
+    forbidden,
+    otherError: q.error && !forbidden ? q.error : null,
+  };
+}
 
 export function useSystemStatus() {
   const { authenticated } = usePrivy();

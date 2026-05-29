@@ -8,9 +8,8 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { createIdbPersister } from '@/lib/persist/idb-persister';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { wagmiConfig } from '@/lib/wagmi';
-import { DEFAULT_CHAIN_ID, PRIVY_APP_ID } from '@/lib/chains';
+import { DEFAULT_CHAIN_ID, PRIVY_APP_ID, polygon, polygonAmoy } from '@/lib/chains';
 import { getClient } from '@/lib/api';
-import { polygon, polygonAmoy } from 'wagmi/chains';
 import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
 import { Toaster } from 'sonner';

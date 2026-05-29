@@ -38,19 +38,22 @@ func AdminAllowlist(addresses []string, log *zap.Logger, devMode bool, dir *Priv
 			expected = append(expected, a)
 		}
 	}
-	matches := func(addrs []string) bool {
+	// firstMatch returns the first allowlisted address found, or "".
+	firstMatch := func(addrs []string) string {
 		for _, addr := range addrs {
 			if _, ok := allowed[strings.ToLower(addr)]; ok {
-				return true
+				return addr
 			}
 		}
-		return false
+		return ""
 	}
 	return func(c *gin.Context) {
 		seen := WalletAddressesFrom(c)
-		if len(allowed) > 0 && matches(seen) {
-			c.Next()
-			return
+		if len(allowed) > 0 {
+			if m := firstMatch(seen); m != "" {
+				c.Next()
+				return
+			}
 		}
 
 		// Authoritative fallback: ask Privy for every wallet linked to this
@@ -61,14 +64,20 @@ func AdminAllowlist(addresses []string, log *zap.Logger, devMode bool, dir *Priv
 				if log != nil {
 					log.Warn("admin privy directory lookup failed", zap.Error(err))
 				}
-			} else if matches(linked) {
-				if len(linked) > 0 {
-					seen = mergeUnique(seen, linked)
-				}
-				c.Next()
-				return
 			} else {
-				seen = mergeUnique(seen, linked)
+				merged := mergeUnique(seen, linked)
+				if m := firstMatch(merged); m != "" {
+					// Enrich the context so downstream admin handlers (e.g.
+					// invites, which stamp InvitedBy from AddressFrom) have a
+					// valid wallet even when the access token carried none.
+					c.Set(ctxWalletsKey, merged)
+					if AddressFrom(c) == "" {
+						c.Set(ctxAddrKey, m)
+					}
+					c.Next()
+					return
+				}
+				seen = merged
 			}
 		}
 

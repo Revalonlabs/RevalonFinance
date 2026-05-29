@@ -123,6 +123,37 @@ func TestAdminAllowlist_AllowsViaPrivyDirectoryFallback(t *testing.T) {
 	}
 }
 
+func TestAdminAllowlist_DirectoryEnrichesContextForHandlers(t *testing.T) {
+	admin := "0x69b54db3f0e80ece0a73ca253da47a550054c497"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"linked_accounts":[{"type":"wallet","address":"` + admin + `"}]}`))
+	}))
+	defer srv.Close()
+
+	dir := &PrivyDirectory{
+		appID: "a", appSecret: "s", baseURL: srv.URL,
+		httpClient: srv.Client(), ttl: time.Minute, cache: map[string]dirEntry{},
+	}
+
+	// Token carried NO wallet claim — the exact case that broke invite creation
+	// with "invalid inviter wallet".
+	mw := AdminAllowlist([]string{admin}, nil, false, dir)
+	c, _ := newAdminTestContext(t, nil)
+	c.Set(ctxUserIDKey, "did:privy:abc123")
+	mw(c)
+
+	if c.IsAborted() {
+		t.Fatal("expected directory fallback to allow")
+	}
+	if got := AddressFrom(c); !strings.EqualFold(got, admin) {
+		t.Fatalf("AddressFrom after allow = %q, want the admin wallet so handlers can stamp InvitedBy", got)
+	}
+	if !AddressMatches(c, admin) {
+		t.Fatal("expected AddressMatches to find the directory-resolved admin wallet")
+	}
+}
+
 func TestPrivyDirectory_LinkedWalletsParsesAndCaches(t *testing.T) {
 	admin := "0x69b54db3f0e80ece0a73ca253da47a550054c497"
 	var hits int
