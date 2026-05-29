@@ -67,6 +67,34 @@ func TestResend_RejectsInvalidEmail(t *testing.T) {
 	}
 }
 
+func TestEnsureBorrowerAllowlisted_AlreadyListed(t *testing.T) {
+	gate := &stubAllowlistGate{listed: map[string]bool{
+		"0x0a199d426936f49050e14966582083453dee8ed5": true,
+	}}
+	svc := NewService(nil, "secret", gate, nil)
+	if err := svc.EnsureBorrowerAllowlisted(context.Background(), "0x0A199d426936f49050e14966582083453dee8ed5"); err != nil {
+		t.Fatalf("expected already-listed wallet to pass, got %v", err)
+	}
+	if gate.addCalls != 0 {
+		t.Fatalf("expected no addToAllowlist calls, got %d", gate.addCalls)
+	}
+}
+
+type stubAllowlistGate struct {
+	listed   map[string]bool
+	addCalls int
+}
+
+func (s *stubAllowlistGate) IsBorrowerAllowlisted(_ context.Context, wallet string) (bool, error) {
+	return s.listed[strings.ToLower(wallet)], nil
+}
+
+func (s *stubAllowlistGate) AddToAllowlist(_ context.Context, wallet string) (string, error) {
+	s.addCalls++
+	s.listed[strings.ToLower(wallet)] = true
+	return "0xabc", nil
+}
+
 func TestRandomInviteCode_ShapeAndAlphabet(t *testing.T) {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	seen := map[string]struct{}{}

@@ -1,21 +1,24 @@
 'use client';
 
 import { useEffect } from 'react';
-import { usePrivy, useWallets, useActiveWallet } from '@privy-io/react-auth';
+import { usePrivy, useWallets } from '@privy-io/react-auth';
+import { useSetActiveWallet } from '@privy-io/wagmi';
+import { useAccount } from 'wagmi';
 
 /**
- * Keeps Privy’s **active** Ethereum wallet aligned with `user.wallet` (Privy’s
+ * Keeps the **wagmi-active** Ethereum wallet aligned with `user.wallet` (Privy’s
  * default / first-verified wallet for the logged-in user).
  *
  * In a normal Chrome profile, MetaMask stays injected and can become the active
  * connector even after email/Google login. Incognito has no extension, so this
- * mismatch does not appear there. Syncing here fixes portfolio + API address
- * drift at the source.
+ * mismatch does not appear there. We use `@privy-io/wagmi`'s setActiveWallet —
+ * not Privy's session-only pointer — so reads and writes use the embedded wallet.
  */
 export function PrivyWalletAligner() {
   const { authenticated, ready, user } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
-  const { wallet: active, setActiveWallet } = useActiveWallet();
+  const { setActiveWallet } = useSetActiveWallet();
+  const { address: activeAddress } = useAccount();
 
   useEffect(() => {
     if (!authenticated || !ready || !walletsReady) return;
@@ -28,9 +31,9 @@ export function PrivyWalletAligner() {
     );
     if (!targetWallet) return;
 
-    if (active?.type === 'ethereum' && active.address.toLowerCase() === target) return;
+    if (activeAddress?.toLowerCase() === target) return;
 
-    setActiveWallet(targetWallet);
+    void setActiveWallet(targetWallet);
   }, [
     authenticated,
     ready,
@@ -38,7 +41,7 @@ export function PrivyWalletAligner() {
     user?.id,
     user?.wallet?.address,
     wallets,
-    active,
+    activeAddress,
     setActiveWallet,
   ]);
 

@@ -10,7 +10,7 @@ import { getClient } from '@/lib/api';
 import { toUserMessage } from '@/lib/api-errors';
 import { setBetaAccessToken } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
-import { useAccount } from 'wagmi';
+import { useWalletAddress } from '@/hooks/useWallet';
 import { surfacePremium } from '@/lib/chrome';
 
 const REQUEST_ACCESS_URL = 'https://www.revalon.finance/request-access';
@@ -30,7 +30,7 @@ export default function BetaAccessPage() {
 
 function BetaAccessInner() {
   const { login, authenticated, ready } = usePrivy();
-  const { address } = useAccount();
+  const wallet = useWalletAddress();
   const router = useRouter();
   const searchParams = useSearchParams();
   // Prefill from a shared/emailed link: /beta?code=REVALON8
@@ -40,7 +40,7 @@ function BetaAccessInner() {
 
   async function redeem() {
     setError(null);
-    if (!address) {
+    if (!wallet) {
       setError('Connect a wallet before redeeming your invite.');
       return;
     }
@@ -53,7 +53,7 @@ function BetaAccessInner() {
     try {
       const res = await Invites.redeemInvite(getClient(), {
         code: trimmed,
-        walletAddress: address,
+        walletAddress: wallet,
       });
       setBetaAccessToken(res.betaAccessToken);
       router.replace('/portfolio');
@@ -146,7 +146,7 @@ function BetaAccessInner() {
                 />
               </div>
 
-              {address ? (
+              {wallet ? (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-3.5 py-2.5">
                   <span className="flex items-center gap-2 text-[13px] text-[var(--text-muted)]">
                     <Wallet className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden />
@@ -154,7 +154,7 @@ function BetaAccessInner() {
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-[var(--text)]">
                     <Check className="h-3.5 w-3.5 text-[var(--green)]" aria-hidden />
-                    {shortAddress(address)}
+                    {shortAddress(wallet)}
                   </span>
                 </div>
               ) : null}

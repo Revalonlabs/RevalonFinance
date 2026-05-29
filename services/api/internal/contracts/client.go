@@ -174,6 +174,16 @@ func (c *Client) FetchPolicy(ctx context.Context) (*PolicyConfig, error) {
 	return pc, nil
 }
 
+// IsBorrowerAllowlisted reports whether the wallet may call RelayLoanManager.openLoan
+// when the policy registry has allowlistRequired enabled.
+func (c *Client) IsBorrowerAllowlisted(ctx context.Context, borrower common.Address) (bool, error) {
+	out, err := c.CallView(ctx, PolicyRegistryABI, c.PolicyRegistry, "isBorrowerAllowlisted", borrower)
+	if err != nil {
+		return false, err
+	}
+	return out[0].(bool), nil
+}
+
 // PoolStateOnChain mirrors the LendingPool views in one struct.
 type PoolStateOnChain struct {
 	TotalLenderAssets  *big.Int

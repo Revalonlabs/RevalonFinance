@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
 import type {
@@ -17,6 +17,7 @@ import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 import { track } from '@/lib/analytics';
 import { useTxFlow, type TxStep } from '@/lib/tx/useTxFlow';
+import { assertQuoteValidForOpen } from '@/lib/loan-open-errors';
 import {
   clearLoanSettling,
   markLoanSettling,
@@ -134,6 +135,21 @@ const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS ??
 const CTF_ADDRESS = (process.env.NEXT_PUBLIC_CTF_CONTRACT_ADDRESS ??
   '0x22A41bBc9DBE12D8867692eCc9630FF38C10BB63') as `0x${string}`;
 
+/** Refresh a quote when TTL is almost gone (common on mobile approval flows). */
+async function maybeRefreshQuote(
+  quote: QuoteResponse,
+  snapshotId: string | undefined,
+): Promise<QuoteResponse> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (quote.expiresAt - nowSec >= 120 || !snapshotId) return quote;
+  return Quotes.createQuote(getClient(), {
+    borrowerAddress: quote.borrower,
+    snapshotId,
+    principalAtomic: quote.principalAtomic,
+    maturityTs: quote.maturityTs,
+  });
+}
+
 const erc1155ApprovalAbi = [
   {
     type: 'function',
@@ -211,9 +227,19 @@ export function useOpenLoan(target?: string) {
   const ensureSigner = useEnsureSigner(target);
 
   const mutation = useMutation({
-    mutationFn: async (vars: { quote: QuoteResponse; borrower: string }) => {
-      const { quote, borrower } = vars;
+    mutationFn: async (vars: { quote: QuoteResponse; borrower: string; snapshotId?: string }) => {
+      let { quote } = vars;
+      const { borrower, snapshotId } = vars;
       if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
+
+      if (borrower.toLowerCase() !== quote.borrower.toLowerCase()) {
+        throw new Error(
+          'This quote was issued to a different wallet. Sign in with the wallet shown in the quote and try again.',
+        );
+      }
+
+      quote = await maybeRefreshQuote(quote, snapshotId);
+      assertQuoteValidForOpen(quote);
 
       const borrowerAddr = borrower as `0x${string}`;
       const isApproved = (await publicClient.readContract({
@@ -241,19 +267,7 @@ export function useOpenLoan(target?: string) {
         settlementAsset: quote.settlementAsset as `0x${string}`,
       };
 
-      const steps: TxStep[] = [];
-      if (!isApproved) {
-        steps.push({
-          label: 'Approving vault for collateral',
-          build: () => ({
-            address: CTF_ADDRESS,
-            abi: erc1155ApprovalAbi,
-            functionName: 'setApprovalForAll',
-            args: [VAULT_ADDRESS, true] as const,
-          }),
-        });
-      }
-      steps.push({
+      const openLoanStep: TxStep = {
         label: 'Opening loan',
         build: () => ({
           address: LOAN_MANAGER_ADDRESS,
@@ -261,7 +275,41 @@ export function useOpenLoan(target?: string) {
           functionName: 'openLoan',
           args: [onChainQuote, quote.signatureHex as `0x${string}`, bundle] as const,
         }),
-      });
+      };
+
+      const shared = {
+        signer: quote.borrower,
+        invalidate: [['loans'], ['portfolio']] as QueryKey[],
+      };
+
+      // Step 1 (optional): vault ERC-1155 approval. On mobile this can take
+      // 60–120s — long enough for the 5-minute quote TTL to expire before we
+      // reach openLoan. Split the flow so we re-validate the quote after
+      // approval confirms, instead of failing deep inside a multi-step tx.
+      if (!isApproved) {
+        await txFlow.execute({
+          action: {
+            kind: 'approve_erc1155',
+            asset: CTF_ADDRESS,
+            operator: VAULT_ADDRESS,
+          },
+          ...shared,
+          steps: [
+            {
+              label: 'Approving vault for collateral',
+              build: () => ({
+                address: CTF_ADDRESS,
+                abi: erc1155ApprovalAbi,
+                functionName: 'setApprovalForAll',
+                args: [VAULT_ADDRESS, true] as const,
+              }),
+            },
+          ],
+          failureMessage: { title: 'Could not approve collateral' },
+        });
+        quote = await maybeRefreshQuote(quote, snapshotId);
+        assertQuoteValidForOpen(quote);
+      }
 
       const hashes = await txFlow.execute({
         action: {
@@ -270,9 +318,8 @@ export function useOpenLoan(target?: string) {
           principalAtomic: quote.principalAtomic,
           borrower: quote.borrower,
         },
-        signer: quote.borrower,
-        steps,
-        invalidate: [['loans'], ['portfolio']],
+        ...shared,
+        steps: [openLoanStep],
         onSuccess: async (txHashes) => {
           const txHash = txHashes[txHashes.length - 1]!;
           await Loans.recordOpenSubmission(getClient(), {

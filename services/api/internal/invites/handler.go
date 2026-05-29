@@ -61,6 +61,14 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 			httpx.AbortJSON(c, httpx.New(http.StatusUnauthorized, "invalid_beta_token", "beta access token invalid or expired"))
 			return
 		}
+		// Self-heal: invite redeem should have allowlisted the wallet, but local
+		// dev or a failed keeper tx can leave app access without chain access.
+		if err := h.Svc.EnsureBorrowerAllowlisted(c.Request.Context(), claims.Wallet); err != nil && h.Log != nil {
+			h.Log.Warn("allowlist ensure on verify skipped",
+				zap.String("wallet", strings.ToLower(claims.Wallet)),
+				zap.Error(err),
+			)
+		}
 		c.JSON(http.StatusOK, gin.H{"wallet": claims.Wallet, "exp": claims.Exp})
 	})
 

@@ -79,6 +79,17 @@ func (s *Store) GetByCode(ctx context.Context, code string) (*Record, error) {
 	return &rec, nil
 }
 
+func (s *Store) HasRedeemedInviteForWallet(ctx context.Context, wallet string) (bool, error) {
+	wallet = strings.ToLower(strings.TrimSpace(wallet))
+	var exists bool
+	err := s.db.QueryRow(ctx, `
+        SELECT EXISTS(
+            SELECT 1 FROM invites
+             WHERE used = TRUE AND LOWER(used_by_address) = $1
+        )`, wallet).Scan(&exists)
+	return exists, err
+}
+
 func (s *Store) MarkUsed(ctx context.Context, code, wallet string) error {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	wallet = strings.ToLower(strings.TrimSpace(wallet))

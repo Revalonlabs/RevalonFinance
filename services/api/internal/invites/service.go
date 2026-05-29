@@ -15,8 +15,9 @@ import (
 	"github.com/revalon/api/internal/faucet"
 )
 
-// AllowlistWriter submits on-chain allowlist updates.
-type AllowlistWriter interface {
+// AllowlistGate reads and updates the on-chain beta borrower allowlist.
+type AllowlistGate interface {
+	IsBorrowerAllowlisted(ctx context.Context, wallet string) (bool, error)
 	AddToAllowlist(ctx context.Context, wallet string) (txHash string, err error)
 }
 
@@ -24,6 +25,16 @@ type AllowlistWriter interface {
 type ChainAllowlist struct {
 	Chain  *contracts.Client
 	Wallet *faucet.Wallet
+}
+
+func (c *ChainAllowlist) IsBorrowerAllowlisted(ctx context.Context, wallet string) (bool, error) {
+	if c == nil || c.Chain == nil {
+		return false, errors.New("allowlist reader not configured")
+	}
+	if !common.IsHexAddress(wallet) {
+		return false, errors.New("invalid wallet")
+	}
+	return c.Chain.IsBorrowerAllowlisted(ctx, common.HexToAddress(wallet))
 }
 
 func (c *ChainAllowlist) AddToAllowlist(ctx context.Context, wallet string) (string, error) {
@@ -42,12 +53,12 @@ type Service struct {
 	store   *Store
 	secret  string
 	ttl     time.Duration
-	chain   AllowlistWriter
+	chain   AllowlistGate
 	codeTTL time.Duration
 	mailer  InviteMailer
 }
 
-func NewService(store *Store, signingSecret string, chain AllowlistWriter, mailer InviteMailer) *Service {
+func NewService(store *Store, signingSecret string, chain AllowlistGate, mailer InviteMailer) *Service {
 	return &Service{
 		store:   store,
 		secret:  signingSecret,
@@ -214,12 +225,12 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (*RedeemResult, er
 		return nil, errors.New("wallet does not match invite")
 	}
 
-	var txHash string
-	if s.chain != nil {
-		txHash, err = s.chain.AddToAllowlist(ctx, wallet)
-		if err != nil {
-			return nil, fmt.Errorf("on-chain allowlist: %w", err)
-		}
+	if s.chain == nil {
+		return nil, errors.New("on-chain allowlist not configured")
+	}
+	txHash, err := s.chain.AddToAllowlist(ctx, wallet)
+	if err != nil {
+		return nil, fmt.Errorf("on-chain allowlist: %w", err)
 	}
 	if err := s.store.MarkUsed(ctx, code, wallet); err != nil {
 		return nil, err
@@ -233,6 +244,40 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (*RedeemResult, er
 		WalletAddress:   wallet,
 		OnchainTxHash:   txHash,
 	}, nil
+}
+
+// EnsureBorrowerAllowlisted guarantees the wallet can call openLoan on-chain.
+// App beta access and faucet onboarding do NOT add borrowers to the chain
+// allowlist — only invite redeem (or this repair path) does.
+func (s *Service) EnsureBorrowerAllowlisted(ctx context.Context, wallet string) error {
+	wallet = strings.ToLower(strings.TrimSpace(wallet))
+	if !common.IsHexAddress(wallet) {
+		return errors.New("invalid wallet address")
+	}
+	if s.chain == nil {
+		return errors.New("on-chain allowlist not configured")
+	}
+	listed, err := s.chain.IsBorrowerAllowlisted(ctx, wallet)
+	if err != nil {
+		return fmt.Errorf("allowlist read: %w", err)
+	}
+	if listed {
+		return nil
+	}
+	if s.store == nil {
+		return errors.New("borrower not allowlisted")
+	}
+	redeemed, err := s.store.HasRedeemedInviteForWallet(ctx, wallet)
+	if err != nil {
+		return err
+	}
+	if !redeemed {
+		return errors.New("redeem your invite code at /beta with this wallet before borrowing")
+	}
+	if _, err := s.chain.AddToAllowlist(ctx, wallet); err != nil {
+		return fmt.Errorf("allowlist repair failed: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) VerifyAccessToken(token string) (*BetaClaims, error) {

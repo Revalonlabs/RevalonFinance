@@ -62,6 +62,7 @@ import {
 import { track } from '@/lib/analytics';
 import { surfacePremium } from '@/lib/chrome';
 import { toUserMessage } from '@/lib/api-errors';
+import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
 import { InlineGlance } from '@/components/layout/InlineGlance';
 import { PageChrome } from '@/components/layout/PageChrome';
@@ -780,9 +781,27 @@ export default function BorrowPage() {
                         className="h-12 w-full rounded-full"
                         disabled={!wallet || openLoan.isPending}
                         onClick={async () => {
-                          if (!wallet || !quote) return;
+                          if (!wallet || !quote || !portfolio.data?.snapshotId) return;
                           try {
-                            const tx = await openLoan.mutateAsync({ quote, borrower: wallet });
+                            let activeQuote = quote;
+                            const nowSec = Math.floor(Date.now() / 1000);
+                            // Mobile users often review the quote sheet for a while.
+                            // Refresh automatically when TTL is almost gone so
+                            // openLoan does not revert with QuoteExpired().
+                            if (activeQuote.expiresAt - nowSec < 120) {
+                              activeQuote = await createQuote.mutateAsync({
+                                borrowerAddress: wallet,
+                                snapshotId: portfolio.data.snapshotId,
+                                principalAtomic: activeQuote.principalAtomic,
+                                maturityTs: activeQuote.maturityTs,
+                              });
+                              setQuote(activeQuote);
+                            }
+                            const tx = await openLoan.mutateAsync({
+                              quote: activeQuote,
+                              borrower: wallet,
+                              snapshotId: portfolio.data.snapshotId,
+                            });
                             setSubmittedTx(tx);
                           } catch {
                             /* surfaced below */
@@ -795,7 +814,7 @@ export default function BorrowPage() {
 
                     {openLoan.error && !submittedTx ? (
                       <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
-                        {toUserMessage(openLoan.error)}
+                        {formatOpenLoanError(openLoan.error)}
                       </div>
                     ) : null}
                   </div>

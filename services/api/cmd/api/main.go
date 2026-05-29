@@ -221,7 +221,7 @@ func main() {
 
 	var inviteSvc *invites.Service
 	if cfg.InviteSigningKey != "" {
-		var allowlist invites.AllowlistWriter
+		var allowlist invites.AllowlistGate
 		if keeperWallet != nil {
 			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: keeperWallet}
 		}

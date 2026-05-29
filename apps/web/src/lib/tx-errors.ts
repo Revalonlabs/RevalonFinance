@@ -64,7 +64,11 @@ export function formatTransactionError(err: unknown): string {
     return 'Your wallet is on the wrong network. Switch to Polygon Amoy and try again.';
   }
 
-  if (m.includes('execution reverted')) {
+  if (
+    m.includes('execution reverted') ||
+    m.includes('reverted on chain') ||
+    m.includes('transaction reverted')
+  ) {
     return 'The contract rejected this transaction. The quote may have expired, already been used, or no longer matches your positions — request a new quote and try again.';
   }
 

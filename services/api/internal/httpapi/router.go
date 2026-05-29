@@ -323,6 +323,20 @@ func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 			httpx.AbortJSON(c, httpx.ErrBadRequest)
 			return
 		}
+		if d.Invites != nil {
+			if err := d.Invites.EnsureBorrowerAllowlisted(c.Request.Context(), req.BorrowerAddress); err != nil {
+				d.Log.Warn("borrower allowlist blocked quote",
+					zap.String("borrower", strings.ToLower(strings.TrimSpace(req.BorrowerAddress))),
+					zap.Error(err),
+				)
+				httpx.AbortJSON(c, httpx.New(
+					http.StatusForbidden,
+					"borrower_not_allowlisted",
+					err.Error(),
+				))
+				return
+			}
+		}
 		// We deliberately don't gate this on AddressMatches: Privy's JWT for a
 		// MetaMask-only sign-in often exposes only the auto-created embedded
 		// wallet, not the connected MetaMask address. The on-chain enforcement

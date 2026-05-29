@@ -31,6 +31,7 @@ import { announce } from '@/lib/a11y/announcer';
 import { eip1559GasOverrides } from '@/lib/eip1559-gas';
 import { useOnlineStatus } from '@/lib/offline/useOnlineStatus';
 import { formatTransactionError } from '@/lib/tx-errors';
+import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { markTxComplete, markTxPhase, markTxStart } from '@/lib/instrumentation';
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 
@@ -236,7 +237,7 @@ export function useTxFlow(): TxFlowResult {
           qc.setQueryData(prev.key, prev.data);
           qc.invalidateQueries({ queryKey: prev.key });
         }
-        const error = toTxError(err);
+        const error = toTxError(err, opts.action.kind);
         store().fail(txId, error);
         markTxComplete(opts.action.kind, txId, 'failed');
         if (opts.failureMessage) {
@@ -330,8 +331,9 @@ function isLikelyRevert(err: unknown): boolean {
   );
 }
 
-function toTxError(err: unknown): TxError {
-  const message = formatTransactionError(err);
+function toTxError(err: unknown, actionKind?: TxAction['kind']): TxError {
+  const message =
+    actionKind === 'open_loan' ? formatOpenLoanError(err) : formatTransactionError(err);
   // wagmi/viem return a `UserRejectedRequestError` when the user rejects.
   const anyErr = err as { code?: string | number; name?: string; shortMessage?: string };
   const code = String(anyErr?.code ?? anyErr?.name ?? 'UNKNOWN');

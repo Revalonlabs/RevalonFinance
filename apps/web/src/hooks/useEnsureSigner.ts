@@ -3,7 +3,10 @@
 import { useCallback, useMemo } from 'react';
 import { useWallets, type ConnectedWallet } from '@privy-io/react-auth';
 import { useSetActiveWallet } from '@privy-io/wagmi';
+import { getAccount } from 'wagmi/actions';
 import { useAccount } from 'wagmi';
+
+import { wagmiConfig } from '@/lib/wagmi';
 
 /**
  * useEnsureSigner — guards every chain write that has an on-chain
@@ -103,9 +106,16 @@ export function useEnsureSigner(targetAddress: string | undefined): UseEnsureSig
 
       // CRITICAL: switch the *wagmi* connector (not just Privy's session
       // wallet) so the next useWriteContract signs with `match` rather than
-      // whatever injected wallet (e.g. MetaMask) is wagmi-active. Awaiting the
-      // promise guarantees the connector ref is flushed before we sign.
+      // whatever injected wallet (e.g. MetaMask) is wagmi-active.
       await setActiveWallet(match);
+      // Mobile embedded wallets can lag updating the wagmi account ref after
+      // setActiveWallet resolves — poll briefly so openLoan does not revert
+      // with WrongBorrower() when msg.sender !== quote.borrower.
+      for (let i = 0; i < 30; i++) {
+        const current = getAccount(wagmiConfig)?.address?.toLowerCase();
+        if (current === wanted) return match;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       return match;
     },
     [available, activeAddress, setActiveWallet],
