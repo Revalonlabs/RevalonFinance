@@ -226,7 +226,7 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (*RedeemResult, er
 	}
 
 	if s.chain == nil {
-		return nil, errors.New("on-chain allowlist not configured")
+		return nil, errors.New("beta access is temporarily unavailable — try again in a few minutes")
 	}
 	txHash, err := s.chain.AddToAllowlist(ctx, wallet)
 	if err != nil {
@@ -255,7 +255,7 @@ func (s *Service) EnsureBorrowerAllowlisted(ctx context.Context, wallet string) 
 		return errors.New("invalid wallet address")
 	}
 	if s.chain == nil {
-		return errors.New("on-chain allowlist not configured")
+		return errors.New("borrowing is temporarily unavailable — try again in a few minutes")
 	}
 	listed, err := s.chain.IsBorrowerAllowlisted(ctx, wallet)
 	if err != nil {
@@ -282,6 +282,34 @@ func (s *Service) EnsureBorrowerAllowlisted(ctx context.Context, wallet string) 
 
 func (s *Service) VerifyAccessToken(token string) (*BetaClaims, error) {
 	return VerifyBetaToken(s.secret, token)
+}
+
+// SyncRedeemedBorrowers backfills on-chain allowlist entries for every wallet
+// that already redeemed an invite in Postgres. Repairs prod drift where app
+// access worked but addToAllowlist never ran (missing keeper key).
+func (s *Service) SyncRedeemedBorrowers(ctx context.Context) (int, error) {
+	if s.chain == nil || s.store == nil {
+		return 0, nil
+	}
+	wallets, err := s.store.ListRedeemedWallets(ctx)
+	if err != nil {
+		return 0, err
+	}
+	synced := 0
+	for _, wallet := range wallets {
+		listed, err := s.chain.IsBorrowerAllowlisted(ctx, wallet)
+		if err != nil {
+			return synced, err
+		}
+		if listed {
+			continue
+		}
+		if _, err := s.chain.AddToAllowlist(ctx, wallet); err != nil {
+			return synced, fmt.Errorf("allowlist backfill for %s: %w", wallet, err)
+		}
+		synced++
+	}
+	return synced, nil
 }
 
 func randomInviteCode() (string, error) {

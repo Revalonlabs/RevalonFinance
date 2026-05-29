@@ -79,6 +79,27 @@ func (s *Store) GetByCode(ctx context.Context, code string) (*Record, error) {
 	return &rec, nil
 }
 
+func (s *Store) ListRedeemedWallets(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `
+        SELECT DISTINCT LOWER(used_by_address)
+          FROM invites
+         WHERE used = TRUE
+           AND COALESCE(used_by_address, '') <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var wallet string
+		if err := rows.Scan(&wallet); err != nil {
+			return nil, err
+		}
+		out = append(out, wallet)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) HasRedeemedInviteForWallet(ctx context.Context, wallet string) (bool, error) {
 	wallet = strings.ToLower(strings.TrimSpace(wallet))
 	var exists bool

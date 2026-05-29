@@ -187,43 +187,61 @@ func main() {
 		log.Info("KEEPER_PRIVATE_KEY unset — /admin/testnet/* endpoints will return 503")
 	}
 
-	// In-house testnet faucet — only wired when DEPLOYER_PRIVATE_KEY is set
-	// AND we're not on mainnet. On mainnet the route registers a friendly 404.
-	var faucetSvc *faucet.Service
+	// Deployer hot wallet — testnet faucet + borrower-allowlist fallback when the
+	// keeper key is unset (common on DO where only DEPLOYER_PRIVATE_KEY is set).
+	// The deploy script grants BETA_OPS_ROLE to the deployer address.
+	var deployerWallet *faucet.Wallet
 	if cfg.DeployerPrivateKey != "" && cfg.ChainID != 137 {
-		fw, err := faucet.NewWallet(chainClient.Client, chainClient, cfg.DeployerPrivateKey)
+		dw, err := faucet.NewWallet(chainClient.Client, chainClient, cfg.DeployerPrivateKey)
 		if err != nil {
-			log.Warn("faucet wallet build", zap.Error(err))
+			log.Warn("deployer wallet build", zap.Error(err))
 		} else {
-			fSvc, err := faucet.NewService(log, rdb, faucet.NewRepo(pool), marketsStore, fw, faucet.Config{
-				PusdAddress:     cfg.MockPUSDAddress,
-				UsdcAddress:     cfg.MockUSDCAddress,
-				PusdAtomic:      cfg.FaucetPusdAtomic,
-				UsdcAtomic:      cfg.FaucetUsdcAtomic,
-				CtfYesAtomic:    cfg.FaucetCtfYesAtomic,
-				CtfNoAtomic:     cfg.FaucetCtfNoAtomic,
-				PolDripWei:      cfg.FaucetPolDripWei,
-				PolMinTopupWei:  cfg.FaucetPolMinTopupWei,
-				CooldownSeconds: cfg.FaucetCooldownSecs,
-				PolDripDisabled: cfg.FaucetPolDripDisabled,
-			})
-			if err != nil {
-				log.Warn("faucet service build", zap.Error(err))
-			} else {
-				faucetSvc = fSvc
-				log.Info("faucet ready",
-					zap.String("deployer", fw.Address().Hex()),
-					zap.String("pusd", cfg.MockPUSDAddress),
-					zap.String("usdc", cfg.MockUSDCAddress))
-			}
+			deployerWallet = dw
+			log.Info("deployer wallet ready", zap.String("address", dw.Address().Hex()))
+		}
+	}
+
+	// In-house testnet faucet — only wired when deployer wallet loaded.
+	var faucetSvc *faucet.Service
+	if deployerWallet != nil {
+		fSvc, err := faucet.NewService(log, rdb, faucet.NewRepo(pool), marketsStore, deployerWallet, faucet.Config{
+			PusdAddress:     cfg.MockPUSDAddress,
+			UsdcAddress:     cfg.MockUSDCAddress,
+			PusdAtomic:      cfg.FaucetPusdAtomic,
+			UsdcAtomic:      cfg.FaucetUsdcAtomic,
+			CtfYesAtomic:    cfg.FaucetCtfYesAtomic,
+			CtfNoAtomic:     cfg.FaucetCtfNoAtomic,
+			PolDripWei:      cfg.FaucetPolDripWei,
+			PolMinTopupWei:  cfg.FaucetPolMinTopupWei,
+			CooldownSeconds: cfg.FaucetCooldownSecs,
+			PolDripDisabled: cfg.FaucetPolDripDisabled,
+		})
+		if err != nil {
+			log.Warn("faucet service build", zap.Error(err))
+		} else {
+			faucetSvc = fSvc
+			log.Info("faucet ready",
+				zap.String("deployer", deployerWallet.Address().Hex()),
+				zap.String("pusd", cfg.MockPUSDAddress),
+				zap.String("usdc", cfg.MockUSDCAddress))
 		}
 	}
 
 	var inviteSvc *invites.Service
 	if cfg.InviteSigningKey != "" {
 		var allowlist invites.AllowlistGate
-		if keeperWallet != nil {
-			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: keeperWallet}
+		allowlistWallet := keeperWallet
+		if allowlistWallet == nil {
+			allowlistWallet = deployerWallet
+		}
+		if allowlistWallet != nil {
+			allowlist = &invites.ChainAllowlist{Chain: chainClient, Wallet: allowlistWallet}
+			log.Info("borrower allowlist writer ready",
+				zap.String("address", allowlistWallet.Address().Hex()),
+				zap.Bool("viaKeeper", keeperWallet != nil),
+			)
+		} else {
+			log.Warn("borrower allowlist writer unavailable — set KEEPER_PRIVATE_KEY or DEPLOYER_PRIVATE_KEY")
 		}
 		var inviteMailer invites.InviteMailer
 		if cfg.ResendAPIKey != "" {
@@ -237,6 +255,11 @@ func main() {
 		}
 		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist, inviteMailer)
 		inviteSvc.SetCodeTTL(time.Duration(cfg.InviteCodeTTLHours) * time.Hour)
+		if synced, err := inviteSvc.SyncRedeemedBorrowers(rootCtx); err != nil {
+			log.Warn("borrower allowlist backfill failed", zap.Error(err))
+		} else if synced > 0 {
+			log.Info("borrower allowlist backfill complete", zap.Int("synced", synced))
+		}
 		log.Info("private-beta invites enabled")
 	} else {
 		log.Warn("INVITE_SIGNING_KEY unset — invite redemption disabled")
