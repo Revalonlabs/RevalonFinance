@@ -141,6 +141,20 @@ export function useTxFlow(): TxFlowResult {
 
           const args = await step.build(signerAddr);
           const gas = await eip1559GasOverrides(publicClient);
+
+          // CRITICAL: estimate the gas LIMIT ourselves via the reliable
+          // publicClient and pass it explicitly.
+          //
+          // Privy's embedded-wallet connector does NOT run viem's automatic
+          // eth_estimateGas before signing — it signs whatever request it gets.
+          // When `gas` is omitted the wallet signs a tx with NO gas limit
+          // (parseTransaction shows `gas: undefined`), and broadcasting that
+          // fails with `transaction_broadcast_failure` → surfaced to the user
+          // as "HTTP request failed". Estimating here guarantees a valid limit
+          // and, because viem skips its own estimation when `gas` is provided,
+          // also avoids the connector's flaky estimation path entirely.
+          const gasLimit = await estimateGasLimit(publicClient, args, signerAddr);
+
           // wagmi's writeContractAsync has many overloads keyed off the abi
           // generic — none of which we can satisfy from an opaque TxStep. We
           // hand off via an explicit cast: the caller proved the abi/args at
@@ -155,6 +169,7 @@ export function useTxFlow(): TxFlowResult {
             account: signerAddr,
             maxFeePerGas: gas.maxFeePerGas,
             maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+            ...(gasLimit ? { gas: gasLimit } : {}),
           } as Parameters<typeof writeContractAsync>[0];
           const hash = await writeContractAsync(writeArgs);
           hashes.push(hash);
@@ -242,6 +257,49 @@ export function useTxFlow(): TxFlowResult {
     isPending: walletBusy,
     error: walletErr,
   };
+}
+
+/**
+ * Estimate the gas limit for a contract step via the reliable publicClient.
+ *
+ * Returns a bigint with 25% headroom on success. If estimation reverts, the tx
+ * itself would revert — rethrow so the user sees the real reason instead of a
+ * doomed signature. If estimation fails for transport reasons (RPC hiccup), we
+ * fall back to a safe ceiling (unused gas is refunded) so the wallet can still
+ * sign a broadcastable tx rather than one with no gas limit.
+ */
+async function estimateGasLimit(
+  publicClient: NonNullable<ReturnType<typeof usePublicClient>>,
+  args: TxStepArgs,
+  account: `0x${string}`,
+): Promise<bigint | undefined> {
+  const params = {
+    account,
+    address: args.address,
+    abi: args.abi,
+    functionName: args.functionName,
+    args: args.args,
+    value: args.value,
+  } as Parameters<typeof publicClient.estimateContractGas>[0];
+  try {
+    const est = await publicClient.estimateContractGas(params);
+    return (est * 125n) / 100n;
+  } catch (err) {
+    if (isLikelyRevert(err)) throw err;
+    // Transport/estimation hiccup — pick a generous ceiling so the signed tx
+    // still has a valid, broadcastable gas limit.
+    return 1_200_000n;
+  }
+}
+
+function isLikelyRevert(err: unknown): boolean {
+  const name = (err as { name?: string })?.name ?? '';
+  const msg = (err as { message?: string })?.message ?? '';
+  return (
+    /revert|ContractFunctionRevertedError|ContractFunctionExecutionError|execution reverted/i.test(
+      `${name} ${msg}`,
+    ) && !/http request failed|fetch failed|load failed|timeout/i.test(msg.toLowerCase())
+  );
 }
 
 function toTxError(err: unknown): TxError {
