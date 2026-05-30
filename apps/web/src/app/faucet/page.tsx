@@ -2,25 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import {
-  ArrowRight,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Droplets,
-  ExternalLink,
-  HandCoins,
-  PartyPopper,
-  Wallet,
-  X,
-} from 'lucide-react';
+import { CheckCircle2, ChevronRight, Clock, Droplets, ExternalLink, Wallet } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
-import { useQueryClient } from '@tanstack/react-query';
-import { Portfolio } from '@revalon/sdk';
 import { toast } from 'sonner';
-import { getClient } from '@/lib/api';
 import {
   useFaucetConditions,
   useFaucetStatus,
@@ -29,6 +14,8 @@ import {
 } from '@/hooks/useFaucet';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { FaucetBorrowDock } from '@/components/FaucetBorrowDock';
+import { FaucetBorrowPrompt } from '@/components/FaucetBorrowPrompt';
 import { track } from '@/lib/analytics';
 import { toUserMessage } from '@/lib/api-errors';
 import { formatTransactionError } from '@/lib/tx-errors';
@@ -47,7 +34,7 @@ const COPY = {
   claimEmpty:
     'Tap claim to mint 1,000 pUSD and 1,000 USDC (6 decimals each). Revalon pays gas — no wallet signature.',
   step2:
-    'Sign once per market to mint 100 YES + 100 NO to your wallet (you pay POL gas). Positions show on Portfolio.',
+    'Sign once per market to mint 100 YES + 100 NO to your wallet. Positions show on Portfolio.',
 } as const;
 
 function polClaimNote(receipt: {
@@ -82,6 +69,19 @@ function formatPol(wei: string | undefined): string {
     return `${whole.toString()}.${fracStr}`;
   } catch {
     return '0.000';
+  }
+}
+
+function formatCompactUsdc(atomic: string | undefined): string {
+  if (!atomic) return '0';
+  try {
+    const n = BigInt(atomic);
+    const whole = n / 1_000_000n;
+    const frac = n % 1_000_000n;
+    if (frac === 0n) return whole.toLocaleString();
+    return `${whole}.${frac.toString().padStart(6, '0').replace(/0+$/, '')}`;
+  } catch {
+    return '0';
   }
 }
 
@@ -126,40 +126,33 @@ export default function FaucetPage() {
     Boolean(wallet) && enabled && !onCooldown && !hasPusd && !hasUsdc && !claim.isPending;
 
   const allowlistedConditions = conditions.data?.markets ?? status.data?.markets ?? [];
-
   const mintedCount = Object.keys(mintedConditions).length;
-  // Both onboarding steps are done: stablecoins claimed AND at least one mock
-  // position minted this session. This is the "aha" — they now have collateral
-  // to borrow against. Celebrate it and guide them to the payoff (portfolio).
   const journeyComplete = step1Done && mintedCount > 0;
+  const showBorrowDock = journeyComplete && !completeDismissed;
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="mx-auto w-full max-w-2xl space-y-6 pb-12">
-        {journeyComplete && !completeDismissed ? (
-          <JourneyComplete
-            wallet={wallet}
-            mintedCount={mintedCount}
-            onDismiss={() => setCompleteDismissed(true)}
-          />
-        ) : null}
-
-        <header className="space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <p className="eyebrow">Testnet</p>
-              <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
-                <Droplets className="h-6 w-6 shrink-0 text-[var(--green)]" aria-hidden />
-                Faucet
-                <InfoTip label="About this faucet" content={COPY.page} />
-              </h1>
-              <p className="text-sm text-[var(--text-muted)]">{configuredChainLabel()} · 2 steps</p>
-            </div>
+      <div
+        className={clsx(
+          'mx-auto w-full max-w-2xl space-y-4',
+          showBorrowDock
+            ? 'pb-[calc(7.5rem+3.25rem+env(safe-area-inset-bottom))] md:pb-24'
+            : 'pb-8',
+        )}
+      >
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Droplets className="h-5 w-5 shrink-0 text-[var(--green)]" aria-hidden />
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text)] sm:text-2xl">
+              Faucet
+            </h1>
+            <InfoTip label="About this faucet" content={COPY.page} />
           </div>
-          <MetaHints />
+          <FaucetStepNav step1Complete={step1Done} />
         </header>
-
-        <FaucetStepNav step1Complete={step1Done} />
+        <p className="text-[11px] text-[var(--text-faint)]">
+          {configuredChainLabel()} · Gas covered · 24h cooldown
+        </p>
 
         {!enabled ? (
           <Alert tone="warning">
@@ -168,125 +161,117 @@ export default function FaucetPage() {
         ) : null}
 
         <Card className={clsx(surfacePremium, 'overflow-hidden')}>
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-[var(--line)] py-4">
-            <CardTitle className="text-base font-semibold">Stablecoins</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 border-b border-[var(--line)] px-4 py-3">
+            <CardTitle className="text-sm font-semibold">Stablecoins</CardTitle>
             {wallet ? <WalletLink address={wallet} /> : null}
           </CardHeader>
 
-          <CardContent className="space-y-5 pt-5">
-            <div className="grid gap-2 sm:grid-cols-3">
-              <BalanceCard
-                symbol="pUSD"
-                value={
-                  <Money
-                    atomic={status.data?.balancePusdAtomic}
-                    symbol="pUSD"
-                    decimals={2}
-                    variant="display"
-                  />
-                }
-              />
-              <BalanceCard
-                symbol="USDC"
-                value={
-                  <Money
-                    atomic={status.data?.balanceUsdcAtomic}
-                    symbol="USDC"
-                    decimals={2}
-                    variant="display"
-                  />
-                }
-              />
-              <BalanceCard
-                symbol="POL"
-                value={
-                  <span className="font-semibold tabular-nums tracking-tight text-[clamp(1.1rem,2vw,1.5rem)] text-[var(--text)]">
-                    {formatPol(status.data?.balancePolWei)}
-                  </span>
-                }
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              {ready && !authenticated ? (
-                <Button size="default" onClick={() => login()}>
-                  <Wallet className="mr-2 h-4 w-4" aria-hidden />
-                  Sign in
-                </Button>
-              ) : showEmptyHint || onCooldown ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex">
-                      <Button
-                        disabled={!wallet || claim.isPending || onCooldown || !enabled}
-                        onClick={() => wallet && claim.mutate(wallet)}
-                      >
-                        {claim.isPending
-                          ? 'Sending…'
-                          : onCooldown
-                            ? `Wait ${cooldown}`
-                            : 'Claim pUSD + USDC'}
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    {onCooldown ? `Next claim in ${cooldown}.` : COPY.claimEmpty}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <Button
-                  disabled={!wallet || claim.isPending || onCooldown || !enabled}
-                  onClick={() => wallet && claim.mutate(wallet)}
-                >
-                  {claim.isPending
-                    ? 'Sending…'
-                    : onCooldown
-                      ? `Wait ${cooldown}`
-                      : 'Claim pUSD + USDC'}
-                </Button>
-              )}
-              {onCooldown && !claim.isPending ? (
-                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                  <Clock className="h-3.5 w-3.5" aria-hidden />
-                  <span className="mono">{cooldown}</span>
+          <CardContent className="space-y-3 px-4 py-3">
+            {step1Done ? (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--text-muted)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--green)]" aria-hidden />
+                <span className="tabular-nums text-[var(--text)]">
+                  {formatCompactUsdc(status.data?.balancePusdAtomic)} pUSD
                 </span>
-              ) : null}
-              {claim.data ? (
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href="/portfolio" className="gap-1">
-                    Portfolio
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
+                <span className="text-[var(--text-faint)]">·</span>
+                <span className="tabular-nums text-[var(--text)]">
+                  {formatCompactUsdc(status.data?.balanceUsdcAtomic)} USDC
+                </span>
+                <span className="text-[var(--text-faint)]">·</span>
+                <span className="tabular-nums text-[var(--text)]">
+                  {formatPol(status.data?.balancePolWei)} POL
+                </span>
+                {onCooldown ? (
+                  <>
+                    <span className="text-[var(--text-faint)]">·</span>
+                    <span className="inline-flex items-center gap-1 text-xs">
+                      <Clock className="h-3 w-3" aria-hidden />
+                      <span className="mono">{cooldown}</span>
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <BalanceChip symbol="pUSD" atomic={status.data?.balancePusdAtomic} />
+                  <BalanceChip symbol="USDC" atomic={status.data?.balanceUsdcAtomic} />
+                  <BalanceChip symbol="POL" display={formatPol(status.data?.balancePolWei)} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ready && !authenticated ? (
+                    <Button size="sm" onClick={() => login()}>
+                      <Wallet className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      Sign in
+                    </Button>
+                  ) : showEmptyHint || onCooldown ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            size="sm"
+                            disabled={!wallet || claim.isPending || onCooldown || !enabled}
+                            onClick={() => wallet && claim.mutate(wallet)}
+                          >
+                            {claim.isPending
+                              ? 'Sending…'
+                              : onCooldown
+                                ? `Wait ${cooldown}`
+                                : 'Claim pUSD + USDC'}
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        {onCooldown ? `Next claim in ${cooldown}.` : COPY.claimEmpty}
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={!wallet || claim.isPending || onCooldown || !enabled}
+                      onClick={() => wallet && claim.mutate(wallet)}
+                    >
+                      {claim.isPending
+                        ? 'Sending…'
+                        : onCooldown
+                          ? `Wait ${cooldown}`
+                          : 'Claim pUSD + USDC'}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
 
             {claim.error ? <Alert tone="error">{toUserMessage(claim.error)}</Alert> : null}
             {claim.data ? (
-              <Alert tone="success">
+              <Alert tone="success" compact>
                 <p className="text-xs">
                   Sent ({claim.data.txHashes.length} tx
                   {claim.data.txHashes.length === 1 ? '' : 's'}){polClaimNote(claim.data)}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {claim.data.txHashes.map((tx) => (
-                    <TxChip key={tx} hash={tx} />
-                  ))}
-                </div>
               </Alert>
             ) : null}
           </CardContent>
         </Card>
 
-        <Card id="step-2" className={clsx(surfacePremium, 'scroll-mt-8 overflow-hidden')}>
-          <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-[var(--line)] py-4">
-            <CardTitle className="text-base font-semibold">Mock positions</CardTitle>
+        <Card id="step-2" className={clsx(surfacePremium, 'scroll-mt-6 overflow-hidden')}>
+          <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-[var(--line)] px-4 py-3">
+            <CardTitle className="text-sm font-semibold">Mock positions</CardTitle>
             <InfoTip label="Step 2 details" content={COPY.step2} />
+            {mintedCount > 0 ? (
+              <Badge variant="success" className="ml-auto rounded-full px-2 py-0 text-[10px]">
+                {mintedCount} minted
+              </Badge>
+            ) : null}
           </CardHeader>
 
-          <CardContent className="space-y-3 pt-5">
+          <CardContent className="space-y-2 px-3 py-3">
+            {!step1Done ? (
+              <p className="px-1 text-xs text-[var(--text-faint)]">Claim stablecoins first.</p>
+            ) : null}
+
             {conditions.isLoading ? (
-              <p className="text-xs text-[var(--text-faint)]">Loading markets…</p>
+              <p className="px-1 text-xs text-[var(--text-faint)]">Loading markets…</p>
             ) : null}
             {conditions.error ? (
               <Alert tone="error">{toUserMessage(conditions.error)}</Alert>
@@ -303,7 +288,7 @@ export default function FaucetPage() {
               </Alert>
             ) : null}
 
-            <ul className="grid gap-2">
+            <ul className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)]">
               {allowlistedConditions.map((m) => {
                 const txHash = mintedConditions[m.conditionId];
                 const minted = !!txHash;
@@ -311,41 +296,31 @@ export default function FaucetPage() {
                   <li
                     key={m.conditionId}
                     className={clsx(
-                      'flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:py-2.5',
-                      minted
-                        ? 'border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[color-mix(in_srgb,var(--green)_6%,var(--bg-elevated))]'
-                        : 'border-[var(--line)] bg-[var(--surface)]',
+                      'flex items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3',
+                      minted && 'bg-[color-mix(in_srgb,var(--green)_5%,var(--bg-elevated))]',
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug text-[var(--text)] sm:truncate">
-                        {m.title}
+                      <p className="truncate text-sm font-medium text-[var(--text)]">{m.title}</p>
+                      <p className="text-[10px] text-[var(--text-faint)]">
+                        {minted ? <TxChip hash={txHash} /> : '100 YES · 100 NO'}
                       </p>
-                      {txHash ? (
-                        <div className="mt-1">
-                          <TxChip hash={txHash} />
-                        </div>
-                      ) : (
-                        <p className="mt-0.5 text-[10px] text-[var(--text-faint)]">
-                          100 YES · 100 NO
-                        </p>
-                      )}
                     </div>
                     <Button
                       variant={minted ? 'secondary' : 'default'}
                       size="sm"
-                      className="w-full shrink-0 sm:w-auto"
-                      disabled={!authenticated || mintCtf.isPending || minted}
+                      className="h-8 shrink-0 rounded-full px-3 text-xs"
+                      disabled={!authenticated || !step1Done || mintCtf.isPending || minted}
                       onClick={async () => {
                         try {
-                          const txHash = await mintCtf.mintAsync({
+                          const hash = await mintCtf.mintAsync({
                             conditionId: m.conditionId as `0x${string}`,
                             yesAtomic: m.yesAtomic,
                             noAtomic: m.noAtomic,
                           });
                           setMintedConditions((prev) => ({
                             ...prev,
-                            [m.conditionId]: txHash,
+                            [m.conditionId]: hash,
                           }));
                         } catch (err) {
                           toast.error('Mint failed', {
@@ -373,121 +348,29 @@ export default function FaucetPage() {
               })}
             </ul>
 
+            {journeyComplete && !completeDismissed ? (
+              <FaucetBorrowPrompt
+                mintedCount={mintedCount}
+                density="inline"
+                onDismiss={() => setCompleteDismissed(true)}
+              />
+            ) : null}
+
             {mintCtf.error ? (
               <Alert tone="error">{formatTransactionError(mintCtf.error)}</Alert>
             ) : null}
           </CardContent>
         </Card>
       </div>
+
+      {showBorrowDock ? (
+        <FaucetBorrowDock
+          mintedCount={mintedCount}
+          wallet={wallet}
+          onDismiss={() => setCompleteDismissed(true)}
+        />
+      ) : null}
     </TooltipProvider>
-  );
-}
-
-function MetaHints() {
-  return (
-    <p className="text-xs text-[var(--text-faint)]">Gas covered by Revalon · 24h claim cooldown</p>
-  );
-}
-
-/** Seconds before we softly redirect to the portfolio (cancellable). */
-const REDIRECT_SECONDS = 7;
-
-/**
- * Onboarding payoff. Shown once the trader has both claimed stablecoins and
- * minted a position. We pre-warm the /portfolio route + its data so the landing
- * is instant and already shows the new balances (no spinner = the real "aha"),
- * then offer a gentle, cancellable auto-redirect plus a manual CTA. Auto-redirect
- * preserves agency: power users can "Stay here" to mint the remaining markets.
- */
-function JourneyComplete({
-  wallet,
-  mintedCount,
-  onDismiss,
-}: {
-  wallet: string | undefined;
-  mintedCount: number;
-  onDismiss: () => void;
-}) {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const [seconds, setSeconds] = useState(REDIRECT_SECONDS);
-  const [paused, setPaused] = useState(false);
-
-  // Warm destinations so the landing is instant with fresh post-mint data.
-  useEffect(() => {
-    router.prefetch('/portfolio');
-    router.prefetch('/borrow');
-    if (wallet) {
-      void qc.prefetchQuery({
-        queryKey: ['portfolio', wallet],
-        queryFn: () => Portfolio.getPortfolio(getClient(), wallet),
-      });
-    }
-  }, [router, qc, wallet]);
-
-  useEffect(() => {
-    if (paused) return undefined;
-    if (seconds <= 0) {
-      router.push('/portfolio');
-      return undefined;
-    }
-    const id = setTimeout(() => setSeconds((s) => s - 1), 1_000);
-    return () => clearTimeout(id);
-  }, [seconds, paused, router]);
-
-  return (
-    <Card
-      className={clsx(
-        surfacePremium,
-        'relative overflow-hidden border-[color-mix(in_srgb,var(--green)_40%,transparent)]',
-      )}
-    >
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={onDismiss}
-        className="absolute right-3 top-3 rounded-md p-1 text-[var(--text-faint)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--text)]"
-      >
-        <X className="h-4 w-4" aria-hidden />
-      </button>
-      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3 pr-6 sm:pr-0">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--green)_15%,transparent)]">
-            <PartyPopper className="h-5 w-5 text-[var(--green)]" aria-hidden />
-          </span>
-          <div className="space-y-1">
-            <p className="text-base font-semibold text-[var(--text)]">You&apos;re all set</p>
-            <p className="text-sm text-[var(--text-muted)]">
-              Test funds claimed and {mintedCount} position{mintedCount === 1 ? '' : 's'} minted.
-              Borrow against your collateral or view your portfolio.
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:min-w-[11rem] sm:items-stretch">
-          <Button onClick={() => router.push('/borrow?from=faucet')} className="gap-1.5">
-            <HandCoins className="h-4 w-4" aria-hidden />
-            Borrow now
-          </Button>
-          <Button variant="secondary" onClick={() => router.push('/portfolio')} className="gap-1.5">
-            View portfolio
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </Button>
-          {paused ? (
-            <span className="text-center text-xs text-[var(--text-faint)] sm:text-right">
-              Auto-redirect paused
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setPaused(true)}
-              className="text-center text-xs text-[var(--text-faint)] transition-colors hover:text-[var(--text-muted)] sm:text-right"
-            >
-              Redirecting in {seconds}s · Stay here
-            </button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -498,9 +381,9 @@ function FaucetStepNav({ step1Complete }: { step1Complete: boolean }) {
   const step2: StepState = step1Complete ? 'current' : 'upcoming';
 
   return (
-    <nav className="flex flex-wrap items-center gap-1.5" aria-label="Faucet steps">
+    <nav className="flex items-center gap-1" aria-label="Faucet steps">
       <StepPill label="Stablecoins" state={step1} />
-      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]/60" aria-hidden />
+      <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-faint)]/60" aria-hidden />
       <StepPill label="Positions" state={step2} />
     </nav>
   );
@@ -511,26 +394,36 @@ function StepPill({ label, state }: { label: string; state: StepState }) {
     <Badge
       variant={state === 'done' ? 'success' : 'default'}
       className={clsx(
-        'gap-1.5 rounded-full px-3 py-1 text-xs font-medium normal-case tracking-normal',
-        state === 'current' &&
-          'border-[var(--line)] bg-[var(--surface)] text-[var(--text)] shadow-[0_1px_2px_color-mix(in_srgb,var(--text)_6%,transparent)]',
+        'gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal',
+        state === 'current' && 'border-[var(--line)] bg-[var(--surface)] text-[var(--text)]',
         state === 'upcoming' &&
           'border-transparent bg-transparent text-[var(--text-faint)] shadow-none',
       )}
     >
-      {state === 'done' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+      {state === 'done' ? <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden /> : null}
       {label}
     </Badge>
   );
 }
 
-function BalanceCard({ symbol, value }: { symbol: string; value: ReactNode }) {
+function BalanceChip({
+  symbol,
+  atomic,
+  display,
+}: {
+  symbol: string;
+  atomic?: string;
+  display?: string;
+}) {
   return (
-    <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
+    <div className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-center">
+      <p className="text-[9px] font-medium uppercase tracking-wider text-[var(--text-faint)]">
         {symbol}
       </p>
-      <div className="mt-1 min-h-[1.75rem]">{value}</div>
+      <p className="mt-0.5 truncate text-sm font-semibold tabular-nums text-[var(--text)]">
+        {display ??
+          (atomic ? <Money atomic={atomic} symbol={symbol} decimals={2} variant="stat" /> : '0')}
+      </p>
     </div>
   );
 }
@@ -541,12 +434,12 @@ function WalletLink({ address }: { address: string }) {
       href={`https://amoy.polygonscan.com/address/${address}`}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2 py-1 text-[10px] text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
     >
       <span className="mono">
         {address.slice(0, 6)}…{address.slice(-4)}
       </span>
-      <ExternalLink className="h-3 w-3 opacity-60" aria-hidden />
+      <ExternalLink className="h-2.5 w-2.5 opacity-60" aria-hidden />
     </Link>
   );
 }
@@ -557,7 +450,7 @@ function TxChip({ hash }: { hash: string }) {
       href={`https://amoy.polygonscan.com/tx/${hash}`}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)] hover:text-[var(--text)]"
+      className="inline-flex items-center gap-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
     >
       <span className="mono">{hash.slice(0, 8)}…</span>
       <ExternalLink className="h-2.5 w-2.5" aria-hidden />
@@ -565,7 +458,15 @@ function TxChip({ hash }: { hash: string }) {
   );
 }
 
-function Alert({ tone, children }: { tone: 'success' | 'error' | 'warning'; children: ReactNode }) {
+function Alert({
+  tone,
+  compact,
+  children,
+}: {
+  tone: 'success' | 'error' | 'warning';
+  compact?: boolean;
+  children: ReactNode;
+}) {
   const styles = {
     success:
       'border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[color-mix(in_srgb,var(--green)_8%,var(--bg-elevated))]',
@@ -576,7 +477,13 @@ function Alert({ tone, children }: { tone: 'success' | 'error' | 'warning'; chil
   }[tone];
 
   return (
-    <div className={clsx('rounded-lg border px-3 py-2 text-sm text-[var(--text)]', styles)}>
+    <div
+      className={clsx(
+        'rounded-lg border text-sm text-[var(--text)]',
+        compact ? 'px-2.5 py-1.5' : 'px-3 py-2',
+        styles,
+      )}
+    >
       {children}
     </div>
   );

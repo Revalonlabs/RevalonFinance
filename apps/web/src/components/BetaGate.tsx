@@ -3,9 +3,10 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { getClient } from '@/lib/api';
-import { getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
+import { clearBetaAccessToken, getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useMounted } from '@/hooks/useMounted';
+import { useWalletAddress } from '@/hooks/useWallet';
 
 const PUBLIC_PREFIXES = [
   '/beta',
@@ -17,24 +18,38 @@ const PUBLIC_PREFIXES = [
   '/sitemap',
 ];
 const VERIFIED_TOKEN_KEY = 'revalon_beta_verified_token';
+const VERIFIED_WALLET_KEY = 'revalon_beta_verified_wallet';
 
 function isPublicPath(pathname: string | null): boolean {
   if (!pathname) return true;
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+function walletsMatch(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  return a.toLowerCase() === b.toLowerCase();
+}
+
 export function BetaGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const mounted = useMounted();
+  const wallet = useWalletAddress();
   const skipGate = useMemo(() => !isBetaGateEnabled() || isPublicPath(pathname), [pathname]);
   const [verified, setVerified] = useState<boolean | null>(() => (skipGate ? true : null));
+
   const trustedSession =
     mounted &&
     !skipGate &&
     (() => {
       const token = getBetaAccessToken();
-      return !!token && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token;
+      const verifiedWallet = sessionStorage.getItem(VERIFIED_WALLET_KEY);
+      return (
+        !!token &&
+        !!wallet &&
+        sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token &&
+        walletsMatch(verifiedWallet ?? undefined, wallet)
+      );
     })();
 
   useEffect(() => {
@@ -46,27 +61,31 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Avoid blocking every navigation: once a token is verified in this browser
-    // session, trust it until it changes (or the backend rejects it later).
-    if (typeof window !== 'undefined' && sessionStorage.getItem(VERIFIED_TOKEN_KEY) === token) {
+    // Wait until Privy exposes the active wallet — beta tokens are wallet-bound.
+    if (!wallet) return;
+
+    const cachedToken = sessionStorage.getItem(VERIFIED_TOKEN_KEY);
+    const cachedWallet = sessionStorage.getItem(VERIFIED_WALLET_KEY);
+    if (cachedToken === token && walletsMatch(cachedWallet ?? undefined, wallet)) {
       return;
     }
 
     let cancelled = false;
     (async () => {
       try {
-        await Invites.verifyBetaToken(getClient(), token);
-        if (!cancelled) {
-          if (typeof window !== 'undefined') {
-            sessionStorage.setItem(VERIFIED_TOKEN_KEY, token);
-          }
-          setVerified(true);
+        const res = await Invites.verifyBetaToken(getClient(), token);
+        if (cancelled) return;
+        if (!walletsMatch(res.wallet, wallet)) {
+          clearBetaAccessToken();
+          router.replace('/beta');
+          return;
         }
+        sessionStorage.setItem(VERIFIED_TOKEN_KEY, token);
+        sessionStorage.setItem(VERIFIED_WALLET_KEY, wallet.toLowerCase());
+        setVerified(true);
       } catch {
         if (!cancelled) {
-          if (typeof window !== 'undefined') {
-            sessionStorage.removeItem(VERIFIED_TOKEN_KEY);
-          }
+          clearBetaAccessToken();
           router.replace('/beta');
         }
       }
@@ -74,7 +93,7 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [skipGate, pathname, router]);
+  }, [skipGate, pathname, router, wallet]);
 
   const ready = skipGate || verified === true || trustedSession;
 

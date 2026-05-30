@@ -14,6 +14,9 @@ describe('toUserMessage', () => {
     expect(toUserMessage(new RevalonAPIError(401, 'invalid_beta_token', 'x', null))).toMatch(
       /beta session expired/i,
     );
+    expect(toUserMessage(new RevalonAPIError(403, 'borrower_not_allowlisted', 'x', null))).toMatch(
+      /redeemed a beta invite/i,
+    );
   });
 
   it('maps fetch/network failures to calm connectivity copy', () => {

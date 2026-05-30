@@ -17,7 +17,9 @@ export function toUserMessage(err: unknown): string {
       case 'rate_limited':
         return 'Too many requests right now. Please wait a moment and try again.';
       case 'invalid_beta_token':
-        return 'Your beta session expired. Redeem your invite code again.';
+        return 'Your beta session expired. Redeem your invite code again at /beta.';
+      case 'borrower_not_allowlisted':
+        return 'This wallet has not redeemed a beta invite yet. Connect the wallet you will borrow with, go to /beta, enter your invite code, then return here.';
       case 'redeem_failed':
         return 'Invite code could not be redeemed. Please verify the code and wallet, then try again.';
       case 'quote_failed':

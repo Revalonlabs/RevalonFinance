@@ -6,8 +6,10 @@ import { useSearchParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
 import {
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   CircleHelp,
   FileSignature,
@@ -20,8 +22,11 @@ import {
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useLoans, useOpenLoan } from '@/hooks/useLoans';
 import { usePoolStats } from '@/hooks/usePool';
+import { useMounted } from '@/hooks/useMounted';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
+import { FaucetBorrowPrompt } from '@/components/FaucetBorrowPrompt';
+import { CelebrationBurst } from '@/components/CelebrationBurst';
 import { TxLink } from '@/components/TxLink';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,7 +65,10 @@ import {
   formatUSDC,
 } from '@revalon/types';
 import { track } from '@/lib/analytics';
+import { clearFaucetJourneyPending, isFaucetJourneyPending } from '@/lib/faucet-journey';
+import { shouldCelebrateFirstLoanOpen } from '@/lib/first-loan-celebration';
 import { surfacePremium } from '@/lib/chrome';
+import { RevalonAPIError } from '@revalon/sdk';
 import { toUserMessage } from '@/lib/api-errors';
 import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
@@ -176,9 +184,12 @@ export default function BorrowPage() {
 
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [submittedTx, setSubmittedTx] = useState<string | null>(null);
+  const [celebrateFirstLoan, setCelebrateFirstLoan] = useState(false);
   const [ltvDialogOpen, setLtvDialogOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() => startOfMonth(startOfToday()));
+  const mounted = useMounted();
+  const [faucetPromptDismissed, setFaucetPromptDismissed] = useState(false);
 
   const maturityDate = useMemo(() => maturityDateFromTermDays(termDaysNum), [termDaysNum]);
   const isCustomTerm = !TERM_PRESETS.some((p) => p.days === termDaysNum);
@@ -260,8 +271,20 @@ export default function BorrowPage() {
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [fromFaucet, portfolio.data, setValue]);
 
+  const showFaucetPrompt =
+    !faucetPromptDismissed && (fromFaucet || (mounted && isFaucetJourneyPending()));
+
+  const dismissFaucetPrompt = () => {
+    setFaucetPromptDismissed(true);
+    clearFaucetJourneyPending();
+  };
+
   return (
     <TooltipProvider delayDuration={200}>
+      <CelebrationBurst
+        active={celebrateFirstLoan}
+        onComplete={() => setCelebrateFirstLoan(false)}
+      />
       <div className="space-y-8 pb-20">
         <PageChrome
           className="reveal-section reveal-d-1"
@@ -277,6 +300,12 @@ export default function BorrowPage() {
           aboutLabel="How borrowing works"
           aboutContent={BORROW_COPY.about}
         />
+
+        {showFaucetPrompt && (canBorrowNow || fromFaucet) ? (
+          <section className="reveal-section reveal-d-1">
+            <FaucetBorrowPrompt variant="scroll" onDismiss={dismissFaucetPrompt} />
+          </section>
+        ) : null}
 
         <section className="reveal-section reveal-d-2">
           <Card className={surfacePremium}>
@@ -623,11 +652,7 @@ export default function BorrowPage() {
                 </Button>
               </div>
 
-              {createQuote.isError ? (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
-                  {toUserMessage(createQuote.error)}
-                </div>
-              ) : null}
+              {createQuote.isError ? <BorrowActionError error={createQuote.error} /> : null}
             </CardContent>
           </Card>
 
@@ -754,12 +779,32 @@ export default function BorrowPage() {
 
                   <div className="space-y-3 border-t border-[var(--line)] pt-5">
                     {submittedTx ? (
-                      <div className="space-y-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-4 text-sm">
-                        <div className="flex flex-wrap items-center gap-3 text-[var(--text)]">
-                          <span>Loan confirmed.</span>
-                          <TxLink hash={submittedTx} variant="pill" label="View transaction" />
+                      <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                        className="space-y-4 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-4"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div
+                            className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--green)_16%,var(--bg-elevated))] text-[var(--green)]"
+                            aria-hidden
+                          >
+                            <CheckCircle2 className="h-5 w-5" strokeWidth={2} />
+                          </div>
+                          <div className="min-w-0 space-y-2">
+                            <div>
+                              <p className="text-sm font-medium text-[var(--text)]">
+                                Loan confirmed
+                              </p>
+                              <p className="mt-0.5 text-sm text-[var(--text-muted)]">
+                                USDC is on the way to your wallet.
+                              </p>
+                            </div>
+                            <TxLink hash={submittedTx} variant="pill" label="View transaction" />
+                          </div>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-2 border-t border-[color-mix(in_srgb,var(--green)_18%,var(--line))] pt-3">
                           <Button asChild type="button" className="rounded-full">
                             <Link href="/loans">View loans</Link>
                           </Button>
@@ -775,13 +820,14 @@ export default function BorrowPage() {
                             New quote
                           </Button>
                         </div>
-                      </div>
+                      </motion.div>
                     ) : (
                       <Button
                         className="h-12 w-full rounded-full"
                         disabled={!wallet || openLoan.isPending}
                         onClick={async () => {
                           if (!wallet || !quote || !portfolio.data?.snapshotId) return;
+                          const hadPriorLoans = (borrowerLoans.data?.loans.length ?? 0) > 0;
                           try {
                             let activeQuote = quote;
                             const nowSec = Math.floor(Date.now() / 1000);
@@ -803,6 +849,9 @@ export default function BorrowPage() {
                               snapshotId: portfolio.data.snapshotId,
                             });
                             setSubmittedTx(tx);
+                            if (shouldCelebrateFirstLoanOpen(wallet, hadPriorLoans)) {
+                              setCelebrateFirstLoan(true);
+                            }
                           } catch {
                             /* surfaced below */
                           }
@@ -813,9 +862,7 @@ export default function BorrowPage() {
                     )}
 
                     {openLoan.error && !submittedTx ? (
-                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm text-rose-200">
-                        {formatOpenLoanError(openLoan.error)}
-                      </div>
+                      <BorrowActionError error={openLoan.error} useOpenLoanCopy />
                     ) : null}
                   </div>
                 </>
@@ -911,6 +958,32 @@ export default function BorrowPage() {
         </Dialog>
       </div>
     </TooltipProvider>
+  );
+}
+
+const BORROW_ERROR_CALLOUT =
+  'rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-100';
+
+function BorrowActionError({
+  error,
+  useOpenLoanCopy,
+}: {
+  error: unknown;
+  useOpenLoanCopy?: boolean;
+}) {
+  const code = error instanceof RevalonAPIError ? error.code : '';
+  const message = useOpenLoanCopy ? formatOpenLoanError(error) : toUserMessage(error);
+  const needsInvite = code === 'borrower_not_allowlisted';
+
+  return (
+    <div className={BORROW_ERROR_CALLOUT} role="alert">
+      <p className="leading-relaxed">{message}</p>
+      {needsInvite ? (
+        <Button variant="secondary" size="sm" className="mt-3 rounded-full" asChild>
+          <Link href="/beta">Redeem invite at /beta</Link>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

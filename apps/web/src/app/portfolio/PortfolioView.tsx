@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Calendar, ChevronDown, HandCoins, Landmark, LayoutGrid, Lock } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { usePortfolio } from '@/hooks/usePortfolio';
@@ -13,7 +13,9 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useHasUsableAccessToken } from '@/hooks/usePrivyAccessToken';
 import { useLoans } from '@/hooks/useLoans';
 import { useFaucetStatus } from '@/hooks/useFaucet';
+import { useMounted } from '@/hooks/useMounted';
 import { Money } from '@/components/Money';
+import { FaucetBorrowPrompt } from '@/components/FaucetBorrowPrompt';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +32,7 @@ import {
   sumAtomic,
   totalPositionValueAtomic,
 } from '@/lib/portfolio-dashboard';
+import { clearFaucetJourneyPending, isFaucetJourneyPending } from '@/lib/faucet-journey';
 
 const PORTFOLIO_COPY = {
   about:
@@ -58,6 +61,8 @@ export default function PortfolioView() {
   const lender = useLenderPositionModel(wallet);
   const stats = usePoolStats();
   const loans = useLoans(wallet);
+  const mounted = useMounted();
+  const [faucetPromptDismissed, setFaucetPromptDismissed] = useState(false);
 
   const hasLenderPosition = !!lender.data && lender.data.rlUsdcBalance.isPositive();
   const hasPositions = (portfolio.data?.legs.length ?? 0) > 0;
@@ -225,6 +230,12 @@ export default function PortfolioView() {
     profile.isSuccess &&
     !profile.data?.displayName?.trim();
   const canBorrowNow = BigInt(walletBorrowable || '0') > 0n;
+  const showFaucetPrompt =
+    mounted && !faucetPromptDismissed && isFaucetJourneyPending() && canBorrowNow;
+  const dismissFaucetPrompt = () => {
+    setFaucetPromptDismissed(true);
+    clearFaucetJourneyPending();
+  };
   const positionCount =
     (portfolio.data?.legs.length ?? 0) + (hasVaultCollateral ? vaultCollateral.marketCount : 0);
 
@@ -251,6 +262,12 @@ export default function PortfolioView() {
               Set display name
             </Link>
           </aside>
+        ) : null}
+
+        {showFaucetPrompt && canBorrowNow ? (
+          <section className="reveal-section reveal-d-0">
+            <FaucetBorrowPrompt variant="navigate" onDismiss={dismissFaucetPrompt} />
+          </section>
         ) : null}
 
         <header className="reveal-section reveal-d-1 space-y-3">

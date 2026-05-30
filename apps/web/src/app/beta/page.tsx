@@ -56,6 +56,10 @@ function BetaAccessInner() {
         walletAddress: wallet,
       });
       setBetaAccessToken(res.betaAccessToken);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('revalon_beta_verified_token', res.betaAccessToken);
+        sessionStorage.setItem('revalon_beta_verified_wallet', wallet.toLowerCase());
+      }
       router.replace('/portfolio');
     } catch (e) {
       setError(toUserMessage(e));

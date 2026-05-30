@@ -11,6 +11,10 @@ export function setBetaAccessToken(token: string) {
 
 export function clearBetaAccessToken() {
   localStorage.removeItem(STORAGE_KEY);
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem('revalon_beta_verified_token');
+    sessionStorage.removeItem('revalon_beta_verified_wallet');
+  }
 }
 
 export function isBetaGateEnabled(): boolean {

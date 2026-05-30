@@ -20,8 +20,8 @@ export function TxLink({ hash, label, variant = 'inline', className }: TxLinkPro
   const text = label ?? shortHash(hash);
   const base =
     variant === 'pill'
-      ? 'inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-emerald-200 hover:bg-emerald-500/25 transition'
-      : 'underline decoration-dotted underline-offset-2 hover:text-revalon-200';
+      ? 'inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--green)_28%,var(--line))] bg-[color-mix(in_srgb,var(--green)_14%,var(--bg-elevated))] px-3 py-1 font-medium text-[var(--green)] transition-colors hover:bg-[color-mix(in_srgb,var(--green)_22%,var(--bg-elevated))]'
+      : 'underline decoration-dotted underline-offset-2 text-[var(--green)] hover:opacity-80';
   return (
     <a
       href={txUrl(hash)}
@@ -31,7 +31,7 @@ export function TxLink({ hash, label, variant = 'inline', className }: TxLinkPro
       aria-label={`View transaction ${hash} on Polygonscan`}
     >
       {text}
-      <ExternalLink className="ml-1 inline h-3.5 w-3.5 align-[-2px] opacity-70" aria-hidden />
+      <ExternalLink className="ml-0.5 inline h-3.5 w-3.5 align-[-2px] opacity-80" aria-hidden />
     </a>
   );
 }

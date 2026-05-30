@@ -130,6 +130,8 @@ export function Providers({
         },
         embeddedWallets: {
           ethereum: { createOnLogin: 'users-without-wallets' },
+          /** Headless signing — useTxFlow passes sponsor:true; no per-tx approval modal. */
+          showWalletUIs: false,
         },
         loginMethods: ['email', 'wallet', 'google'],
         defaultChain,

@@ -21,9 +21,9 @@
  * Spec reference: §5.1 useTxFlow.
  */
 
-import { usePrivy } from '@privy-io/react-auth';
+import { usePrivy, useSendTransaction } from '@privy-io/react-auth';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { usePublicClient, useWriteContract } from 'wagmi';
 
@@ -35,6 +35,11 @@ import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { markTxComplete, markTxPhase, markTxStart } from '@/lib/instrumentation';
 import { useEnsureSigner } from '@/hooks/useEnsureSigner';
 
+import {
+  buildSponsoredTransactionRequest,
+  shouldSponsorTransaction,
+  SPONSORED_TX_UI_OPTIONS,
+} from './privy-gas-sponsorship';
 import { useTxStore, type Tx, type TxAction, type TxError } from './store';
 
 /** A single on-chain step in a multi-tx flow. */
@@ -101,10 +106,12 @@ export function useTxFlow(): TxFlowResult {
   const qc = useQueryClient();
   const publicClient = usePublicClient();
   const { writeContractAsync, isPending: walletBusy, error: walletErr } = useWriteContract();
+  const { sendTransaction } = useSendTransaction();
   const { authenticated } = usePrivy();
   const ensureSigner = useEnsureSigner(undefined);
   const online = useOnlineStatus();
   const store = useTxStore.getState; // capture once; store is global
+  const [sponsorBusy, setSponsorBusy] = useState(false);
 
   const execute = useCallback(
     async (opts: TxFlowOptions): Promise<`0x${string}`[]> => {
@@ -155,28 +162,53 @@ export function useTxFlow(): TxFlowResult {
           // and, because viem skips its own estimation when `gas` is provided,
           // also avoids the connector's flaky estimation path entirely.
           const gasLimit = await estimateGasLimit(publicClient, args, signerAddr);
+          const chainId = publicClient.chain?.id ?? (await publicClient.getChainId());
+          const sponsor = shouldSponsorTransaction(wallet, chainId);
 
-          // wagmi's writeContractAsync has many overloads keyed off the abi
-          // generic — none of which we can satisfy from an opaque TxStep. We
-          // hand off via an explicit cast: the caller proved the abi/args at
-          // step.build, so this is a safe boundary.
-          const writeArgs = {
-            ...args,
-            // Pin the sender to the resolved signer. ensureSigner.resolve()
-            // already switched the wagmi connector to this wallet; pinning
-            // `account` is defense-in-depth — if the connector somehow didn't
-            // switch, wagmi throws "account not found" instead of silently
-            // signing with the wrong wallet (e.g. an injected MetaMask).
-            account: signerAddr,
-            maxFeePerGas: gas.maxFeePerGas,
-            maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
-            ...(gasLimit ? { gas: gasLimit } : {}),
-          } as Parameters<typeof writeContractAsync>[0];
-          // Backstop timeout: if the wallet provider never resolves the signature
-          // request (observed when an embedded-wallet RPC hiccup wedges Privy's
-          // flow), the tx would otherwise spin on "Confirm in wallet" forever.
-          // Surface a clear, dismissible error instead of an infinite spinner.
-          const hash = await withSignatureTimeout(writeContractAsync(writeArgs));
+          let hash: `0x${string}`;
+          if (sponsor) {
+            // Privy native gas sponsorship: pass sponsor:true + hide wallet UI.
+            // Requires dashboard toggle + "Allow transactions from the client".
+            const request = buildSponsoredTransactionRequest(args, {
+              chainId,
+              from: signerAddr,
+              gasLimit,
+              maxFeePerGas: gas.maxFeePerGas,
+              maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+            });
+            setSponsorBusy(true);
+            try {
+              const result = await withSignatureTimeout(
+                sendTransaction(request, {
+                  sponsor: true,
+                  uiOptions: SPONSORED_TX_UI_OPTIONS,
+                  address: signerAddr,
+                }),
+              );
+              hash = result.hash;
+            } finally {
+              setSponsorBusy(false);
+            }
+          } else {
+            // External wallets (MetaMask, etc.) — user pays gas via wagmi.
+            // wagmi's writeContractAsync has many overloads keyed off the abi
+            // generic — none of which we can satisfy from an opaque TxStep. We
+            // hand off via an explicit cast: the caller proved the abi/args at
+            // step.build, so this is a safe boundary.
+            const writeArgs = {
+              ...args,
+              // Pin the sender to the resolved signer. ensureSigner.resolve()
+              // already switched the wagmi connector to this wallet; pinning
+              // `account` is defense-in-depth — if the connector somehow didn't
+              // switch, wagmi throws "account not found" instead of silently
+              // signing with the wrong wallet (e.g. an injected MetaMask).
+              account: signerAddr,
+              maxFeePerGas: gas.maxFeePerGas,
+              maxPriorityFeePerGas: gas.maxPriorityFeePerGas,
+              ...(gasLimit ? { gas: gasLimit } : {}),
+            } as Parameters<typeof writeContractAsync>[0];
+            hash = await withSignatureTimeout(writeContractAsync(writeArgs));
+          }
           hashes.push(hash);
           store().appendHash(txId, hash);
           store().setStatus(txId, 'submitted', { stepLabel: step.label });
@@ -254,12 +286,21 @@ export function useTxFlow(): TxFlowResult {
         throw err;
       }
     },
-    [authenticated, publicClient, online, qc, store, writeContractAsync, ensureSigner],
+    [
+      authenticated,
+      publicClient,
+      online,
+      qc,
+      store,
+      writeContractAsync,
+      sendTransaction,
+      ensureSigner,
+    ],
   );
 
   return {
     execute,
-    isPending: walletBusy,
+    isPending: walletBusy || sponsorBusy,
     error: walletErr,
   };
 }

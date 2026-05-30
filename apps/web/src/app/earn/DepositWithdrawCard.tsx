@@ -22,7 +22,7 @@
  * balance within a couple of blocks of the tx mining.
  */
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowDownToLine, ArrowUpFromLine, RefreshCw } from 'lucide-react';
@@ -45,8 +45,10 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Money } from '@/components/Money';
+import { CelebrationBurst } from '@/components/CelebrationBurst';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
+import { shouldCelebrateFirstDeposit } from '@/lib/first-deposit-celebration';
 import { useDepositToPool, useWithdrawFromPool } from '@/hooks/usePool';
 import { formatTransactionError } from '@/lib/tx-errors';
 
@@ -118,6 +120,7 @@ function DepositPanel({
   position: LenderPosition | undefined;
 }) {
   const deposit = useDepositToPool(wallet);
+  const [celebrateFirstDeposit, setCelebrateFirstDeposit] = useState(false);
   const {
     register,
     setValue,
@@ -143,6 +146,10 @@ function DepositPanel({
 
   return (
     <div className="space-y-5">
+      <CelebrationBurst
+        active={celebrateFirstDeposit}
+        onComplete={() => setCelebrateFirstDeposit(false)}
+      />
       <div className="space-y-2">
         <Label htmlFor="earn-deposit" className="eyebrow">
           Amount (pUSD)
@@ -187,7 +194,17 @@ function DepositPanel({
         <Button
           className="h-11 rounded-full px-7"
           disabled={!wallet || !isValid || BigInt(amountAtomic) <= 0n || deposit.isPending}
-          onClick={() => deposit.mutate(amountAtomic)}
+          onClick={() => {
+            if (!wallet) return;
+            const hadPriorPosition = BigInt(position?.rlUsdcBalanceAtomic ?? '0') > 0n;
+            deposit.mutate(amountAtomic, {
+              onSuccess: () => {
+                if (shouldCelebrateFirstDeposit(wallet, hadPriorPosition)) {
+                  setCelebrateFirstDeposit(true);
+                }
+              },
+            });
+          }}
         >
           {deposit.isPending ? (
             <span className="inline-flex items-center gap-2">
