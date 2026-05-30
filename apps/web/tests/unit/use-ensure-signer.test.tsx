@@ -50,6 +50,14 @@ vi.mock('@privy-io/wagmi', () => ({
   useSetActiveWallet: () => ({ setActiveWallet }),
 }));
 
+vi.mock('@/lib/wagmi', () => ({
+  wagmiConfig: {},
+}));
+
+vi.mock('wagmi/actions', () => ({
+  getAccount: () => ({ address: mockActiveAddress }),
+}));
+
 vi.mock('wagmi', () => ({
   useAccount: () => ({ address: mockActiveAddress }),
 }));

@@ -101,7 +101,7 @@ describe('Faucet page', () => {
     expect(screen.getByRole('heading', { name: /Faucet/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Stablecoins' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Mock positions' })).toBeInTheDocument();
-    expect(screen.getByText(/Gas covered by Revalon/i)).toBeInTheDocument();
+    expect(screen.getByText(/24h cooldown/i)).toBeInTheDocument();
   });
 
   it('shows claim button when no cooldown is active', async () => {
