@@ -234,7 +234,7 @@ export default function BorrowPage() {
   };
 
   const borrowable = portfolio.data?.breakdown.borrowableNowAtomic ?? '0';
-  const borrowableHuman = formatUSDC(borrowable, { decimals: 6 });
+  const borrowableHuman = formatUSDC(borrowable, { compact: true });
 
   const principalAtomic = useMemo(() => {
     try {
@@ -270,7 +270,7 @@ export default function BorrowPage() {
     const borrowableAtomic = portfolio.data.breakdown.borrowableNowAtomic ?? '0';
     if (BigInt(borrowableAtomic) < minPrincipalBig) return;
     prefilledFromFaucet.current = true;
-    setValue('principal', formatUSDC(borrowableAtomic, { decimals: 6, commas: false }), {
+    setValue('principal', formatUSDC(borrowableAtomic, { compact: true, commas: false }), {
       shouldValidate: true,
       shouldDirty: true,
     });
@@ -444,7 +444,7 @@ export default function BorrowPage() {
                     onClick={() =>
                       setValue(
                         'principal',
-                        formatUSDC(borrowable, { decimals: 6, commas: false }),
+                        formatUSDC(borrowable, { compact: true, commas: false }),
                         {
                           shouldValidate: true,
                           shouldDirty: true,
