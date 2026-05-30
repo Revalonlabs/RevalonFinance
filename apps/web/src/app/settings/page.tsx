@@ -10,17 +10,15 @@ import { timeOfDayGreeting } from '@/lib/time-greeting';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Toggle } from '@/components/ui/toggle';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, Palette, Shield, UserRound, Wallet } from 'lucide-react';
+import { Palette, UserRound, Wallet } from 'lucide-react';
 
 const NAV: { id: string; label: string }[] = [
   { id: 'profile', label: 'Profile' },
   { id: 'wallet', label: 'Wallet & identity' },
   { id: 'integrations', label: 'Integrations' },
-  { id: 'zerodev', label: 'ZeroDev / smart wallet' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'display', label: 'Display' },
   { id: 'risk', label: 'Risk preferences' },
@@ -184,17 +182,6 @@ export default function SettingsPage() {
                     product.
                   </p>
                 </div>
-                <div>
-                  <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
-                    ZeroDev smart account
-                  </Label>
-                  <Input value="Not configured" readOnly className="mono" />
-                </div>
-                <div className="self-end">
-                  <Button variant="secondary" className="w-full">
-                    Connect ZeroDev
-                  </Button>
-                </div>
               </CardContent>
             </Card>
           </TabsContent>
@@ -206,51 +193,6 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-[var(--text-muted)]">Coming soon.</p>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="zerodev" className="mt-0 outline-none">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl inline-flex gap-2 items-center">
-                  <Wallet className="h-4 w-4" />
-                  ZeroDev / smart wallet
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Badge variant="info" className="w-fit">
-                  Cross-chain
-                </Badge>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Receive assets from ETH, Base, Arbitrum, Optimism, and route to Polygon lending
-                  position.
-                </p>
-                <div className="grid md:grid-cols-2 gap-3">
-                  <div>
-                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
-                      Smart account address
-                    </Label>
-                    <Input value="Not deployed" readOnly className="mono" />
-                  </div>
-                  <div>
-                    <Label className="eyebrow mb-1 block text-[var(--text-muted)]">
-                      Supported chains
-                    </Label>
-                    <Input value="ETH · Base · Arb · OP · Polygon" readOnly className="mono" />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button>Deploy smart account</Button>
-                  <Button variant="ghost">
-                    <Bell className="h-4 w-4 mr-1" />
-                    Notify me when ready
-                  </Button>
-                  <Button variant="ghost">
-                    <Shield className="h-4 w-4 mr-1" />
-                    Security docs
-                  </Button>
-                </div>
               </CardContent>
             </Card>
           </TabsContent>

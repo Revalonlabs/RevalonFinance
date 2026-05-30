@@ -142,7 +142,7 @@ export default function PortfolioView() {
               Floor-aware lending for serious traders.
             </CardTitle>
             <p className="max-w-xl text-[15px] leading-relaxed text-[var(--text-muted)]">
-              Connect your wallet to open the capital dashboard. ZeroDev smart wallets supported.
+              Connect your wallet to open the capital dashboard.
             </p>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3 pt-2">
