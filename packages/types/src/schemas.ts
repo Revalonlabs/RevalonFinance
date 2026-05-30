@@ -38,6 +38,10 @@ export const LoanIdSchema = TxHashSchema;
 export const BORROW_TERM_MIN_DAYS = 7;
 export const BORROW_TERM_MAX_DAYS = 60;
 
+/** Matches on-chain RelayPolicyRegistry.minLoanPrincipal (100 USDC, 6 decimals). */
+export const MIN_LOAN_PRINCIPAL_USDC = 100;
+export const MIN_LOAN_PRINCIPAL_ATOMIC = '100000000';
+
 /**
  * Stringified whole number of days. We keep the value as a string (not
  * `z.number()`) because the borrow form state is driven by HTML form inputs
@@ -62,7 +66,10 @@ export const BorrowFormSchema = z.object({
     .trim()
     .min(1, 'Enter an amount')
     .refine((v) => /^\d+(?:\.\d{1,6})?$/u.test(v), 'Must be a USDC amount with at most 6 decimals')
-    .refine((v) => Number(v) >= 1, 'Minimum borrow is 1 USDC')
+    .refine(
+      (v) => Number(v) >= MIN_LOAN_PRINCIPAL_USDC,
+      `Minimum borrow is ${MIN_LOAN_PRINCIPAL_USDC} USDC`,
+    )
     .refine((v) => Number(v) <= 500, 'Maximum borrow is 500 USDC in beta'),
   termDays: BorrowTermSchema,
 });

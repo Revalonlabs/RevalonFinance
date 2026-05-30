@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import clsx from 'clsx';
@@ -61,14 +62,17 @@ import {
   BORROW_TERM_MIN_DAYS,
   BorrowFormSchema,
   type BorrowFormValues,
+  MIN_LOAN_PRINCIPAL_ATOMIC,
+  MIN_LOAN_PRINCIPAL_USDC,
   parseUSDC,
   formatUSDC,
 } from '@revalon/types';
 import { track } from '@/lib/analytics';
+import { getClient } from '@/lib/api';
 import { clearFaucetJourneyPending, isFaucetJourneyPending } from '@/lib/faucet-journey';
 import { shouldCelebrateFirstLoanOpen } from '@/lib/first-loan-celebration';
 import { surfacePremium } from '@/lib/chrome';
-import { RevalonAPIError } from '@revalon/sdk';
+import { RevalonAPIError, Portfolio } from '@revalon/sdk';
 import { toUserMessage } from '@/lib/api-errors';
 import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
@@ -147,6 +151,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 
 export default function BorrowPage() {
   const wallet = useWalletAddress();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const fromFaucet = searchParams.get('from') === 'faucet';
   const prefilledFromFaucet = useRef(false);
@@ -241,14 +246,17 @@ export default function BorrowPage() {
 
   const borrowableBig = BigInt(borrowable || '0');
   const principalBig = BigInt(principalAtomic);
+  const minPrincipalBig = BigInt(MIN_LOAN_PRINCIPAL_ATOMIC);
   const noPositions = borrowableBig === 0n;
+  const belowProtocolMin = !noPositions && borrowableBig < minPrincipalBig;
   const overCap = !noPositions && principalBig > borrowableBig;
+  const underMinPrincipal = principalBig > 0n && principalBig < minPrincipalBig;
   const principalError = errors.principal?.message;
 
   const utilPct = ((pool.data?.utilisationBps ?? 0) / 100).toFixed(1);
   const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
 
-  const canBorrowNow = borrowableBig > 0n;
+  const canBorrowNow = borrowableBig >= minPrincipalBig;
 
   useEffect(() => {
     if (!wallet || !portfolio.data) return;
@@ -260,7 +268,7 @@ export default function BorrowPage() {
   useEffect(() => {
     if (!fromFaucet || prefilledFromFaucet.current || !portfolio.data) return;
     const borrowableAtomic = portfolio.data.breakdown.borrowableNowAtomic ?? '0';
-    if (BigInt(borrowableAtomic) <= 0n) return;
+    if (BigInt(borrowableAtomic) < minPrincipalBig) return;
     prefilledFromFaucet.current = true;
     setValue('principal', formatUSDC(borrowableAtomic, { decimals: 6, commas: false }), {
       shouldValidate: true,
@@ -269,7 +277,7 @@ export default function BorrowPage() {
     document
       .getElementById('borrow-principal')
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [fromFaucet, portfolio.data, setValue]);
+  }, [fromFaucet, portfolio.data, setValue, minPrincipalBig]);
 
   const showFaucetPrompt =
     !faucetPromptDismissed && (fromFaucet || (mounted && isFaucetJourneyPending()));
@@ -450,7 +458,16 @@ export default function BorrowPage() {
                 <p id="borrow-principal-hint" className="text-[13px] text-[var(--text-muted)]">
                   Limit{' '}
                   <span className="tabular-nums text-[var(--text)]">{borrowableHuman} USDC</span>
+                  <span className="text-[var(--text-faint)]">
+                    {' '}
+                    · Min {MIN_LOAN_PRINCIPAL_USDC} USDC
+                  </span>
                   {overCap ? <span className="ml-2 text-rose-400">Exceeds your limit.</span> : null}
+                  {underMinPrincipal ? (
+                    <span className="ml-2 text-rose-400">
+                      Below the {MIN_LOAN_PRINCIPAL_USDC} USDC minimum.
+                    </span>
+                  ) : null}
                 </p>
                 {principalError ? (
                   <p
@@ -470,6 +487,18 @@ export default function BorrowPage() {
                     >
                       Get test positions
                     </Link>
+                  </div>
+                ) : belowProtocolMin ? (
+                  <div className="rounded-xl border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold-bg)_12%,var(--surface))] px-4 py-3 text-sm text-[var(--text-muted)]">
+                    Your borrow base is {borrowableHuman} USDC, but the minimum loan is{' '}
+                    {MIN_LOAN_PRINCIPAL_USDC} USDC.{' '}
+                    <Link
+                      href="/faucet"
+                      className="font-medium text-[var(--text)] underline-offset-4 hover:underline"
+                    >
+                      Mint more mock positions
+                    </Link>{' '}
+                    to reach the floor.
                   </div>
                 ) : null}
               </div>
@@ -583,20 +612,24 @@ export default function BorrowPage() {
                   className="h-11 rounded-full px-7"
                   disabled={
                     !wallet ||
-                    !portfolio.data?.snapshotId ||
                     overCap ||
                     noPositions ||
+                    belowProtocolMin ||
+                    underMinPrincipal ||
                     !isValid ||
                     createQuote.isPending ||
                     BigInt(principalAtomic) <= 0n
                   }
                   onClick={async () => {
-                    if (!wallet || !portfolio.data?.snapshotId) return;
+                    if (!wallet) return;
                     track.quoteRequested({
                       principalUsdc: formatUSDC(principalAtomic, { decimals: 2 }),
                       termDays: Math.round(termSecs / 86400),
                       settlementAsset: 'USDC',
                     });
+                    const freshPortfolio = await Portfolio.refreshPortfolio(getClient(), wallet);
+                    queryClient.setQueryData(['portfolio', wallet], freshPortfolio);
+                    if (!freshPortfolio.snapshotId) return;
                     /*
                      * maturityTs must satisfy BOTH server‑side
                      * (`quotes/service.go:146`) and on‑chain
@@ -626,7 +659,7 @@ export default function BorrowPage() {
                     const maturityTs = Math.max(floor, Math.min(desired, ceiling));
                     const result = await createQuote.mutateAsync({
                       borrowerAddress: wallet,
-                      snapshotId: portfolio.data.snapshotId,
+                      snapshotId: freshPortfolio.snapshotId,
                       principalAtomic,
                       maturityTs,
                     });

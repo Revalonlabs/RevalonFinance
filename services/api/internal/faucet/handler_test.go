@@ -70,7 +70,7 @@ func setupRouter(t *testing.T) (*gin.Engine, *Service, *fakeRepo, *miniredis.Min
 		UsdcAddress:  usdc.Hex(),
 		PusdAtomic:   "1000000000",
 		UsdcAtomic:   "1000000000",
-		CtfYesAtomic: "100000000", CtfNoAtomic: "100000000",
+		CtfYesAtomic: "120000000", CtfNoAtomic: "120000000",
 		PolDripWei:      "500000000000000000",
 		PolMinTopupWei:  "100000000000000000",
 		CooldownSeconds: 60,

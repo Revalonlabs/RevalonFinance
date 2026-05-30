@@ -266,7 +266,7 @@ export default function PortfolioView() {
 
         {showFaucetPrompt && canBorrowNow ? (
           <section className="reveal-section reveal-d-0">
-            <FaucetBorrowPrompt variant="navigate" onDismiss={dismissFaucetPrompt} />
+            <FaucetBorrowPrompt variant="portfolio" onDismiss={dismissFaucetPrompt} />
           </section>
         ) : null}
 

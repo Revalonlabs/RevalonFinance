@@ -12,8 +12,10 @@ describe('BorrowFormSchema', () => {
     }
   });
 
-  it('accepts a principal with up to 6 decimals (above the 1 USDC floor)', () => {
-    expect(BorrowFormSchema.safeParse({ principal: '1.123456', termDays: '7' }).success).toBe(true);
+  it('accepts a principal with up to 6 decimals at the 100 USDC floor', () => {
+    expect(BorrowFormSchema.safeParse({ principal: '100.123456', termDays: '7' }).success).toBe(
+      true,
+    );
   });
 
   it('rejects principal with > 6 decimals', () => {
@@ -21,8 +23,8 @@ describe('BorrowFormSchema', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('rejects principal below the 1 USDC minimum', () => {
-    const parsed = BorrowFormSchema.safeParse({ principal: '0.5', termDays: '7' });
+  it('rejects principal below the 100 USDC minimum', () => {
+    const parsed = BorrowFormSchema.safeParse({ principal: '85', termDays: '7' });
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
       expect(parsed.error.issues[0].message).toMatch(/Minimum/i);

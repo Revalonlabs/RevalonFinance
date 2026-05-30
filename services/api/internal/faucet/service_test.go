@@ -214,8 +214,8 @@ func newTestService(t *testing.T) (*Service, *fakeRepo, *fakeWallet, *miniredis.
 		UsdcAddress:     usdc.Hex(),
 		PusdAtomic:      "1000000000",         // 1,000 pUSD
 		UsdcAtomic:      "1000000000",         // 1,000 USDC
-		CtfYesAtomic:    "100000000",          // 100 YES
-		CtfNoAtomic:     "100000000",          // 100 NO
+		CtfYesAtomic:    "120000000",          // 120 YES
+		CtfNoAtomic:     "120000000",          // 120 NO
 		PolDripWei:      "500000000000000000", // 0.5 POL
 		PolMinTopupWei:  "100000000000000000", // 0.1 POL
 		CooldownSeconds: 60,
@@ -425,8 +425,8 @@ func TestMarkets_ReturnsAllowlistAndAmounts(t *testing.T) {
 		t.Fatalf("len = %d, want 2", len(mm))
 	}
 	for _, m := range mm {
-		if m.YesAtomic != "100000000" || m.NoAtomic != "100000000" {
-			t.Errorf("market %s: yes=%s no=%s, want 100000000", m.ConditionID, m.YesAtomic, m.NoAtomic)
+		if m.YesAtomic != "120000000" || m.NoAtomic != "120000000" {
+			t.Errorf("market %s: yes=%s no=%s, want 120000000", m.ConditionID, m.YesAtomic, m.NoAtomic)
 		}
 	}
 }

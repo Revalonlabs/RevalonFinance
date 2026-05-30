@@ -357,11 +357,7 @@ func registerQuotes(g *gin.RouterGroup, d Deps, pp PolicyProvider) {
 				zap.Int64("maturityTs", req.MaturityTs),
 				zap.Error(err),
 			)
-			httpx.AbortJSON(c, httpx.New(
-				http.StatusBadRequest,
-				"quote_failed",
-				"could not create quote with current inputs",
-			))
+			httpx.AbortJSON(c, quotes.MapCreateError(err))
 			return
 		}
 		c.JSON(http.StatusOK, out)

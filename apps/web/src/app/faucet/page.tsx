@@ -16,6 +16,7 @@ import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
 import { FaucetBorrowDock } from '@/components/FaucetBorrowDock';
 import { FaucetBorrowPrompt } from '@/components/FaucetBorrowPrompt';
+import { formatUSDC } from '@revalon/types';
 import { track } from '@/lib/analytics';
 import { toUserMessage } from '@/lib/api-errors';
 import { formatTransactionError } from '@/lib/tx-errors';
@@ -34,7 +35,7 @@ const COPY = {
   claimEmpty:
     'Tap claim to mint 1,000 pUSD and 1,000 USDC (6 decimals each). Revalon pays gas — no wallet signature.',
   step2:
-    'Sign once per market to mint 100 YES + 100 NO to your wallet. Positions show on Portfolio.',
+    'Sign once per market to mint YES + NO collateral to your wallet. One market is enough to borrow the 100 USDC minimum.',
 } as const;
 
 function polClaimNote(receipt: {
@@ -303,7 +304,11 @@ export default function FaucetPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-[var(--text)]">{m.title}</p>
                       <p className="text-[10px] text-[var(--text-faint)]">
-                        {minted ? <TxChip hash={txHash} /> : '100 YES · 100 NO'}
+                        {minted ? (
+                          <TxChip hash={txHash} />
+                        ) : (
+                          `${formatUSDC(m.yesAtomic, { decimals: 0, commas: false })} YES · ${formatUSDC(m.noAtomic, { decimals: 0, commas: false })} NO`
+                        )}
                       </p>
                     </div>
                     <Button

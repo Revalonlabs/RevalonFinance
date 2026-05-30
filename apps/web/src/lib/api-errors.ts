@@ -24,6 +24,16 @@ export function toUserMessage(err: unknown): string {
         return 'Invite code could not be redeemed. Please verify the code and wallet, then try again.';
       case 'quote_failed':
         return 'Could not create a quote with the current inputs. Refresh portfolio and try again.';
+      case 'quote_principal_too_low':
+        return 'Minimum loan size is 100 USDC. Enter at least 100 USDC or mint more collateral on the faucet.';
+      case 'quote_exceeds_borrow_base':
+        return 'That amount exceeds your borrow base. Refresh portfolio and try a lower amount.';
+      case 'quote_no_collateral':
+        return 'No borrowable positions in your portfolio snapshot. Mint mock positions on the faucet, then refresh portfolio.';
+      case 'quote_stale_snapshot':
+        return 'Your portfolio snapshot is out of date. Refresh portfolio and try again.';
+      case 'quote_invalid_term':
+        return 'Loan term is outside the allowed range. Pick a term between 7 and 60 days.';
       case 'bad_json':
       case 'bad_request':
         return 'Some input values are invalid. Please review the form and try again.';

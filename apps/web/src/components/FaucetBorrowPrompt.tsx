@@ -12,7 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 export interface FaucetBorrowPromptProps {
   mintedCount?: number;
   onDismiss?: () => void;
-  variant?: 'navigate' | 'scroll';
+  variant?: 'navigate' | 'scroll' | 'portfolio';
   density?: 'card' | 'inline';
   className?: string;
 }
@@ -20,7 +20,7 @@ export interface FaucetBorrowPromptProps {
 /**
  * Post-faucet payoff — collateral is ready, nudge the user to borrow.
  * On /faucet prefer {@link FaucetBorrowDock} (sticky). This card is for
- * /borrow and /portfolio landings.
+ * /borrow and /portfolio landings. Use variant="portfolio" on /portfolio (no self-link).
  */
 export function FaucetBorrowPrompt({
   mintedCount = 1,
@@ -84,8 +84,10 @@ export function FaucetBorrowPrompt({
               You&apos;re ready to borrow
             </p>
             <p className="text-sm text-[var(--text-muted)]">
-              Test funds claimed and {positionsLabel} minted. Request a quote below — gas is
-              covered.
+              Test funds claimed and {positionsLabel} minted.{' '}
+              {variant === 'portfolio'
+                ? 'Request a quote on Borrow — gas is covered.'
+                : 'Request a quote below — gas is covered.'}
             </p>
           </div>
           {onDismiss ? (
