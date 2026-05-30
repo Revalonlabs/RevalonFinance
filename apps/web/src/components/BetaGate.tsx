@@ -52,6 +52,12 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
       );
     })();
 
+  const hasBetaToken = mounted && !skipGate && !!getBetaAccessToken();
+  // Token redeemed but wallet not connected yet — show the app shell (Connect
+  // CTA) instead of an infinite spinner. Wallet-bound verify runs once Privy
+  // exposes an address.
+  const awaitingWalletConnect = hasBetaToken && !wallet;
+
   useEffect(() => {
     if (skipGate) return;
 
@@ -95,7 +101,7 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
     };
   }, [skipGate, pathname, router, wallet]);
 
-  const ready = skipGate || verified === true || trustedSession;
+  const ready = skipGate || verified === true || trustedSession || awaitingWalletConnect;
 
   if (!ready) {
     return (

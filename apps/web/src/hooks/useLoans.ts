@@ -3,13 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { usePublicClient } from 'wagmi';
 import { Loans, Quotes } from '@revalon/sdk';
-import type {
-  Loan,
-  LoanListResponse,
-  QuoteRequest,
-  QuoteResponse,
-  RepayPreview,
-} from '@revalon/types';
+import type { Loan, LoanListResponse, QuoteRequest, QuoteResponse } from '@revalon/types';
 import { usePrivy } from '@privy-io/react-auth';
 import { getClient } from '@/lib/api';
 import { isE2eBypassAuth } from '@/lib/e2e';
@@ -459,6 +453,7 @@ export function useRepayLoan(
       if (!loanId) throw new Error('useRepayLoan: loanId is required');
       if (!publicClient) throw new Error('No RPC client. Reconnect your wallet and retry.');
 
+      markLoanSettling(loanId, 60_000);
       setStep('idle');
       const preview = await Loans.getRepayPreview(getClient(), loanId);
       if (!preview.repayable) {
@@ -545,30 +540,12 @@ export function useRepayLoan(
               };
             },
           },
-          {
-            queryKey: ['repay-preview', loanId],
-            updater: (old) => {
-              const prev = old as RepayPreview | undefined;
-              return prev
-                ? {
-                    ...prev,
-                    loanState: 'closed_repaid',
-                    repayable: false,
-                    blockedReason: 'loan already repaid',
-                    outstandingDebtAtomic: '0',
-                    totalRepayAtomic: '0',
-                    needsApproval: false,
-                    hasSufficientBalance: true,
-                  }
-                : prev;
-            },
-          },
         ],
         invalidate: [
           ['loans'],
           ['loan', loanId],
           ['repay-preview', loanId],
-          ['portfolio'],
+          ['portfolio', borrower],
           ['pool-stats'],
         ],
         onSuccess: async (txHashes) => {
@@ -596,6 +573,9 @@ export function useRepayLoan(
             };
           });
 
+          await qc.refetchQueries({ queryKey: ['portfolio', preview.borrowerAddress] });
+          await qc.refetchQueries({ queryKey: ['loans', preview.borrowerAddress] });
+
           markLoanSettling(loanId, 60_000);
           track.loanRepaid({
             loanId,
@@ -615,6 +595,7 @@ export function useRepayLoan(
     },
     onError: () => {
       setStep('idle');
+      if (loanId) clearLoanSettling(loanId);
     },
   });
 

@@ -17,6 +17,7 @@ import { Money } from '@/components/Money';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import { formatTransactionError } from '@/lib/tx-errors';
+import { toUserMessage } from '@/lib/api-errors';
 import type { RepayPreview } from '@revalon/types';
 import { Loader2, ShieldCheck, AlertTriangle, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +46,7 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
 
   const data = preview.data;
   const blocked = !data?.repayable;
+  const repayInFlight = repay.isPending || repay.step !== 'idle';
   const insufficient = !!data && !data.hasSufficientBalance;
   const wrongWallet = !!data?.borrowerAddress && !repay.signer.matches;
   // Privy's connect-wallet modal — used by the banner when the loan's
@@ -99,10 +101,10 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
             </div>
 
             {insufficient ? (
-              <p className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-100">
+              <Callout tone="warning">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 You need additional USDC in your wallet to repay this loan.
-              </p>
+              </Callout>
             ) : null}
 
             {wrongWallet && !blocked ? (
@@ -125,10 +127,14 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
               />
             ) : null}
 
-            {blocked ? (
-              <p className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-100">
-                {data.blockedReason ?? 'Loan is not in a repayable state.'}
-              </p>
+            {blocked && !repayInFlight ? (
+              <Callout tone="error">
+                {data.blockedReason?.trim() || 'Loan is not in a repayable state.'}
+              </Callout>
+            ) : null}
+
+            {repay.error && repay.step === 'idle' ? (
+              <Callout tone="error">{toUserMessage(repay.error)}</Callout>
             ) : null}
 
             {repay.step !== 'idle' && repay.step !== 'done' ? (
@@ -136,11 +142,18 @@ export function RepayLoanModal({ loanId, open, onOpenChange }: Props) {
             ) : null}
 
             {repay.step === 'done' && repay.txHash ? (
-              <p className="flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-100">
-                <ShieldCheck className="h-4 w-4" />
-                Repayment submitted — closing once confirmed.
-                <TxLink hash={repay.txHash} className="text-[11px] underline" />
-              </p>
+              <div className="rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] p-3 text-sm text-[var(--text)]">
+                <div className="flex items-start gap-2">
+                  <ShieldCheck
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--green)]"
+                    aria-hidden
+                  />
+                  <div className="min-w-0 space-y-2">
+                    <p className="leading-relaxed">Repayment submitted — closing once confirmed.</p>
+                    <TxLink hash={repay.txHash} variant="pill" label="View transaction" />
+                  </div>
+                </div>
+              </div>
             ) : null}
           </div>
         )}
@@ -200,24 +213,25 @@ function GraceBanner({ preview }: { preview: RepayPreview }) {
   const secs = preview.secondsToGraceEnd ?? 0;
   const formatted = formatCountdown(secs);
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+    <Callout tone="warning">
       <p className="font-medium">In grace period</p>
       <p className="mt-1 leading-relaxed">
         You have <span className="font-mono">{formatted}</span> left to repay without triggering
         liquidation. After that, the keeper will hand the loan to the executor.
       </p>
-    </div>
+    </Callout>
   );
 }
 
 function PostGraceBanner({ reason }: { reason?: string }) {
   return (
-    <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-100">
+    <Callout tone="error">
       <p className="font-medium">Grace period expired</p>
       <p className="mt-1 leading-relaxed">
-        {reason ?? 'Liquidation is already pending — direct repay is no longer accepted on-chain.'}
+        {reason?.trim() ||
+          'Liquidation is already pending — direct repay is no longer accepted on-chain.'}
       </p>
-    </div>
+    </Callout>
   );
 }
 
@@ -242,7 +256,7 @@ function StepIndicator({
               idx < currentIdx
                 ? 'bg-emerald-500/80 text-black'
                 : idx === currentIdx
-                  ? 'bg-[var(--pink-500)] text-black'
+                  ? 'bg-[var(--brand)] text-[var(--bg)]'
                   : 'bg-[color-mix(in_srgb,var(--text)_15%,transparent)] text-[var(--text-muted)]'
             }`}
           >
@@ -269,7 +283,7 @@ function WrongWalletBanner({
   onConnect: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+    <Callout tone="warning">
       <p className="flex items-center gap-2 font-medium">
         <Wallet className="h-3.5 w-3.5" />
         Wrong wallet active
@@ -293,7 +307,7 @@ function WrongWalletBanner({
           <button
             type="button"
             onClick={onSwitch}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-400/10 px-3 py-1 text-[11px] font-medium text-amber-50 hover:bg-amber-400/20"
+            className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold)_12%,var(--surface))] px-3 py-1 text-[11px] font-medium text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--gold)_18%,var(--surface))]"
           >
             Switch to {shortAddr(required)}
           </button>
@@ -301,13 +315,13 @@ function WrongWalletBanner({
           <button
             type="button"
             onClick={onConnect}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-400/10 px-3 py-1 text-[11px] font-medium text-amber-50 hover:bg-amber-400/20"
+            className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--gold)_45%,var(--line))] bg-[color-mix(in_srgb,var(--gold)_12%,var(--surface))] px-3 py-1 text-[11px] font-medium text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--gold)_18%,var(--surface))]"
           >
             Connect {shortAddr(required)}
           </button>
         )}
       </div>
-    </div>
+    </Callout>
   );
 }
 
@@ -325,4 +339,28 @@ function formatCountdown(secs: number) {
   if (h > 0) return `${h}h ${m}m ${s}s`;
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
+}
+
+const CALLOUT_STYLES = {
+  warning:
+    'border-[color-mix(in_srgb,var(--gold)_40%,var(--line))] bg-[color-mix(in_srgb,var(--gold)_10%,var(--surface))] text-[var(--text)]',
+  error:
+    'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-100',
+} as const;
+
+function Callout({
+  tone,
+  children,
+}: {
+  tone: keyof typeof CALLOUT_STYLES;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-xl border p-3 text-xs leading-relaxed ${CALLOUT_STYLES[tone]}`}
+      role={tone === 'error' ? 'alert' : 'status'}
+    >
+      {children}
+    </div>
+  );
 }
