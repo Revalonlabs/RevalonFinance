@@ -320,7 +320,7 @@ func (s *Service) CreateQuote(ctx context.Context, req QuoteRequest, policy *con
 		BorrowBaseAtomic: borrowBase.AtomicString(),
 		EffectiveLTVBPS:  effectiveBPS,
 		LTVPerCondition:  perConditionCtx,
-		LTVExplanation:   strings.Join(explanationLines, " | "),
+		LTVExplanation:   joinUniqueExplanations(explanationLines),
 	}, nil
 }
 
@@ -491,4 +491,26 @@ func normaliseAddr(s string) (string, error) {
 		return "", errors.New("invalid address")
 	}
 	return strings.ToLower(common.HexToAddress(s).Hex()), nil
+}
+
+// joinUniqueExplanations collapses identical per-condition lines so the UI
+// does not repeat the same fallback text once per market.
+func joinUniqueExplanations(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	seen := make(map[string]struct{}, len(lines))
+	unique := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if _, ok := seen[line]; ok {
+			continue
+		}
+		seen[line] = struct{}{}
+		unique = append(unique, line)
+	}
+	return strings.Join(unique, " · ")
 }

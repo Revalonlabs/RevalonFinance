@@ -99,6 +99,22 @@ const BORROW_COPY = {
     'Portfolio snapshot ID used to price your collateral. Refresh portfolio if positions changed.',
 } as const;
 
+/** Collapses repeated per-market LTV lines from the API into one readable string. */
+function formatLtvExplanation(explanation?: string) {
+  if (!explanation?.trim()) {
+    return 'How much we lend against your locked floor pairs — computed from your portfolio snapshot.';
+  }
+  const unique = [
+    ...new Set(
+      explanation
+        .split(/\s*[|·]\s*/)
+        .map((part) => part.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return unique.length > 0 ? unique.join(' · ') : explanation.trim();
+}
+
 const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
   { label: '7d', days: 7 },
   { label: '14d', days: 14 },
@@ -983,8 +999,7 @@ export default function BorrowPage() {
             <DialogHeader>
               <DialogTitle>Collateral ratio</DialogTitle>
               <DialogDescription className="text-[15px] text-[var(--text-muted)]">
-                {quote?.ltvExplanation ||
-                  'How much we lend against your locked floor pairs — computed from your portfolio snapshot.'}
+                {formatLtvExplanation(quote?.ltvExplanation)}
               </DialogDescription>
             </DialogHeader>
           </DialogContent>
