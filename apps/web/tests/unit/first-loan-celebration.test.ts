@@ -8,13 +8,11 @@ describe('shouldCelebrateFirstLoanOpen', () => {
     localStorage.clear();
     vi.stubGlobal(
       'matchMedia',
-      vi
-        .fn()
-        .mockReturnValue({
-          matches: false,
-          addEventListener: vi.fn(),
-          removeEventListener: vi.fn(),
-        }),
+      vi.fn().mockReturnValue({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
     );
   });
 
@@ -35,13 +33,11 @@ describe('shouldCelebrateFirstLoanOpen', () => {
   it('respects prefers-reduced-motion', () => {
     vi.stubGlobal(
       'matchMedia',
-      vi
-        .fn()
-        .mockReturnValue({
-          matches: true,
-          addEventListener: vi.fn(),
-          removeEventListener: vi.fn(),
-        }),
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
     );
     expect(shouldCelebrateFirstLoanOpen(wallet, false)).toBe(false);
   });
