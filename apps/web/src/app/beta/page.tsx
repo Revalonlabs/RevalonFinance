@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, Check, KeyRound, Lock, ShieldCheck, Wallet } from 'lucide-react';
@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getClient } from '@/lib/api';
 import { toUserMessage } from '@/lib/api-errors';
-import { setBetaAccessToken } from '@/lib/beta-access';
+import { clearBetaAccessToken, getBetaAccessToken, persistBetaSession } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useWalletAddress } from '@/hooks/useWallet';
+import { isAdminWallet } from '@/lib/network';
 import { surfacePremium } from '@/lib/chrome';
 
 const REQUEST_ACCESS_URL = 'https://www.revalon.finance/request-access';
@@ -28,6 +29,11 @@ export default function BetaAccessPage() {
   );
 }
 
+function walletsMatch(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  return a.toLowerCase() === b.toLowerCase();
+}
+
 function BetaAccessInner() {
   const { login, authenticated, ready } = usePrivy();
   const wallet = useWalletAddress();
@@ -37,6 +43,59 @@ function BetaAccessInner() {
   const [code, setCode] = useState(() => (searchParams.get('code') ?? '').trim().toUpperCase());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [checkingAccess, setCheckingAccess] = useState(false);
+  const accessCheckKey = useRef<string | null>(null);
+
+  // Valid stored token → redirect. Expired/missing token → restore from DB/chain.
+  useEffect(() => {
+    if (!ready || !authenticated || !wallet) return;
+
+    // Admin ops wallets never need an invite code (mirrors /admin guard).
+    if (isAdminWallet(wallet)) {
+      router.replace('/portfolio');
+      return;
+    }
+
+    const runKey = wallet.toLowerCase();
+    if (accessCheckKey.current === runKey) return;
+    accessCheckKey.current = runKey;
+
+    let cancelled = false;
+    setCheckingAccess(true);
+
+    (async () => {
+      const token = getBetaAccessToken();
+      if (token) {
+        try {
+          const res = await Invites.verifyBetaToken(getClient(), token);
+          if (cancelled) return;
+          if (walletsMatch(res.wallet, wallet)) {
+            persistBetaSession(token, wallet);
+            router.replace('/portfolio');
+            return;
+          }
+        } catch {
+          // Fall through to restore.
+        }
+        if (!cancelled) clearBetaAccessToken();
+      }
+
+      try {
+        const res = await Invites.restoreBetaAccess(getClient(), { walletAddress: wallet });
+        if (cancelled) return;
+        persistBetaSession(res.betaAccessToken, wallet);
+        router.replace('/portfolio');
+      } catch {
+        // New wallet or never redeemed — show invite form.
+      } finally {
+        if (!cancelled) setCheckingAccess(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, authenticated, wallet, router]);
 
   async function redeem() {
     setError(null);
@@ -55,11 +114,7 @@ function BetaAccessInner() {
         code: trimmed,
         walletAddress: wallet,
       });
-      setBetaAccessToken(res.betaAccessToken);
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem('revalon_beta_verified_token', res.betaAccessToken);
-        sessionStorage.setItem('revalon_beta_verified_wallet', wallet.toLowerCase());
-      }
+      persistBetaSession(res.betaAccessToken, wallet);
       router.replace('/portfolio');
     } catch (e) {
       setError(toUserMessage(e));
@@ -84,8 +139,8 @@ function BetaAccessInner() {
           Enter your invite
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-muted)]">
-          Revalon is in a closed beta on Polygon Amoy. Redeem an invite code with a connected wallet
-          to unlock the app.
+          Revalon is in a closed beta on Polygon Amoy. Redeem an invite code once per wallet — after
+          that, signing back in with the same wallet restores access automatically.
         </p>
 
         {/* Trust signals — replaces the dense paragraph */}
@@ -107,8 +162,13 @@ function BetaAccessInner() {
 
         {/* Action zone */}
         <div className="mt-7 space-y-4">
-          {!ready ? (
-            <div className="h-12 animate-pulse rounded-xl bg-[var(--surface)]" aria-hidden />
+          {!ready || checkingAccess ? (
+            <div className="space-y-3">
+              <div className="h-12 animate-pulse rounded-xl bg-[var(--surface)]" aria-hidden />
+              <p className="text-center text-[13px] text-[var(--text-faint)]">
+                {checkingAccess ? 'Checking beta access…' : 'Loading…'}
+              </p>
+            </div>
           ) : !authenticated ? (
             <>
               <Button

@@ -15,8 +15,9 @@ import (
 
 // Handler wires invite HTTP routes.
 type Handler struct {
-	Svc *Service
-	Log *zap.Logger
+	Svc  *Service
+	Log  *zap.Logger
+	Auth *middleware.PrivyAuth
 }
 
 func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFunc) {
@@ -71,6 +72,37 @@ func (h *Handler) Register(v1 *gin.RouterGroup, adminMiddleware ...gin.HandlerFu
 		}
 		c.JSON(http.StatusOK, gin.H{"wallet": claims.Wallet, "exp": claims.Exp})
 	})
+
+	if h.Auth != nil {
+		v1.POST("/invites/restore", h.Auth.Required(), func(c *gin.Context) {
+			var body struct {
+				WalletAddress string `json:"walletAddress"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "bad_json", "invalid JSON body"))
+				return
+			}
+			wallet := strings.ToLower(strings.TrimSpace(body.WalletAddress))
+			if !middleware.AddressMatches(c, wallet) {
+				httpx.AbortJSON(c, httpx.New(http.StatusForbidden, "forbidden", "wallet does not belong to this account"))
+				return
+			}
+			out, err := h.Svc.RestoreAccess(c.Request.Context(), wallet)
+			if err != nil {
+				if strings.Contains(err.Error(), "has not redeemed") {
+					httpx.AbortJSON(c, httpx.New(
+						http.StatusForbidden,
+						"beta_not_allowlisted",
+						"this wallet has not redeemed an invite yet",
+					))
+					return
+				}
+				httpx.AbortJSON(c, httpx.New(http.StatusBadRequest, "restore_failed", err.Error()))
+				return
+			}
+			c.JSON(http.StatusOK, out)
+		})
+	}
 
 	admin := v1.Group("/admin/invites", adminMiddleware...)
 	admin.POST("", func(c *gin.Context) {

@@ -5,6 +5,7 @@ import { Faucet } from '@revalon/sdk';
 import { usePublicClient, type UsePublicClientReturnType } from 'wagmi';
 
 import { getClient } from '@/lib/api';
+import { devPollIntervalMs } from '@/lib/dev-poll-interval';
 import {
   buildWalletStablecoinBalances,
   getMockUsdcAddress,
@@ -69,7 +70,7 @@ export function useWalletStablecoins(address: string | undefined) {
     queryKey: ['wallet-stablecoins', address, getSettlementAssetAddress(), getMockUsdcAddress()],
     enabled: !!address,
     queryFn: () => fetchWalletStablecoins(address!, publicClient),
-    staleTime: 15_000,
-    refetchInterval: 30_000,
+    staleTime: devPollIntervalMs(15_000, 60_000),
+    refetchInterval: devPollIntervalMs(30_000, 120_000),
   });
 }

@@ -147,7 +147,7 @@ func Build(deps Deps) *gin.Engine {
 			deps.PrivyAuth.Required(),
 			middleware.AdminAllowlist(deps.Cfg.AdminWalletAddresses, deps.Log, deps.Cfg.GoEnv != "production", deps.PrivyDir),
 		}
-		(&invites.Handler{Svc: deps.Invites, Log: deps.Log}).Register(v1, adminGate...)
+		(&invites.Handler{Svc: deps.Invites, Log: deps.Log, Auth: deps.PrivyAuth}).Register(v1, adminGate...)
 	}
 
 	// In-house testnet faucet — registers a friendly 404 if Deps.Faucet is nil

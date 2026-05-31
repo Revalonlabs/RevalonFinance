@@ -67,6 +67,42 @@ func TestResend_RejectsInvalidEmail(t *testing.T) {
 	}
 }
 
+func TestRestoreAccess_AdminWallet(t *testing.T) {
+	svc := NewService(nil, "secret", nil, nil)
+	svc.SetAdminWallets([]string{"0x69b54db3f0e80ece0a73ca253da47a550054c497"})
+	res, err := svc.RestoreAccess(context.Background(), "0x69B54DB3F0E80ECE0A73CA253DA47A550054C497")
+	if err != nil {
+		t.Fatalf("RestoreAccess admin: %v", err)
+	}
+	if res.BetaAccessToken == "" {
+		t.Fatal("expected beta token for admin wallet")
+	}
+}
+
+func TestRestoreAccess_FromChainAllowlist(t *testing.T) {
+	gate := &stubAllowlistGate{listed: map[string]bool{
+		"0x0a199d426936f49050e14966582083453dee8ed5": true,
+	}}
+	svc := NewService(nil, "secret", gate, nil)
+	res, err := svc.RestoreAccess(context.Background(), "0x0A199d426936f49050e14966582083453dee8ed5")
+	if err != nil {
+		t.Fatalf("RestoreAccess: %v", err)
+	}
+	if res.BetaAccessToken == "" {
+		t.Fatal("expected beta token")
+	}
+	if res.WalletAddress != "0x0a199d426936f49050e14966582083453dee8ed5" {
+		t.Fatalf("wallet = %q", res.WalletAddress)
+	}
+}
+
+func TestRestoreAccess_RejectsUnknownWallet(t *testing.T) {
+	svc := NewService(nil, "secret", &stubAllowlistGate{listed: map[string]bool{}}, nil)
+	if _, err := svc.RestoreAccess(context.Background(), "0x69b54db3f0e80ece0a73ca253da47a550054c497"); err == nil {
+		t.Fatal("expected unknown wallet to be rejected")
+	}
+}
+
 func TestEnsureBorrowerAllowlisted_AlreadyListed(t *testing.T) {
 	gate := &stubAllowlistGate{listed: map[string]bool{
 		"0x0a199d426936f49050e14966582083453dee8ed5": true,

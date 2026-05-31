@@ -139,11 +139,15 @@ func main() {
 
 	rec := reconciler.New(chainClient, loansStore, quotesSvc, lendingPoolSvc, liquidationSvc, log, uint64(cfg.BlockConfirmations))
 	rec.SetHub(streamsHub)
-	go func() {
-		if err := rec.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
-			log.Error("reconciler exit", zap.Error(err))
-		}
-	}()
+	if os.Getenv("RECONCILER_DISABLED") == "1" {
+		log.Info("reconciler disabled — set RECONCILER_DISABLED=0 to index chain events (saves RPC quota in local dev)")
+	} else {
+		go func() {
+			if err := rec.Run(rootCtx); err != nil && !errors.Is(err, context.Canceled) {
+				log.Error("reconciler exit", zap.Error(err))
+			}
+		}()
+	}
 
 	go runApyKeeper(rootCtx, lendingPoolSvc, log)
 
@@ -250,6 +254,7 @@ func main() {
 		}
 		inviteSvc = invites.NewService(invites.NewStore(pool), cfg.InviteSigningKey, allowlist, inviteMailer)
 		inviteSvc.SetCodeTTL(time.Duration(cfg.InviteCodeTTLHours) * time.Hour)
+		inviteSvc.SetAdminWallets(cfg.AdminWalletAddresses)
 		if synced, err := inviteSvc.SyncRedeemedBorrowers(rootCtx); err != nil {
 			log.Warn("borrower allowlist backfill failed", zap.Error(err))
 		} else if synced > 0 {

@@ -43,15 +43,15 @@ describe('BorrowFormSchema', () => {
     expect(BorrowFormSchema.safeParse({ principal: '', termDays: '30' }).success).toBe(false);
   });
 
-  it('accepts any whole-number day count within 7..60', () => {
-    for (const days of ['7', '14', '21', '45', '60']) {
+  it('accepts any whole-number day count within 1..60', () => {
+    for (const days of ['1', '3', '7', '14', '21', '45', '60']) {
       const r = BorrowFormSchema.safeParse({ principal: '100', termDays: days });
       expect(r.success, `expected ${days} to be valid`).toBe(true);
     }
   });
 
-  it('rejects term below 7 days', () => {
-    for (const days of ['0', '1', '3', '6']) {
+  it('rejects term below 1 day', () => {
+    for (const days of ['0']) {
       const parsed = BorrowFormSchema.safeParse({ principal: '100', termDays: days });
       expect(parsed.success, `expected ${days} to be invalid`).toBe(false);
       if (!parsed.success) {

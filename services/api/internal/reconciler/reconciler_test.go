@@ -67,11 +67,13 @@ func newReconciler(t *testing.T, pool *db.Pool) *Reconciler {
 	liqSvc := liquidation.NewService(pool, loanStore)
 	poolSvc := lendingpool.NewService(pool, &contracts.Client{})
 	return &Reconciler{
-		loans:       loanStore,
-		liquidation: liqSvc,
-		pool:        poolSvc,
-		log:         zap.NewNop(),
-		chain:       &contracts.Client{},
+		loans:          loanStore,
+		liquidation:    liqSvc,
+		pool:           poolSvc,
+		log:            zap.NewNop(),
+		chain:          &contracts.Client{},
+		pollInterval:   defaultPollInterval,
+		poolSyncEveryN: 1,
 	}
 }
 

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { getClient } from '@/lib/api';
 import { clearBetaAccessToken, getBetaAccessToken, isBetaGateEnabled } from '@/lib/beta-access';
+import { isAdminWallet } from '@/lib/network';
 import { Invites } from '@revalon/sdk';
 import { useMounted } from '@/hooks/useMounted';
 import { useWalletAddress } from '@/hooks/useWallet';
@@ -35,7 +36,11 @@ export function BetaGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const mounted = useMounted();
   const wallet = useWalletAddress();
-  const skipGate = useMemo(() => !isBetaGateEnabled() || isPublicPath(pathname), [pathname]);
+  const adminBypass = mounted && isAdminWallet(wallet);
+  const skipGate = useMemo(
+    () => !isBetaGateEnabled() || isPublicPath(pathname) || adminBypass,
+    [pathname, adminBypass],
+  );
   const [verified, setVerified] = useState<boolean | null>(() => (skipGate ? true : null));
 
   const trustedSession =

@@ -107,6 +107,7 @@ function formatLtvExplanation(explanation?: string) {
 }
 
 const TERM_PRESETS: ReadonlyArray<{ label: string; days: number }> = [
+  { label: '1d', days: 1 },
   { label: '7d', days: 7 },
   { label: '14d', days: 14 },
   { label: '30d', days: 30 },

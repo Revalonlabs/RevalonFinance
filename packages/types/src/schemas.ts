@@ -31,11 +31,11 @@ export const LoanIdSchema = TxHashSchema;
 //
 // The borrow page lets the user request a quote for up to 500 USDC against
 // their bundle. Term is any whole number of days from 1 to 60 (the protocol
-// envelope in beta) — the UI surfaces 7/14/30/60 as quick presets plus a
+// envelope in beta) — the UI surfaces 1/7/14/30/60 as quick presets plus a
 // custom calendar picker. The form schema is shared with the next-safe-action
 // server action and the API request body.
 
-export const BORROW_TERM_MIN_DAYS = 7;
+export const BORROW_TERM_MIN_DAYS = 1;
 export const BORROW_TERM_MAX_DAYS = 60;
 
 /** Matches on-chain RelayPolicyRegistry.minLoanPrincipal (100 USDC, 6 decimals). */

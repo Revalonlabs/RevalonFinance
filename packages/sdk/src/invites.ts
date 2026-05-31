@@ -5,6 +5,7 @@ import type {
   InviteRecord,
   RedeemInviteRequest,
   RedeemInviteResponse,
+  RestoreBetaAccessRequest,
 } from '@revalon/types';
 import type { RevalonClient } from './client';
 
@@ -14,6 +15,10 @@ export function redeemInvite(client: RevalonClient, body: RedeemInviteRequest) {
 
 export function verifyBetaToken(client: RevalonClient, token: string) {
   return client.post<{ wallet: string; exp: number }>('/api/v1/invites/verify', { token });
+}
+
+export function restoreBetaAccess(client: RevalonClient, body: RestoreBetaAccessRequest) {
+  return client.post<RedeemInviteResponse>('/api/v1/invites/restore', body);
 }
 
 export function createInvite(client: RevalonClient, body: CreateInviteRequest) {

@@ -9,6 +9,15 @@ export function setBetaAccessToken(token: string) {
   localStorage.setItem(STORAGE_KEY, token);
 }
 
+/** Persist beta token + session verify cache after redeem or restore. */
+export function persistBetaSession(token: string, wallet: string) {
+  setBetaAccessToken(token);
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.setItem('revalon_beta_verified_token', token);
+    sessionStorage.setItem('revalon_beta_verified_wallet', wallet.toLowerCase());
+  }
+}
+
 export function clearBetaAccessToken() {
   localStorage.removeItem(STORAGE_KEY);
   if (typeof sessionStorage !== 'undefined') {

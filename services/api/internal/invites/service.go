@@ -50,12 +50,13 @@ func (c *ChainAllowlist) AddToAllowlist(ctx context.Context, wallet string) (str
 }
 
 type Service struct {
-	store   *Store
-	secret  string
-	ttl     time.Duration
-	chain   AllowlistGate
-	codeTTL time.Duration
-	mailer  InviteMailer
+	store         *Store
+	secret        string
+	ttl           time.Duration
+	chain         AllowlistGate
+	codeTTL       time.Duration
+	mailer        InviteMailer
+	adminWallets  map[string]struct{}
 }
 
 func NewService(store *Store, signingSecret string, chain AllowlistGate, mailer InviteMailer) *Service {
@@ -75,6 +76,27 @@ func (s *Service) SetCodeTTL(d time.Duration) {
 	if d > 0 {
 		s.codeTTL = d
 	}
+}
+
+// SetAdminWallets mirrors ADMIN_WALLET_ADDRESSES — ops wallets skip invite
+// redemption for app access (same as the /admin route guard).
+func (s *Service) SetAdminWallets(addrs []string) {
+	m := make(map[string]struct{}, len(addrs))
+	for _, a := range addrs {
+		a = strings.ToLower(strings.TrimSpace(a))
+		if a != "" {
+			m[a] = struct{}{}
+		}
+	}
+	s.adminWallets = m
+}
+
+func (s *Service) isAdminWallet(wallet string) bool {
+	if s.adminWallets == nil {
+		return false
+	}
+	_, ok := s.adminWallets[strings.ToLower(strings.TrimSpace(wallet))]
+	return ok
 }
 
 // MailerEnabled reports whether invite emails can be sent (Resend configured).
@@ -243,6 +265,64 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (*RedeemResult, er
 		BetaAccessToken: token,
 		WalletAddress:   wallet,
 		OnchainTxHash:   txHash,
+	}, nil
+}
+
+// RestoreAccess re-issues a beta access token for a wallet that already
+// redeemed an invite (Postgres) or is on the chain borrower allowlist.
+// Does not consume a new invite code — use after logout, expired token, or
+// cleared browser storage.
+func (s *Service) RestoreAccess(ctx context.Context, wallet string) (*RedeemResult, error) {
+	wallet = strings.ToLower(strings.TrimSpace(wallet))
+	if !common.IsHexAddress(wallet) {
+		return nil, errors.New("invalid wallet address")
+	}
+
+	if s.isAdminWallet(wallet) {
+		token, err := SignBetaToken(s.secret, wallet, s.ttl)
+		if err != nil {
+			return nil, err
+		}
+		return &RedeemResult{
+			BetaAccessToken: token,
+			WalletAddress:   wallet,
+		}, nil
+	}
+
+	listed := false
+	var err error
+	if s.chain != nil {
+		listed, err = s.chain.IsBorrowerAllowlisted(ctx, wallet)
+		if err != nil {
+			return nil, fmt.Errorf("allowlist read: %w", err)
+		}
+	}
+
+	redeemed := false
+	if s.store != nil {
+		redeemed, err = s.store.HasRedeemedInviteForWallet(ctx, wallet)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if !listed && !redeemed {
+		return nil, errors.New("wallet has not redeemed an invite")
+	}
+
+	if !listed && redeemed && s.chain != nil {
+		if _, err := s.chain.AddToAllowlist(ctx, wallet); err != nil {
+			return nil, fmt.Errorf("allowlist repair: %w", err)
+		}
+	}
+
+	token, err := SignBetaToken(s.secret, wallet, s.ttl)
+	if err != nil {
+		return nil, err
+	}
+	return &RedeemResult{
+		BetaAccessToken: token,
+		WalletAddress:   wallet,
 	}, nil
 }
 

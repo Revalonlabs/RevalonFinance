@@ -25,6 +25,10 @@ export interface RedeemInviteResponse {
   onchainTxHash?: string;
 }
 
+export interface RestoreBetaAccessRequest {
+  walletAddress: string;
+}
+
 export interface CreateInviteRequest {
   /** Optional — omit to mint a code-only invite to share by link/DM. */
   email?: string;

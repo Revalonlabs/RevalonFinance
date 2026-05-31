@@ -35,15 +35,38 @@ import (
 )
 
 const (
-	pollInterval = 8 * time.Second
+	defaultPollInterval = 8 * time.Second
 	// Alchemy free tier caps eth_getLogs to a 10-block range.
 	// Override with RECONCILER_MAX_BLOCKS_PER_POLL env var when on a paid RPC.
 	defaultMaxBlocksPerPoll = uint64(10)
 )
 
 // maxBlocksPerPoll is read from env at startup; falls back to the safe default above.
-// Resolved via os.Getenv in New() so we don't import os at package init time.
 var maxBlocksPerPoll = defaultMaxBlocksPerPoll
+
+func envPollInterval() time.Duration {
+	v := os.Getenv("RECONCILER_POLL_INTERVAL_SECONDS")
+	if v == "" {
+		return defaultPollInterval
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 5 {
+		return defaultPollInterval
+	}
+	return time.Duration(n) * time.Second
+}
+
+func envPoolSyncEveryNTicks() uint64 {
+	v := os.Getenv("RECONCILER_POOL_SYNC_EVERY_N")
+	if v == "" {
+		return 1
+	}
+	n, err := strconv.ParseUint(v, 10, 64)
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
+}
 
 type Reconciler struct {
 	chain            *contracts.Client
@@ -58,6 +81,9 @@ type Reconciler struct {
 	// on the frontend. Optional — nil means polling-only mode (legacy).
 	hub            *streams.Hub
 	lookbackBlocks uint64
+	pollInterval   time.Duration
+	poolSyncEveryN uint64
+	tickCount      uint64
 }
 
 func New(
@@ -86,6 +112,8 @@ func New(
 		log:            log,
 		confirmations:  confirmations,
 		lookbackBlocks: 200_000,
+		pollInterval:   envPollInterval(),
+		poolSyncEveryN: envPoolSyncEveryNTicks(),
 	}
 	if v := os.Getenv("RECONCILER_START_BLOCK"); v != "" {
 		if n, err := strconv.ParseUint(v, 10, 64); err == nil {
@@ -139,7 +167,11 @@ func (r *Reconciler) borrowerForLoan(ctx context.Context, loanID string) string 
 
 // Run blocks until ctx is done. Polls every `pollInterval`.
 func (r *Reconciler) Run(ctx context.Context) error {
-	t := time.NewTicker(pollInterval)
+	interval := r.pollInterval
+	if interval <= 0 {
+		interval = defaultPollInterval
+	}
+	t := time.NewTicker(interval)
 	defer t.Stop()
 	if err := r.tick(ctx); err != nil {
 		r.log.Warn("reconciler tick", zap.Error(err))
@@ -157,6 +189,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 }
 
 func (r *Reconciler) tick(ctx context.Context) error {
+	r.tickCount++
 	head, err := r.chain.BlockNumber(ctx)
 	if err != nil {
 		return fmt.Errorf("reconciler: head: %w", err)
@@ -175,8 +208,15 @@ func (r *Reconciler) tick(ctx context.Context) error {
 	if err := r.processLogs(ctx, "LiquidationExecutor", r.chain.LiquidationExecutor, finalised); err != nil {
 		return fmt.Errorf("reconciler: executor: %w", err)
 	}
-	// Refresh pool snapshot (cheap).
-	_ = r.pool.SyncFromChain(ctx)
+	// Refresh pool snapshot — 7 eth_call per sync. Skip most ticks in dev via
+	// RECONCILER_POOL_SYNC_EVERY_N; event handlers still update lender rows.
+	everyN := r.poolSyncEveryN
+	if everyN < 1 {
+		everyN = 1
+	}
+	if everyN == 1 || r.tickCount%everyN == 0 {
+		_ = r.pool.SyncFromChain(ctx)
+	}
 	// Replay openLoan txs that predated reconciler bootstrap (fixes stuck "confirming").
 	if err := r.backfillPendingOpenSubmissions(ctx); err != nil {
 		r.log.Warn("reconciler: backfill pending opens", zap.Error(err))
