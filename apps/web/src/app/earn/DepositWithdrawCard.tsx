@@ -11,15 +11,7 @@
  *   – Matches the mental model: one "manage liquidity" surface.
  *   – Lets us keep the right column ("Your lender position") as the
  *     read-only mirror.
- *   – Keeps the deposit / withdraw forms visually identical (input + Max
- *     + preview + CTA), so users learn the pattern once.
- *
- * The withdraw form derives its Max from the live lender-position query
- * (rlUSDC balance), and the USDC preview uses the live exchange rate from
- * the pool-stats query so users see exactly what they'll get before they
- * sign. We deliberately do NOT optimistically subtract the amount from the
- * displayed balance — the SSE `lender.withdrew` event will push the new
- * balance within a couple of blocks of the tx mining.
+ *   – Keeps the deposit / withdraw forms visually identical (input + Max + CTA).
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
@@ -29,8 +21,6 @@ import { ArrowDownToLine, ArrowUpFromLine, RefreshCw } from 'lucide-react';
 
 import {
   parseUSDC,
-  formatUSDC,
-  withdrawUsdcOutAtomic,
   DepositFormSchema,
   WithdrawFormSchema,
   type DepositFormValues,
@@ -49,8 +39,11 @@ import { CelebrationBurst } from '@/components/CelebrationBurst';
 import { TxLink } from '@/components/TxLink';
 import { surfacePremium } from '@/lib/chrome';
 import { shouldCelebrateFirstDeposit } from '@/lib/first-deposit-celebration';
+import { settlementDisplaySymbol } from '@/lib/wallet-stablecoins';
 import { useDepositToPool, useWithdrawFromPool } from '@/hooks/usePool';
 import { formatTransactionError } from '@/lib/tx-errors';
+
+const SETTLEMENT_SYMBOL = settlementDisplaySymbol();
 
 interface DepositWithdrawCardProps {
   wallet: string | undefined;
@@ -73,16 +66,14 @@ export function DepositWithdrawCard({
   return (
     <Card className={surfacePremium}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div className="space-y-2">
-          <CardTitle className="text-lg font-semibold tracking-tight">Manage liquidity</CardTitle>
-          <p className="max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
-            Approve & deposit USDC to mint rlUSDC, or burn rlUSDC to redeem USDC at the current
-            exchange rate.
+        <div className="space-y-1">
+          <CardTitle className="text-lg font-semibold tracking-tight">
+            Deposit or withdraw
+          </CardTitle>
+          <p className="max-w-md text-sm text-[var(--text-muted)]">
+            Add {SETTLEMENT_SYMBOL} to earn. Pull out anytime.
           </p>
         </div>
-        <span className="font-mono text-[11px] text-[var(--text-faint)]">
-          {wallet ? `${wallet.slice(0, 8)}…${wallet.slice(-6)}` : 'Connect wallet'}
-        </span>
       </CardHeader>
       <CardContent className="px-6 pb-8 pt-6">
         <Tabs defaultValue={initialTab}>
@@ -151,8 +142,8 @@ function DepositPanel({
         onComplete={() => setCelebrateFirstDeposit(false)}
       />
       <div className="space-y-2">
-        <Label htmlFor="earn-deposit" className="eyebrow">
-          Amount (pUSD)
+        <Label htmlFor="earn-deposit" className="text-sm font-medium text-[var(--text-muted)]">
+          Amount ({SETTLEMENT_SYMBOL})
         </Label>
         <div className="flex flex-wrap gap-2">
           <Input
@@ -160,14 +151,15 @@ function DepositPanel({
             {...register('amount')}
             inputMode="decimal"
             className="h-11 min-w-0 flex-1 rounded-xl border-[var(--line)] bg-[var(--surface)] font-mono text-sm"
-            aria-label="Deposit amount in pUSD"
+            aria-label={`Deposit amount in ${SETTLEMENT_SYMBOL}`}
             aria-invalid={!!amountError}
             aria-describedby={amountError ? 'earn-deposit-error' : undefined}
           />
           <Button
             type="button"
             variant="secondary"
-            className="h-11 shrink-0 rounded-full px-4"
+            size="lg"
+            className="shrink-0 rounded-full"
             onClick={() =>
               setValue('amount', formatUsdcInputFromAtomic(amountAtomic), {
                 shouldValidate: true,
@@ -185,14 +177,10 @@ function DepositPanel({
         ) : null}
       </div>
 
-      <PreviewBox>
-        You deposit <Strong>{amountInput || '0'} USDC</Strong> · You receive{' '}
-        <Strong>{amountInput || '0'} rlUSDC</Strong> (1:1 at current rate).
-      </PreviewBox>
-
       <div className="flex flex-wrap gap-2">
         <Button
-          className="h-11 rounded-full px-7"
+          size="lg"
+          className="rounded-full"
           disabled={!wallet || !isValid || BigInt(amountAtomic) <= 0n || deposit.isPending}
           onClick={() => {
             if (!wallet) return;
@@ -212,7 +200,7 @@ function DepositPanel({
               Depositing…
             </span>
           ) : (
-            'Approve + deposit'
+            'Deposit'
           )}
         </Button>
       </div>
@@ -226,26 +214,28 @@ function DepositPanel({
       ) : null}
 
       {hasPosition && position ? (
-        <div className="grid gap-3 border-t border-[var(--line)] pt-6 sm:grid-cols-3">
-          <MiniStat
-            label="Cost basis"
-            value={
+        <p className="border-t border-[var(--line)] pt-4 text-sm text-[var(--text-muted)]">
+          Deposited{' '}
+          <Money
+            variant="stat"
+            atomic={position.currentUsdcValueAtomic}
+            symbol={SETTLEMENT_SYMBOL}
+            className="inline"
+          />
+          {!position.indexerSynced ? null : BigInt(position.yieldEarnedAtomic || '0') > 0n ? (
+            <span className="text-[var(--green)]">
+              {' '}
+              · +
               <Money
                 variant="stat"
-                atomic={position.costBasisAtomic ?? position.usdcDepositedAtomic}
+                accent
+                atomic={position.yieldEarnedAtomic}
+                symbol={SETTLEMENT_SYMBOL}
+                className="inline"
               />
-            }
-          />
-          <MiniStat
-            label="Current value"
-            value={<Money variant="stat" accent atomic={position.currentUsdcValueAtomic} />}
-            highlight
-          />
-          <MiniStat
-            label="Yield earned"
-            value={<Money variant="stat" atomic={position.yieldEarnedAtomic} />}
-          />
-        </div>
+            </span>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );
@@ -256,11 +246,10 @@ function DepositPanel({
 function WithdrawPanel({
   wallet,
   position,
-  stats,
 }: {
   wallet: string | undefined;
   position: LenderPosition | undefined;
-  stats: PoolStats | undefined;
+  stats?: PoolStats | undefined;
 }) {
   const withdraw = useWithdrawFromPool(wallet);
   const {
@@ -299,30 +288,13 @@ function WithdrawPanel({
 
   const overBalance = rlAmountBig > 0n && rlAmountBig > rlBalanceBig;
 
-  // The Go API returns the live exchange rate as a 6dp decimal string (see
-  // `formatRateE18` in services/api/internal/lendingpool/service.go). Keep it
-  // as a string so the preview math stays in bigint — never coerce to Number.
-  const exchangeRate = stats?.exchangeRate ?? position?.exchangeRate ?? '1.000000';
-
-  const usdcOutPreview = useMemo(() => {
-    if (rlAmountBig === 0n) return '0';
-    // Mirrors `RelayLendingPool.withdraw`'s on-chain math exactly:
-    //   usdcOut = (rlUsdcAmount * rate) / RATE_PRECISION
-    // Bigint only — the contract recomputes precisely from atomic units, but
-    // the preview must already be precise for amounts ≥ 1,000 (previously the
-    // path went through Number(formatUSDC(...)), which returned NaN once
-    // `formatUSDC` inserted thousand-separator commas).
-    const usdcOutAtomic = withdrawUsdcOutAtomic(rlAmountAtomic, exchangeRate);
-    return formatUSDC(usdcOutAtomic, { decimals: 6, compact: true });
-  }, [rlAmountAtomic, rlAmountBig, exchangeRate]);
-
   const noPosition = rlBalanceBig === 0n;
 
   return (
     <div className="space-y-5">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="earn-withdraw" className="eyebrow">
+          <Label htmlFor="earn-withdraw" className="text-sm font-medium text-[var(--text-muted)]">
             Amount (rlUSDC)
           </Label>
           <span className="font-mono text-[11px] text-[var(--text-faint)]">
@@ -344,7 +316,8 @@ function WithdrawPanel({
           <Button
             type="button"
             variant="secondary"
-            className="h-11 shrink-0 rounded-full px-4"
+            size="lg"
+            className="shrink-0 rounded-full"
             disabled={noPosition}
             onClick={() =>
               setValue('rlUsdcAmount', formatUsdcInputFromAtomic(rlBalanceAtomic), {
@@ -375,15 +348,10 @@ function WithdrawPanel({
         ) : null}
       </div>
 
-      <PreviewBox>
-        You burn <Strong>{amountInput || '0'} rlUSDC</Strong> · You receive{' '}
-        <Strong>~{usdcOutPreview} USDC</Strong> at rate{' '}
-        <span className="text-[var(--text)]">{exchangeRate}</span>.
-      </PreviewBox>
-
       <div className="flex flex-wrap gap-2">
         <Button
-          className="h-11 rounded-full px-7"
+          size="lg"
+          className="rounded-full"
           disabled={
             !wallet ||
             !isValid ||
@@ -400,15 +368,14 @@ function WithdrawPanel({
               Withdrawing…
             </span>
           ) : (
-            'Burn rlUSDC + withdraw'
+            'Withdraw'
           )}
         </Button>
       </div>
 
       {noPosition ? (
         <p className="rounded-xl border border-dashed border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] px-4 py-3 text-sm text-[var(--text-muted)]">
-          You don&apos;t hold any rlUSDC yet. Switch to the Deposit tab to mint some, then come back
-          here to redeem.
+          No deposit yet. Use the Deposit tab first.
         </p>
       ) : null}
 
@@ -425,18 +392,6 @@ function WithdrawPanel({
 
 // ─────────  presentational helpers  ─────────
 
-function PreviewBox({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-4 font-mono text-[13px] text-[var(--text-muted)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]">
-      <p>{children}</p>
-    </div>
-  );
-}
-
-function Strong({ children }: { children: ReactNode }) {
-  return <span className="text-[var(--text)]">{children}</span>;
-}
-
 function ErrorBox({ children }: { children: ReactNode }) {
   return (
     <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 text-sm text-rose-200">
@@ -450,29 +405,6 @@ function SuccessBox({ label, children }: { label: string; children: ReactNode })
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_8%,var(--surface))] px-4 py-3 text-sm text-[var(--text)]">
       <span>{label}</span>
       {children}
-    </div>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-  highlight,
-}: {
-  label: string;
-  value: ReactNode;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className={
-        highlight
-          ? 'rounded-xl border border-[color-mix(in_srgb,var(--green)_35%,var(--line))] bg-[color-mix(in_srgb,var(--green)_6%,var(--surface))] p-4 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]'
-          : 'rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] p-4'
-      }
-    >
-      <p className="eyebrow">{label}</p>
-      <div className="mt-2 tabular-nums">{value}</div>
     </div>
   );
 }

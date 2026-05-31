@@ -33,7 +33,9 @@ const POL_DECIMALS = 18;
 const COPY = {
   page: 'Free test tokens and mock Polymarket positions on Polygon Amoy. Claim stablecoins, mint collateral, then borrow in the app.',
   claimEmpty:
-    'Tap claim to mint 1,000 pUSD and 1,000 USDC (6 decimals each). Revalon pays gas — no wallet signature.',
+    'Tap claim to mint 1,000 pUSD (borrow / repay / earn) and 1,000 test USDC (Kalshi later). Revalon pays gas — no wallet signature.',
+  stablecoinNote:
+    'pUSD is the settlement token for Polymarket loans on testnet. Test USDC is separate and not used to borrow or repay.',
   step2:
     'Sign once per market to mint YES + NO collateral to your wallet. One market is enough to borrow the 100 USDC minimum.',
 } as const;
@@ -168,6 +170,9 @@ export default function FaucetPage() {
           </CardHeader>
 
           <CardContent className="space-y-3 px-4 py-3">
+            <p className="text-xs leading-relaxed text-[var(--text-faint)]">
+              {COPY.stablecoinNote}
+            </p>
             {step1Done ? (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--text-muted)]">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--green)]" aria-hidden />

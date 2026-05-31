@@ -134,7 +134,10 @@ export default function LoansView() {
             defaultOpen={activeLoans.length === 0}
             className="reveal-section reveal-d-3 space-y-3"
           >
-            <CollapsibleTrigger className="group flex w-full items-center gap-2 px-1 text-left">
+            <CollapsibleTrigger
+              showChevron={false}
+              className="group flex w-full items-center gap-2 px-1 text-left"
+            >
               <h2 className="text-sm font-medium text-[var(--text-muted)]">History</h2>
               <Badge
                 variant="default"

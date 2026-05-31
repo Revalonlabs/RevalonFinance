@@ -11,18 +11,16 @@ import { motion } from 'framer-motion';
 import {
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   CircleHelp,
   FileSignature,
-  Gauge,
   HandCoins,
   RefreshCw,
   Sparkles,
-  TrendingUp,
 } from 'lucide-react';
 import { usePortfolio } from '@/hooks/usePortfolio';
 import { useCreateQuote, useLoans, useOpenLoan } from '@/hooks/useLoans';
 import { usePoolStats } from '@/hooks/usePool';
+import { useWalletStablecoins } from '@/hooks/useWalletStablecoins';
 import { useMounted } from '@/hooks/useMounted';
 import { useWalletAddress } from '@/hooks/useWallet';
 import { Money } from '@/components/Money';
@@ -33,7 +31,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import dynamic from 'next/dynamic';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
@@ -76,25 +73,19 @@ import { RevalonAPIError, Portfolio } from '@revalon/sdk';
 import { toUserMessage } from '@/lib/api-errors';
 import { formatOpenLoanError } from '@/lib/loan-open-errors';
 import { InfoTip } from '@/components/layout/InfoTip';
-import { InlineGlance } from '@/components/layout/InlineGlance';
 import { PageChrome } from '@/components/layout/PageChrome';
-import { SnapshotMetric } from '@/components/layout/SnapshotMetric';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { poolZoneLabel } from '@/lib/pool-footnotes';
+
+const OVERVIEW_TIP = 'What you owe and cash in your wallet.';
 
 const BORROW_COPY = {
   about:
-    'Borrow USDC against your prediction-market positions without selling them. Choose amount and term, get a quote, then confirm in your wallet.',
-  available:
-    'Maximum USDC you can borrow right now against floor pairs in your wallet. Zero while collateral is locked for an open loan.',
+    'Borrow against your prediction-market positions without selling them. Pick amount and term, get a quote, then confirm in your wallet.',
+  available: 'Most you can borrow today against your positions.',
+  amountToRepay: 'Pay this to unlock your collateral.',
   activeLoan:
     'You already have an open loan — collateral is locked in the vault. Repay first to borrow again.',
-  poolLiquidity: 'Lending pool health — utilisation and APY shift as borrowers draw and repay.',
-  apy: 'Current rate paid to lenders. Borrowing fees help fund this pool.',
-  utilisation: 'Share of pool capital currently lent out.',
-  zone: 'Pool health tier based on utilisation.',
-  quote:
-    'Signed offer valid for a short window. Confirms amount, fee, and due date before you approve in your wallet.',
+  quote: 'Short-lived signed offer. Confirm in your wallet.',
   snapshot:
     'Portfolio snapshot ID used to price your collateral. Refresh portfolio if positions changed.',
 } as const;
@@ -173,6 +164,7 @@ export default function BorrowPage() {
   const prefilledFromFaucet = useRef(false);
   const portfolio = usePortfolio(wallet);
   const pool = usePoolStats();
+  const walletStablecoins = useWalletStablecoins(wallet);
   const createQuote = useCreateQuote();
   const openLoan = useOpenLoan(wallet);
   const borrowerLoans = useLoans(wallet);
@@ -181,10 +173,11 @@ export default function BorrowPage() {
     () => (borrowerLoans.data?.loans ?? []).filter((l) => l.state === 'active').length,
     [borrowerLoans.data?.loans],
   );
-  const firstActiveLoanId = useMemo(
-    () => (borrowerLoans.data?.loans ?? []).find((l) => l.state === 'active')?.loanId,
+  const firstActiveLoan = useMemo(
+    () => (borrowerLoans.data?.loans ?? []).find((l) => l.state === 'active'),
     [borrowerLoans.data?.loans],
   );
+  const firstActiveLoanId = firstActiveLoan?.loanId;
 
   const {
     register,
@@ -270,9 +263,35 @@ export default function BorrowPage() {
   const principalError = errors.principal?.message;
 
   const utilPct = ((pool.data?.utilisationBps ?? 0) / 100).toFixed(1);
-  const apyPct = ((pool.data?.apyBps ?? 0) / 100).toFixed(2);
+  const poolZone = pool.data?.zone;
+  const poolIsStressed = poolZone === 'high' || poolZone === 'critical' || poolZone === 'emergency';
+
+  const allowlistedMarkets = useMemo(
+    () => (portfolio.data?.legs ?? []).filter((leg) => leg.isAllowlisted).length,
+    [portfolio.data?.legs],
+  );
 
   const canBorrowNow = borrowableBig >= minPrincipalBig;
+
+  const hasPausedBorrowing = activeLoanCount > 0 && !canBorrowNow;
+  const settlementSymbol = walletStablecoins.data?.settlementSymbol ?? 'USDC';
+  const settlementInWallet = walletStablecoins.data?.settlementAtomic ?? '0';
+  const enoughToRepay =
+    !!firstActiveLoan &&
+    BigInt(settlementInWallet || '0') >= BigInt(firstActiveLoan.outstandingDebtAtomic || '0');
+  const walletNote = hasPausedBorrowing
+    ? enoughToRepay
+      ? 'Ready to repay'
+      : `Need more ${settlementSymbol}`
+    : undefined;
+
+  const activeLoanDueLabel = firstActiveLoan
+    ? new Date(firstActiveLoan.maturityTs * 1000).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null;
 
   useEffect(() => {
     if (!wallet || !portfolio.data) return;
@@ -333,83 +352,106 @@ export default function BorrowPage() {
 
         <section className="reveal-section reveal-d-2">
           <Card className={surfacePremium}>
-            <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0 space-y-1">
-                <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
-                  {activeLoanCount > 0 && !canBorrowNow
-                    ? 'Borrowing paused'
-                    : 'Available to borrow'}
-                  <InfoTip label="Available to borrow" content={BORROW_COPY.available} />
+            <CardContent className="space-y-5 p-6">
+              {hasPausedBorrowing && firstActiveLoan ? (
+                <>
+                  <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">
+                    Summary
+                    <InfoTip label="Summary" content={OVERVIEW_TIP} />
+                  </p>
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm text-[var(--text-muted)]">You owe</p>
+                      <Money
+                        variant="display"
+                        atomic={firstActiveLoan.outstandingDebtAtomic}
+                        symbol={settlementSymbol}
+                      />
+                      <p className="text-xs text-[var(--text-faint)]">Due {activeLoanDueLabel}</p>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm text-[var(--text-muted)]">In wallet</p>
+                      <Money
+                        variant="display"
+                        atomic={settlementInWallet}
+                        symbol={settlementSymbol}
+                      />
+                      <p
+                        className={`text-xs ${enoughToRepay ? 'text-[var(--green)]' : 'text-[var(--text-faint)]'}`}
+                      >
+                        {walletNote}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+                    {firstActiveLoanId ? (
+                      <Button className="rounded-full px-6" asChild>
+                        <Link href={`/loans/${firstActiveLoanId}`}>Repay loan</Link>
+                      </Button>
+                    ) : null}
+                    <Button variant="secondary" className="rounded-full px-6" asChild>
+                      <Link href="/loans">All loans</Link>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm text-[var(--text-muted)]">Can borrow</p>
+                      <Money variant="display" atomic={borrowable} />
+                      {noPositions ? (
+                        <p className="text-xs text-[var(--text-faint)]">
+                          <Link
+                            href="/faucet"
+                            className="text-[var(--text)] underline-offset-4 hover:underline"
+                          >
+                            Get test positions
+                          </Link>{' '}
+                          to borrow against your markets.
+                        </p>
+                      ) : belowProtocolMin ? (
+                        <p className="text-xs text-[var(--text-faint)]">
+                          Your collateral supports {borrowableHuman} USDC, but the minimum loan is{' '}
+                          {MIN_LOAN_PRINCIPAL_USDC} USDC.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[var(--text-faint)]">
+                          {allowlistedMarkets > 0
+                            ? `${allowlistedMarkets} market${allowlistedMarkets === 1 ? '' : 's'} in your wallet · min ${MIN_LOAN_PRINCIPAL_USDC} USDC per loan`
+                            : `Minimum loan ${MIN_LOAN_PRINCIPAL_USDC} USDC`}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {canBorrowNow ? (
+                        <Button className="rounded-full px-6" asChild>
+                          <a href="#borrow-form">Set amount</a>
+                        </Button>
+                      ) : (
+                        <Button variant="secondary" className="rounded-full px-6" asChild>
+                          <Link href="/portfolio">View portfolio</Link>
+                        </Button>
+                      )}
+                      {activeLoanCount > 0 ? (
+                        <Button variant="secondary" className="rounded-full px-6" asChild>
+                          <Link href="/loans">All loans</Link>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {poolIsStressed && !hasPausedBorrowing ? (
+                <p className="rounded-xl border border-[color-mix(in_srgb,var(--amber)_35%,var(--line))] bg-[color-mix(in_srgb,var(--amber)_8%,transparent)] px-4 py-3 text-sm text-[var(--text-muted)]">
+                  {poolZone === 'high'
+                    ? `The lending pool is ${utilPct}% full — large borrows may take longer.`
+                    : `The lending pool is nearly full (${utilPct}%) — try a smaller amount or check back soon.`}
                 </p>
-                <Money variant="display" atomic={borrowable} />
-                {activeLoanCount > 0 && !canBorrowNow ? (
-                  <p className="text-xs text-[var(--text-faint)]">
-                    Repay your open loan to unlock collateral.
-                  </p>
-                ) : noPositions ? (
-                  <p className="text-xs text-[var(--text-faint)]">
-                    <Link
-                      href="/faucet"
-                      className="text-[var(--text)] underline-offset-4 hover:underline"
-                    >
-                      Get test positions
-                    </Link>{' '}
-                    to borrow.
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {canBorrowNow ? (
-                  <Button className="rounded-full px-6" asChild>
-                    <a href="#borrow-form">Set amount</a>
-                  </Button>
-                ) : activeLoanCount > 0 && firstActiveLoanId ? (
-                  <Button className="rounded-full px-6" asChild>
-                    <Link href={`/loans/${firstActiveLoanId}`}>Repay loan</Link>
-                  </Button>
-                ) : (
-                  <Button variant="secondary" className="rounded-full px-6" asChild>
-                    <Link href="/portfolio">View portfolio</Link>
-                  </Button>
-                )}
-                {activeLoanCount > 0 ? (
-                  <Button variant="secondary" className="rounded-full px-6" asChild>
-                    <Link href="/loans">All loans</Link>
-                  </Button>
-                ) : null}
-              </div>
+              ) : null}
             </CardContent>
           </Card>
-        </section>
-
-        <section className="reveal-section reveal-d-2 grid gap-3 sm:grid-cols-3">
-          <SnapshotMetric
-            icon={<HandCoins className="h-4 w-4" strokeWidth={1.75} />}
-            label="Your limit"
-            tip={BORROW_COPY.available}
-            value={<Money variant="stat" atomic={borrowable} />}
-          />
-          <SnapshotMetric
-            icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
-            label="Pool APY"
-            tip={BORROW_COPY.apy}
-            value={
-              <span className="text-base font-medium tabular-nums text-[var(--green)]">
-                {apyPct}%
-              </span>
-            }
-          />
-          <SnapshotMetric
-            icon={<Gauge className="h-4 w-4" strokeWidth={1.75} />}
-            label="Pool usage"
-            tip={BORROW_COPY.utilisation}
-            value={
-              <span className="text-base font-medium tabular-nums text-[var(--text)]">
-                {utilPct}%
-              </span>
-            }
-            hint={poolZoneLabel(pool.data?.zone)}
-          />
         </section>
 
         <div
@@ -418,13 +460,7 @@ export default function BorrowPage() {
         >
           <Card className={surfacePremium}>
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 border-b border-[var(--line)] py-4">
-              <CardTitle className="flex items-center gap-2 text-base font-medium">
-                Loan amount & term
-                <InfoTip
-                  label="Loan parameters"
-                  content="Pick how much USDC to borrow and when to repay. We generate a quote from your current portfolio."
-                />
-              </CardTitle>
+              <CardTitle className="text-base font-medium">Loan amount & term</CardTitle>
               {portfolio.isFetching && !portfolio.isPending ? (
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
                   <RefreshCw className="h-3 w-3 animate-spin" aria-hidden />
@@ -764,9 +800,8 @@ export default function BorrowPage() {
                     defaultOpen={false}
                     className="rounded-xl border border-[var(--line)]"
                   >
-                    <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
+                    <CollapsibleTrigger className="rounded-none px-4 py-3 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
                       Quote details
-                      <ChevronDown className="h-4 w-4 shrink-0 transition-transform [[data-state=open]_&]:rotate-180" />
                     </CollapsibleTrigger>
                     <CollapsibleContent className="border-t border-[var(--line)] px-4 pb-3 pt-2">
                       <Row
@@ -798,7 +833,10 @@ export default function BorrowPage() {
 
                   {quote.ltvPerCondition && quote.ltvPerCondition.length > 0 ? (
                     <Collapsible className="rounded-xl border border-[var(--line)]">
-                      <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
+                      <CollapsibleTrigger
+                        showChevron={false}
+                        className="rounded-none px-4 py-3 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+                      >
                         Per-market breakdown ({quote.ltvPerCondition.length})
                         <Sparkles className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
                       </CollapsibleTrigger>
@@ -958,41 +996,6 @@ export default function BorrowPage() {
             <Link href="/faucet">Faucet</Link>
           </Button>
         </section>
-
-        <Collapsible
-          defaultOpen={false}
-          className={`reveal-section reveal-d-5 ${surfacePremium} rounded-2xl`}
-        >
-          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
-            <span className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
-              Pool details
-              <InfoTip label="Pool" content={BORROW_COPY.poolLiquidity} />
-            </span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="grid gap-4 border-t border-[var(--line)] px-5 py-4 sm:grid-cols-3">
-              <InlineGlance
-                label="Utilisation"
-                tip={BORROW_COPY.utilisation}
-                value={`${utilPct}%`}
-              />
-              <InlineGlance label="Lender APY" tip={BORROW_COPY.apy} value={`${apyPct}%`} />
-              <InlineGlance
-                label="Zone"
-                tip={BORROW_COPY.zone}
-                value={
-                  <Badge
-                    variant="default"
-                    className="rounded-full border-[var(--line)] bg-[var(--surface)] font-normal normal-case tracking-normal"
-                  >
-                    {poolZoneLabel(pool.data?.zone)}
-                  </Badge>
-                }
-              />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
 
         <Dialog open={ltvDialogOpen} onOpenChange={setLtvDialogOpen}>
           <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--bg-elevated)]">

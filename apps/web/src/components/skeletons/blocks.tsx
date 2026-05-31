@@ -32,6 +32,69 @@ export function SkeletonHero({
   );
 }
 
+/** Overview card — two stat columns, footnote, pill CTAs (portfolio / earn / borrow). */
+export function SkeletonOverviewCard({ delay = 2 }: { delay?: 2 | 3 | 4 | 5 | 6 }) {
+  return (
+    <Card className={cn(`reveal-section reveal-d-${delay}`, surfacePremium)}>
+      <CardContent className="space-y-5 p-6">
+        <Skeleton className="h-4 w-24" />
+        <div className="grid gap-6 sm:grid-cols-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-9 w-36" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-3 w-44" />
+        <div className="flex flex-wrap gap-2 border-t border-[var(--line)] pt-4">
+          <Skeleton className="h-11 w-28 rounded-full" />
+          <Skeleton className="h-11 w-28 rounded-full" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Tabbed deposit / withdraw form card on /earn. */
+export function SkeletonFormCard({ delay = 3 }: { delay?: 2 | 3 | 4 | 5 | 6 }) {
+  return (
+    <Card className={cn(`reveal-section reveal-d-${delay}`, surfacePremium)}>
+      <CardHeader className="space-y-2 border-b border-[var(--line)] pb-5">
+        <Skeleton className="h-6 w-44" />
+        <Skeleton className="h-4 w-56" />
+      </CardHeader>
+      <CardContent className="space-y-5 px-6 pb-8 pt-6">
+        <div className="flex gap-2">
+          <Skeleton className="h-10 w-28 rounded-lg" />
+          <Skeleton className="h-10 w-28 rounded-lg" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-32" />
+          <div className="flex gap-2">
+            <Skeleton className="h-11 min-w-0 flex-1 rounded-xl" />
+            <Skeleton className="h-11 w-16 rounded-full" />
+          </div>
+        </div>
+        <Skeleton className="h-11 w-32 rounded-full" />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Collapsed details strip — pool details on /earn. */
+export function SkeletonCollapsibleRow({ delay = 5 }: { delay?: 2 | 3 | 4 | 5 | 6 }) {
+  return (
+    <Card className={cn(`reveal-section reveal-d-${delay} rounded-2xl`, surfacePremium)}>
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-4 w-4 rounded-sm" />
+      </div>
+    </Card>
+  );
+}
+
 /** N-column metric grid (default 4). Each tile mirrors `DashboardMetric`. */
 export function SkeletonMetricGrid({ cols = 4 }: { cols?: 2 | 3 | 4 | 8 }) {
   const gridClass =

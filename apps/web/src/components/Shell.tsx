@@ -6,15 +6,16 @@ import { useEffect, useRef, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import {
   ChevronDown,
+  CircleDollarSign,
+  Droplets,
   FileText,
   Gem,
-  HandCoins,
-  Landmark,
-  LayoutGrid,
+  LayoutDashboard,
   LogIn,
   LogOut,
-  Menu,
+  Receipt,
   Settings,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -26,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useAccountDisplayLabel } from '@/hooks/useAccountDisplayLabel';
 import { useMounted } from '@/hooks/useMounted';
 import { chromeContentMax } from '@/lib/chrome';
@@ -41,14 +41,14 @@ const NAV_ITEMS: NavLink[] = [
   { href: '/earn', label: 'Earn' },
 ];
 
-type MobileTab = { href: string; label: string; icon: typeof LayoutGrid };
+type MobileTab = { href: string; label: string; icon: typeof LayoutDashboard };
 
 /** Primary destinations on the mobile bottom bar — thumb-reachable, always visible. */
 const MOBILE_TABS: MobileTab[] = [
-  { href: '/portfolio', label: 'Home', icon: LayoutGrid },
-  { href: '/borrow', label: 'Borrow', icon: HandCoins },
-  { href: '/earn', label: 'Earn', icon: Landmark },
-  { href: '/loans', label: 'Loans', icon: FileText },
+  { href: '/portfolio', label: 'Home', icon: LayoutDashboard },
+  { href: '/borrow', label: 'Borrow', icon: CircleDollarSign },
+  { href: '/earn', label: 'Earn', icon: TrendingUp },
+  { href: '/loans', label: 'Loans', icon: Receipt },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -62,13 +62,6 @@ function navPillClass(active: boolean) {
     active
       ? 'shell-nav-link--active bg-[var(--surface)] shadow-[inset_0_1px_0_0_var(--portfolio-inset)]'
       : 'hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]',
-  );
-}
-
-function mobileNavLinkClass(active: boolean) {
-  return clsx(
-    'shell-nav-link block px-2 py-3 transition-colors hover:bg-[var(--surface)]',
-    active ? 'shell-nav-link--active' : '',
   );
 }
 
@@ -141,7 +134,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { ready: privyReady, authenticated: privyAuthed, login, logout } = usePrivy();
   const { primary: accountLabel, isMonospace: accountLabelMono } = useAccountDisplayLabel();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const accountMenu = useHoverDropdownMenu();
 
   // Privy initializes `ready` / `authenticated` synchronously on the client
@@ -159,24 +151,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
   // and free of tabs that would just bounce back to the gate.
   const onGate = pathname === '/beta';
 
-  useEffect(() => {
-    queueMicrotask(() => {
-      setMobileOpen(false);
-    });
-  }, [pathname]);
-
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
       <header className="shell-chrome sticky top-0 z-40 border-b border-[color-mix(in_srgb,var(--text)_7%,transparent)] bg-[color-mix(in_srgb,var(--bg-elevated)_82%,transparent)] backdrop-blur-xl backdrop-saturate-150">
         <div
           className={clsx(
             chromeContentMax,
-            'mx-auto flex h-[56px] items-center justify-between gap-3 px-4 md:px-6',
+            'mx-auto flex h-14 items-center gap-3 px-4 md:h-[56px] md:px-6',
           )}
         >
           <Link
             href="/portfolio"
-            className="shell-logo shrink-0 rounded-lg px-0.5 py-1 outline-none transition-opacity hover:opacity-[0.92] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)]"
+            className="shell-logo min-w-0 shrink-0 rounded-lg px-0.5 py-1 outline-none transition-opacity hover:opacity-[0.92] focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)]"
             aria-label="Revalon Finance home"
           >
             Revalon<sup>Finance</sup>
@@ -184,8 +170,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
           <nav
             className={clsx(
-              'hidden items-center gap-0.5 md:flex-1 md:justify-center lg:gap-1',
-              onGate ? 'md:hidden' : 'md:flex',
+              'hidden items-center gap-0.5 lg:gap-1',
+              onGate ? 'md:hidden' : 'md:flex md:flex-1 md:justify-center',
             )}
             aria-label="Main"
           >
@@ -212,47 +198,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          {onGate ? null : (
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="shrink-0 rounded-full p-2 md:hidden"
-                  aria-label="Open menu"
-                >
-                  <Menu className="h-5 w-5 text-[var(--text)]" aria-hidden />
-                </Button>
-              </SheetTrigger>
-              <SheetContent
-                side="right"
-                className="shell-chrome flex w-[min(100vw-1rem,20rem)] flex-col gap-0 overflow-y-auto"
-              >
-                <SheetHeader className="border-b border-[var(--line)] pb-4 text-left">
-                  <SheetTitle className="shell-chrome-menu-label">Menu</SheetTitle>
-                </SheetHeader>
-                <nav className="flex flex-col py-2" aria-label="More">
-                  {[
-                    { href: '/faucet', label: 'Faucet' },
-                    { href: '/rewards', label: 'Rewards' },
-                    { href: '/settings', label: 'Settings' },
-                  ].map((n) => (
-                    <Link
-                      key={n.href}
-                      href={n.href}
-                      className={mobileNavLinkClass(isActive(pathname, n.href))}
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      {n.label}
-                    </Link>
-                  ))}
-                </nav>
-              </SheetContent>
-            </Sheet>
-          )}
-
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {ready && authenticated ? (
               <RealtimeIndicator className="mr-1 hidden md:inline-flex" />
             ) : null}
@@ -265,16 +211,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
+                    aria-label={`Account menu for ${accountLabel}`}
                     className={clsx(
-                      'shell-chrome-btn flex cursor-pointer items-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[var(--surface)] px-3 py-1.5 shadow-[inset_0_1px_0_0_var(--portfolio-inset)]',
+                      'shell-chrome-btn flex cursor-pointer items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--text)_8%,transparent)] bg-[var(--surface)] p-2 shadow-[inset_0_1px_0_0_var(--portfolio-inset)] md:gap-2 md:px-3 md:py-1.5',
                       'outline-none',
                     )}
                     {...accountMenu.triggerHoverProps}
                   >
-                    <Wallet className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden />
+                    <Wallet
+                      className="h-4 w-4 text-[var(--text-faint)] md:h-3.5 md:w-3.5"
+                      aria-hidden
+                    />
                     <span
                       className={clsx(
-                        'max-w-[10rem] truncate text-[10px] tracking-[0.08em]',
+                        'hidden max-w-[10rem] truncate text-[10px] tracking-[0.08em] md:inline',
                         accountLabelMono
                           ? 'shell-chrome-mono normal-case'
                           : 'uppercase text-[var(--text)]',
@@ -294,6 +244,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   className="shell-chrome min-w-[12rem]"
                   {...accountMenu.contentHoverProps}
                 >
+                  <DropdownMenuItem asChild className="shell-dropdown-item">
+                    <Link
+                      href="/faucet"
+                      className={isActive(pathname, '/faucet') ? 'shell-nav-link--active' : ''}
+                    >
+                      <Droplets className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+                      Faucet
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild className="shell-dropdown-item">
                     <Link
                       href="/loans"
@@ -384,7 +343,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
           aria-label="Primary"
         >
-          <ul className="mx-auto flex max-w-md items-stretch justify-around">
+          <ul className="mx-auto flex max-w-md items-stretch justify-around px-1 pt-1">
             {MOBILE_TABS.map((tab) => {
               const active = isActive(pathname, tab.href);
               const Icon = tab.icon;
@@ -394,18 +353,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     href={tab.href}
                     aria-current={active ? 'page' : undefined}
                     className={clsx(
-                      'flex min-h-[3.25rem] flex-col items-center justify-center gap-1 px-1 py-2 transition-colors',
-                      active
-                        ? 'text-[var(--text)]'
-                        : 'text-[var(--text-faint)] hover:text-[var(--text-muted)]',
+                      'flex min-h-[3.5rem] flex-col items-center justify-center gap-1 px-1 py-1.5 transition-colors',
+                      active ? 'text-[var(--text)]' : 'text-[var(--text-faint)]',
                     )}
                   >
-                    <Icon
-                      className="h-[1.35rem] w-[1.35rem]"
-                      strokeWidth={active ? 2.1 : 1.75}
-                      aria-hidden
-                    />
-                    <span className="text-[10px] font-medium tracking-wide">{tab.label}</span>
+                    <span
+                      className={clsx(
+                        'flex h-8 w-10 items-center justify-center rounded-xl transition-[background-color,color,transform] duration-200',
+                        active
+                          ? 'bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]'
+                          : 'text-[var(--text-faint)]',
+                      )}
+                    >
+                      <Icon
+                        className="h-[1.125rem] w-[1.125rem]"
+                        strokeWidth={active ? 2 : 1.5}
+                        aria-hidden
+                      />
+                    </span>
+                    <span
+                      className={clsx(
+                        'text-[10px] font-medium leading-none tracking-wide',
+                        active ? 'text-[var(--text)]' : 'text-[var(--text-faint)]',
+                      )}
+                    >
+                      {tab.label}
+                    </span>
                   </Link>
                 </li>
               );

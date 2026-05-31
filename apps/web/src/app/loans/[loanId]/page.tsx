@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ChevronDown, Clock, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Clock, AlertTriangle } from 'lucide-react';
 import { useLoan, useLoanDrift, useRepayPreview } from '@/hooks/useLoans';
 import { Money } from '@/components/Money';
 import { Button } from '@/components/ui/button';
@@ -290,11 +290,10 @@ export default function LoanDetailPage() {
           defaultOpen={false}
           className={`reveal-section reveal-d-4 ${surfacePremium} rounded-2xl`}
         >
-          <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
+          <CollapsibleTrigger className="px-4 py-4 transition-colors hover:bg-[color-mix(in_srgb,var(--surface)_40%,transparent)] sm:px-5">
             <span className="text-sm font-medium text-[var(--text-muted)]">
               Audit & chain trail
             </span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-faint)] transition-transform [[data-state=open]_&]:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="grid gap-3 border-t border-[var(--line)] px-5 pb-5 pt-4 md:grid-cols-2">
