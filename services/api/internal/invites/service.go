@@ -50,13 +50,13 @@ func (c *ChainAllowlist) AddToAllowlist(ctx context.Context, wallet string) (str
 }
 
 type Service struct {
-	store         *Store
-	secret        string
-	ttl           time.Duration
-	chain         AllowlistGate
-	codeTTL       time.Duration
-	mailer        InviteMailer
-	adminWallets  map[string]struct{}
+	store        *Store
+	secret       string
+	ttl          time.Duration
+	chain        AllowlistGate
+	codeTTL      time.Duration
+	mailer       InviteMailer
+	adminWallets map[string]struct{}
 }
 
 func NewService(store *Store, signingSecret string, chain AllowlistGate, mailer InviteMailer) *Service {
