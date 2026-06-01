@@ -96,10 +96,10 @@ func inviteText(code, redeemURL string) string {
 	}
 	b.WriteString("Getting started:\n")
 	b.WriteString("1. Open the link above\n")
-	b.WriteString("2. Sign in with email or Google (recommended — works immediately on Amoy)\n")
-	b.WriteString("3. Or connect MetaMask or another wallet — approve the prompt to switch to Polygon Amoy testnet\n")
+	b.WriteString("2. Sign in with email or Google (recommended) — gasless txs on Amoy\n")
+	b.WriteString("3. Or connect MetaMask — approve the switch to Polygon Amoy testnet\n")
 	b.WriteString("4. Enter your invite code to unlock the app\n\n")
-	b.WriteString("After redeeming, use the in-app Faucet for test POL and USDC if you need gas or tokens.\n\n")
+	b.WriteString("Good to know: single-use code · gasless transactions on email/Google sign-up · external wallets need test POL from the in-app Faucet\n\n")
 	b.WriteString("Revalon Finance — Floor-aware lending\n")
 	return b.String()
 }
@@ -112,25 +112,92 @@ func inviteHTML(code, redeemURL string) string {
 	if redeemURL != "" {
 		safeURL := template.HTMLEscapeString(redeemURL)
 		cta = fmt.Sprintf(
-			`<a href="%s" style="display:inline-block;background:#0f0e0c;color:#faf6f0;text-decoration:none;font-weight:600;font-size:15px;padding:13px 26px;border-radius:12px;">Redeem invite &rarr;</a>`,
+			`<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:4px 0 0;">
+<a href="%s" style="display:inline-block;background:#0f0e0c;color:#faf6f0;text-decoration:none;font-weight:600;font-size:15px;padding:14px 28px;border-radius:12px;">Redeem invite &rarr;</a>
+</td></tr></table>`,
 			safeURL,
 		)
 	}
+
+	instructions := inviteInstructionsHTML()
+
 	return fmt.Sprintf(`<!doctype html><html><body style="margin:0;background:#faf6f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#faf6f0;padding:32px 16px;">
 <tr><td align="center">
-<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#fffdf9;border:1px solid #ece5da;border-radius:20px;padding:32px;">
-<tr><td>
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#fffdf9;border:1px solid #ece5da;border-radius:20px;overflow:hidden;">
+<tr><td style="padding:32px 32px 0;">
 <p style="margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#0f9d6b;">Private beta</p>
-<h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1a1715;">You&rsquo;re invited to Revalon</h1>
-<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#6b6157;">Borrow USDC against Polymarket positions on Polygon Amoy. Your invite unlocks the closed beta.</p>
+<h1 style="margin:0 0 12px;font-size:24px;font-weight:700;line-height:1.25;color:#1a1715;">You&rsquo;re invited to Revalon</h1>
+<p style="margin:0;font-size:15px;line-height:1.6;color:#6b6157;">Borrow USDC against Polymarket positions on Polygon Amoy. Your invite unlocks the closed beta.</p>
+</td></tr>
+<tr><td style="padding:24px 32px 0;">
 <p style="margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#9a9088;">Your invite code</p>
-<div style="font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:700;letter-spacing:6px;color:#1a1715;background:#f5efe6;border:1px solid #ece5da;border-radius:12px;padding:16px;text-align:center;">%s</div>
-<div style="margin:24px 0 8px;">%s</div>
-<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#6b6157;"><strong>Recommended:</strong> sign in with <strong>email or Google</strong> — no wallet setup required.</p>
-<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#6b6157;">Using MetaMask or another wallet? Approve the prompt to switch to <strong>Polygon Amoy testnet</strong> when asked.</p>
-<p style="margin:0;font-size:12px;line-height:1.6;color:#9a9088;">Single-use code · tied to the first wallet that redeems · test tokens available in-app after unlock</p>
-</td></tr></table>
+<div style="font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:5px;color:#1a1715;background:#f5efe6;border:1px solid #ece5da;border-radius:12px;padding:16px 12px;text-align:center;">%s</div>
+</td></tr>
+<tr><td style="padding:24px 32px 0;">%s</td></tr>
+<tr><td style="padding:24px 32px 32px;">%s</td></tr>
+</table>
 <p style="margin:20px 0 0;font-size:11px;color:#b0a89e;">Revalon Finance &middot; Floor-aware lending</p>
-</td></tr></table></body></html>`, safeCode, cta)
+</td></tr></table></body></html>`, safeCode, cta, instructions)
+}
+
+// inviteInstructionsHTML is the structured onboarding block below the CTA.
+func inviteInstructionsHTML() string {
+	step := func(num, title, body string) string {
+		return fmt.Sprintf(`<tr>
+<td valign="top" width="28" style="padding:0 12px 16px 0;">
+<div style="width:24px;height:24px;line-height:24px;border-radius:999px;background:#0f9d6b;color:#fff;font-size:12px;font-weight:700;text-align:center;">%s</div>
+</td>
+<td valign="top" style="padding:0 0 16px;">
+<p style="margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.4;color:#1a1715;">%s</p>
+<p style="margin:0;font-size:13px;line-height:1.55;color:#6b6157;">%s</p>
+</td>
+</tr>`, num, title, body)
+	}
+
+	steps := step("1", "Open your invite link", "Tap <strong>Redeem invite</strong> above — your code is pre-filled.")
+	steps += step("2", "Sign in with email or Google", "<strong>Recommended.</strong> Gasless txs on Amoy — no extension.")
+	steps += step("3", "Enter your code &amp; unlock", "Confirm the invite code, then explore borrow, earn, and the testnet faucet.")
+
+	pathCard := func(badge, badgeBg, badgeColor, title, body string) string {
+		return fmt.Sprintf(`<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;background:#fff;border:1px solid #ece5da;border-radius:12px;">
+<tr><td style="padding:14px 16px;">
+<p style="margin:0 0 6px;"><span style="display:inline-block;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:%s;background:%s;padding:3px 8px;border-radius:999px;">%s</span></p>
+<p style="margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.4;color:#1a1715;">%s</p>
+<p style="margin:0;font-size:13px;line-height:1.55;color:#6b6157;">%s</p>
+</td></tr></table>`,
+			badgeColor, badgeBg, badge, title, body)
+	}
+
+	recommended := pathCard(
+		"Recommended",
+		"#e6f7f0", "#0f7a52",
+		"Email or Google",
+		"Gasless on Amoy. No MetaMask required.",
+	)
+	wallet := pathCard(
+		"Also works",
+		"#f5efe6", "#6b6157",
+		"MetaMask or another wallet",
+		"Approve the switch to <strong>Polygon Amoy testnet</strong> when prompted. You&rsquo;ll need test POL — claim it from the in-app Faucet.",
+	)
+
+	footnote := `<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin-top:4px;background:#f5efe6;border:1px solid #ece5da;border-radius:10px;">
+<tr><td style="padding:12px 14px;">
+<p style="margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9a9088;">Good to know</p>
+<ul style="margin:0;padding:0 0 0 18px;color:#6b6157;font-size:12px;line-height:1.6;">
+<li style="margin:0 0 4px;">Single-use code — tied to the first wallet that redeems</li>
+<li style="margin:0;">Gasless txs on email or Google sign-up</li>
+</ul>
+</td></tr></table>`
+
+	return fmt.Sprintf(`<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#faf6f0;border:1px solid #ece5da;border-radius:14px;">
+<tr><td style="padding:18px 16px 8px;">
+<p style="margin:0 0 14px;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#9a9088;">How to get started</p>
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0">%s</table>
+<p style="margin:8px 0 10px;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#9a9088;">Sign-in options</p>
+%s
+%s
+%s
+</td></tr></table>`, steps, recommended, wallet, footnote)
 }
