@@ -11,7 +11,8 @@ import { toUserMessage } from '@/lib/api-errors';
 import { clearBetaAccessToken, getBetaAccessToken, persistBetaSession } from '@/lib/beta-access';
 import { Invites } from '@revalon/sdk';
 import { useWalletAddress } from '@/hooks/useWallet';
-import { isAdminWallet } from '@/lib/network';
+import { useEnsureAmoyChain } from '@/hooks/useEnsureAmoyChain';
+import { configuredChainLabel, isAdminWallet } from '@/lib/network';
 import { surfacePremium } from '@/lib/chrome';
 
 const REQUEST_ACCESS_URL = 'https://www.revalon.finance/request-access';
@@ -37,6 +38,7 @@ function walletsMatch(a: string | undefined, b: string | undefined): boolean {
 function BetaAccessInner() {
   const { login, authenticated, ready } = usePrivy();
   const wallet = useWalletAddress();
+  const { onAppChain, switching, switchToAppChain } = useEnsureAmoyChain(authenticated && ready);
   const router = useRouter();
   const searchParams = useSearchParams();
   // Prefill from a shared/emailed link: /beta?code=REVALON8
@@ -100,7 +102,16 @@ function BetaAccessInner() {
   async function redeem() {
     setError(null);
     if (!wallet) {
-      setError('Connect a wallet before redeeming your invite.');
+      setError('Sign in first, then redeem your invite.');
+      return;
+    }
+    if (!onAppChain) {
+      setError(`Switch to ${configuredChainLabel()} in your wallet, then try again.`);
+      try {
+        await switchToAppChain();
+      } catch {
+        /* banner / hook surfaces wallet-specific guidance */
+      }
       return;
     }
     const trimmed = code.trim().toUpperCase();
@@ -139,8 +150,9 @@ function BetaAccessInner() {
           Enter your invite
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-muted)]">
-          Revalon is in a closed beta on Polygon Amoy. Redeem an invite code once per wallet — after
-          that, signing back in with the same wallet restores access automatically.
+          Revalon is in a closed beta on Polygon Amoy. Sign in with email or Google for the
+          smoothest setup — or connect MetaMask and approve the switch to Amoy testnet when
+          prompted.
         </p>
 
         {/* Trust signals — replaces the dense paragraph */}
@@ -178,10 +190,10 @@ function BetaAccessInner() {
                 onClick={() => login()}
               >
                 <Wallet className="mr-2 h-4 w-4" aria-hidden />
-                Connect wallet
+                Sign in to redeem
               </Button>
               <p className="text-center text-[13px] text-[var(--text-faint)]">
-                We&apos;ll never move funds without your signature.
+                Email or Google recommended · MetaMask users: approve switch to Polygon Amoy
               </p>
             </>
           ) : (
@@ -233,11 +245,21 @@ function BetaAccessInner() {
                 type="button"
                 size="lg"
                 className="group h-12 w-full rounded-xl text-[15px]"
-                disabled={pending}
-                onClick={() => void redeem()}
+                disabled={pending || switching}
+                onClick={() => {
+                  if (!onAppChain) {
+                    void switchToAppChain().catch(() => undefined);
+                    return;
+                  }
+                  void redeem();
+                }}
               >
                 {pending ? (
                   'Redeeming…'
+                ) : switching ? (
+                  'Switching network…'
+                ) : !onAppChain ? (
+                  `Switch to ${configuredChainLabel()}`
                 ) : (
                   <>
                     Unlock beta

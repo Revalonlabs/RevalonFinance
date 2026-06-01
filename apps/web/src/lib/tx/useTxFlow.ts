@@ -139,6 +139,8 @@ export function useTxFlow(): TxFlowResult {
       const hashes: `0x${string}`[] = [];
       try {
         const wallet = await ensureSigner.resolve(opts.signer);
+        const { ensureAppChain } = await import('@/lib/ensure-chain');
+        await ensureAppChain(wallet);
         const signerAddr = wallet.address as `0x${string}`;
 
         for (let i = 0; i < opts.steps.length; i++) {

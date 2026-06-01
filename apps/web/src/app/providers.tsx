@@ -11,6 +11,7 @@ import { wagmiConfig } from '@/lib/wagmi';
 import { DEFAULT_CHAIN_ID, PRIVY_APP_ID, polygon, polygonAmoy } from '@/lib/chains';
 import { getClient } from '@/lib/api';
 import { PrivyWalletAligner } from '@/components/PrivyWalletAligner';
+import { WrongNetworkBanner } from '@/components/WrongNetworkBanner';
 import { PortfolioBootSeed } from '@/components/PortfolioBootSeed';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -115,7 +116,10 @@ export function Providers({
 
   const persister = useMemo(() => createIdbPersister(), []);
 
-  const defaultChain = DEFAULT_CHAIN_ID === 137 ? polygon : polygonAmoy;
+  const isMainnet = DEFAULT_CHAIN_ID === 137;
+  const defaultChain = isMainnet ? polygon : polygonAmoy;
+  /** Testnet beta: Amoy only — avoids users lingering on Polygon mainnet after connect. */
+  const supportedChains = isMainnet ? [polygon, polygonAmoy] : [polygonAmoy];
 
   return (
     <PrivyProvider
@@ -133,9 +137,9 @@ export function Providers({
           /** Headless signing — useTxFlow passes sponsor:true; no per-tx approval modal. */
           showWalletUIs: false,
         },
-        loginMethods: ['email', 'wallet', 'google'],
+        loginMethods: ['email', 'google', 'wallet'],
         defaultChain,
-        supportedChains: [polygonAmoy, polygon],
+        supportedChains,
       }}
     >
       <PersistQueryClientProvider
@@ -169,6 +173,7 @@ export function Providers({
           <AnalyticsIdentityBridge />
           <PortfolioBootSeed />
           <PrivyWalletAligner />
+          <WrongNetworkBanner />
           <RealtimeProvider>
             {/* App-wide tooltip context so InfoTip works on any page without
                 each route re-declaring its own provider (prevents the analytics
