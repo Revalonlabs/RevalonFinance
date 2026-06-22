@@ -107,12 +107,12 @@ type Config struct {
 	// Optional additive floors for /public/stats after a DB migration reset.
 	// Lets the analytics page resume pre-outage traction numbers while the
 	// reconciler catches up. New on-chain activity stacks on top.
-	AnalyticsBaselineExtraLoans      int64
-	AnalyticsBaselineExtraActive     int64
-	AnalyticsBaselineExtraBorrowed   string // USDC atomic
-	AnalyticsBaselineExtraBetaUsers  int64
-	AnalyticsBaselineMinWaitlist     int64
-	AnalyticsBaselineRepaymentBps    int64 // used when no closed loans indexed yet
+	AnalyticsBaselineExtraLoans     int64
+	AnalyticsBaselineExtraActive    int64
+	AnalyticsBaselineExtraBorrowed  string // USDC atomic
+	AnalyticsBaselineExtraBetaUsers int64
+	AnalyticsBaselineMinWaitlist    int64
+	AnalyticsBaselineRepaymentBps   int64 // used when no closed loans indexed yet
 }
 
 // Load reads .env if present and constructs a Config. Returns an error if any
