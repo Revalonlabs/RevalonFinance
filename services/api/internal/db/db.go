@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,11 +27,7 @@ func Open(ctx context.Context, dsn string) (*Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("db: parse dsn: %w", err)
 	}
-	cfg.MaxConns = 12
-	cfg.MinConns = 2
-	cfg.MaxConnLifetime = 30 * time.Minute
-	cfg.MaxConnIdleTime = 5 * time.Minute
-	cfg.HealthCheckPeriod = 30 * time.Second
+	applyPoolTuning(cfg)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("db: connect: %w", err)
@@ -40,6 +37,70 @@ func Open(ctx context.Context, dsn string) (*Pool, error) {
 		return nil, fmt.Errorf("db: ping: %w", err)
 	}
 	return &Pool{Pool: pool}, nil
+}
+
+// OpenWithFallback tries each DSN in order. Returns the pool and the index of
+// the URL that connected (0 = primary). On Neon free tier the primary often
+// hits compute quota; fallbacks are fresh projects in a rotation pool.
+func OpenWithFallback(ctx context.Context, urls []string) (*Pool, int, error) {
+	if len(urls) == 0 {
+		return nil, -1, errors.New("db: no database URLs configured")
+	}
+	var lastErr error
+	for i, dsn := range urls {
+		pool, err := Open(ctx, dsn)
+		if err == nil {
+			return pool, i, nil
+		}
+		lastErr = err
+		if !IsRetryableConnectErr(err) && i == 0 && len(urls) == 1 {
+			break
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("db: all database URLs failed")
+	}
+	return nil, -1, fmt.Errorf("db: all %d database URL(s) failed: %w", len(urls), lastErr)
+}
+
+// IsRetryableConnectErr reports whether another DSN in the rotation pool may work.
+func IsRetryableConnectErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "compute time quota") ||
+		strings.Contains(msg, "exceeded") ||
+		strings.Contains(msg, "connection refused") ||
+		strings.Contains(msg, "timeout") ||
+		strings.Contains(msg, "too many connections") ||
+		strings.Contains(msg, "xx000")
+}
+
+func applyPoolTuning(cfg *pgxpool.Config) {
+	maxConns := int32(12)
+	minConns := int32(2)
+	if v := os.Getenv("DATABASE_MAX_CONNS"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 32); err == nil && n > 0 {
+			maxConns = int32(n)
+		}
+	}
+	if os.Getenv("DATABASE_SCALE_TO_ZERO") == "1" {
+		minConns = 0
+		if maxConns > 8 {
+			maxConns = 8
+		}
+	}
+	if v := os.Getenv("DATABASE_MIN_CONNS"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 32); err == nil && n >= 0 {
+			minConns = int32(n)
+		}
+	}
+	cfg.MaxConns = maxConns
+	cfg.MinConns = minConns
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.MaxConnIdleTime = 5 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
 }
 
 // Migrate runs every migration file in `dir` whose name has not been recorded

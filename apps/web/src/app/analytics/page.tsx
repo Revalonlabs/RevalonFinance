@@ -34,7 +34,9 @@ type PublicStats = {
   chain: string;
 };
 
-const REFRESH_MS = 30_000;
+// Traction metrics change on reconciler ticks (60s+), not sub-minute. Align poll
+// with API Cache-Control (max-age=60) so the browser can serve stale-while-revalidate.
+const REFRESH_MS = 60_000;
 
 function pctFromBps(bps: number): string {
   return `${(bps / 100).toFixed(2)}%`;
@@ -61,7 +63,7 @@ export default function AnalyticsPage() {
     let cancelled = false;
     const pull = async () => {
       try {
-        const res = await fetch('/api/v1/public/stats', { cache: 'no-store' });
+        const res = await fetch('/api/v1/public/stats');
         if (!res.ok) throw new Error(`request_failed_${res.status}`);
         const json = (await res.json()) as PublicStats;
         if (cancelled) return;
@@ -95,7 +97,7 @@ export default function AnalyticsPage() {
           <BarChart3 className="h-7 w-7 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden />
         }
         title="Traction"
-        description="Real on-chain activity across the Revalon lending protocol — refreshed every 30 seconds and verifiable on-chain."
+        description="Real on-chain activity across the Revalon lending protocol — refreshed every minute and verifiable on-chain."
         actions={
           stats ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--text-muted)]">

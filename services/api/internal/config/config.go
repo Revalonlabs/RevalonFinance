@@ -42,8 +42,9 @@ type Config struct {
 	PrivyAppSecret string
 	PrivyJWKSURL   string
 
-	DatabaseURL string
-	RedisURL    string
+	DatabaseURL          string
+	DatabaseURLFallbacks []string // DATABASE_URL_FALLBACKS — comma-separated Neon rotation pool
+	RedisURL             string
 
 	KalshiBaseURL   string
 	KalshiTimeoutMs int
@@ -102,6 +103,16 @@ type Config struct {
 
 	// Disable POL drip (e.g. when the deployer is low on funds).
 	FaucetPolDripDisabled bool
+
+	// Optional additive floors for /public/stats after a DB migration reset.
+	// Lets the analytics page resume pre-outage traction numbers while the
+	// reconciler catches up. New on-chain activity stacks on top.
+	AnalyticsBaselineExtraLoans      int64
+	AnalyticsBaselineExtraActive     int64
+	AnalyticsBaselineExtraBorrowed   string // USDC atomic
+	AnalyticsBaselineExtraBetaUsers  int64
+	AnalyticsBaselineMinWaitlist     int64
+	AnalyticsBaselineRepaymentBps    int64 // used when no closed loans indexed yet
 }
 
 // Load reads .env if present and constructs a Config. Returns an error if any
@@ -140,8 +151,9 @@ func Load() (*Config, error) {
 		PrivyAppSecret: os.Getenv("PRIVY_APP_SECRET"),
 		PrivyJWKSURL:   getenv("PRIVY_JWKS_URL", ""),
 
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		RedisURL:    getenv("REDIS_URL", "redis://localhost:6379"),
+		DatabaseURL:          os.Getenv("DATABASE_URL"),
+		DatabaseURLFallbacks: split(os.Getenv("DATABASE_URL_FALLBACKS")),
+		RedisURL:             getenv("REDIS_URL", "redis://localhost:6379"),
 
 		KalshiBaseURL:   getenv("KALSHI_BASE_URL", "https://demo.kalshi.co"),
 		KalshiTimeoutMs: int(mustInt64("KALSHI_TIMEOUT_MS", 10_000)),
@@ -186,6 +198,13 @@ func Load() (*Config, error) {
 		FaucetPolMinTopupWei:  getenv("FAUCET_POL_MIN_TOPUP_WEI", "100000000000000000"), // top-up only if < 0.1 POL
 		FaucetCooldownSecs:    mustInt64("FAUCET_COOLDOWN_SECONDS", 24*60*60),
 		FaucetPolDripDisabled: os.Getenv("FAUCET_POL_DISABLED") == "1",
+
+		AnalyticsBaselineExtraLoans:     mustInt64("ANALYTICS_BASELINE_EXTRA_LOANS", 0),
+		AnalyticsBaselineExtraActive:    mustInt64("ANALYTICS_BASELINE_EXTRA_ACTIVE", 0),
+		AnalyticsBaselineExtraBorrowed:  os.Getenv("ANALYTICS_BASELINE_EXTRA_BORROWED_ATOMIC"),
+		AnalyticsBaselineExtraBetaUsers: mustInt64("ANALYTICS_BASELINE_EXTRA_BETA_USERS", 0),
+		AnalyticsBaselineMinWaitlist:    mustInt64("ANALYTICS_BASELINE_MIN_WAITLIST", 0),
+		AnalyticsBaselineRepaymentBps:   mustInt64("ANALYTICS_BASELINE_REPAYMENT_BPS", 0),
 	}
 
 	if cfg.PrivyAppID != "" && cfg.PrivyJWKSURL == "" {
@@ -221,6 +240,26 @@ func Load() (*Config, error) {
 // IsDev reports whether GO_ENV is development or test.
 func (c *Config) IsDev() bool {
 	return c.GoEnv == "development" || c.GoEnv == "test"
+}
+
+// DatabaseURLs returns DATABASE_URL followed by any fallbacks, deduplicated.
+// Used to rotate across multiple Neon free-tier projects when compute quota
+// blocks the primary.
+func (c *Config) DatabaseURLs() []string {
+	seen := make(map[string]struct{}, 1+len(c.DatabaseURLFallbacks))
+	out := make([]string, 0, 1+len(c.DatabaseURLFallbacks))
+	for _, u := range append([]string{c.DatabaseURL}, c.DatabaseURLFallbacks...) {
+		u = strings.TrimSpace(u)
+		if u == "" {
+			continue
+		}
+		if _, ok := seen[u]; ok {
+			continue
+		}
+		seen[u] = struct{}{}
+		out = append(out, u)
+	}
+	return out
 }
 
 func getenv(key, fallback string) string {

@@ -65,11 +65,17 @@ func main() {
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Open(rootCtx, cfg.DatabaseURL)
+	pool, dbIdx, err := db.OpenWithFallback(rootCtx, cfg.DatabaseURLs())
 	if err != nil {
 		log.Fatal("postgres", zap.Error(err))
 	}
 	defer pool.Close()
+	if dbIdx > 0 {
+		log.Warn("postgres connected via fallback URL",
+			zap.Int("fallbackIndex", dbIdx),
+			zap.Int("poolSize", len(cfg.DatabaseURLs())),
+		)
+	}
 
 	migDir := resolveMigrationsDir()
 	if err := db.Migrate(rootCtx, pool, migDir); err != nil {

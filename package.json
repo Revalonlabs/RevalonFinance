@@ -13,6 +13,7 @@
     "dev:web": "pnpm --filter @revalon/web dev",
     "dev:api": "docker compose up redis api",
     "dev:stop": "docker compose --profile web down",
+    "neon:probe": "node scripts/neon-probe.mjs",
     "dev:contracts": "pnpm --filter @revalon/contracts node",
     "build": "pnpm turbo build",
     "lint": "pnpm turbo lint",

@@ -1,0 +1,11 @@
+# Local dev overrides — auto-loaded by `docker compose`.
+# DATABASE_URL comes from .env (Neon rotation pool). RPC tuning saves free-tier quota.
+services:
+  api:
+    environment:
+      - RPC_URL_PRIMARY=https://polygon-amoy.g.alchemy.com/v2/yiWvgrx8lgRQLdCYh4eKj
+      - RPC_URL_FALLBACK=https://rpc-amoy.polygon.technology
+      - RECONCILER_POLL_INTERVAL_SECONDS=60
+      - RECONCILER_POOL_SYNC_EVERY_N=10
+      - DATABASE_SCALE_TO_ZERO=1
+      - DATABASE_MAX_CONNS=8

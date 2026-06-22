@@ -243,7 +243,24 @@ func registerPublic(g *gin.RouterGroup, d Deps) {
 			repaymentRateBps = (closedRepaid * 10000) / totalClosed
 		}
 
-		c.Header("Cache-Control", "public, max-age=15, stale-while-revalidate=30")
+		if b := d.Cfg; b != nil {
+			adjusted := applyAnalyticsBaseline(b, publicStatsSnapshot{
+				TotalLoansOpened:   totalLoans,
+				ActiveLoans:        activeLoans,
+				TotalValueBorrowed: totalBorrowedAtomic,
+				BetaUsers:          betaUsers,
+				WaitlistSize:       waitlistSize,
+				RepaymentRateBps:   repaymentRateBps,
+			}, totalClosed)
+			totalLoans = adjusted.TotalLoansOpened
+			activeLoans = adjusted.ActiveLoans
+			totalBorrowedAtomic = adjusted.TotalValueBorrowed
+			betaUsers = adjusted.BetaUsers
+			waitlistSize = adjusted.WaitlistSize
+			repaymentRateBps = adjusted.RepaymentRateBps
+		}
+
+		c.Header("Cache-Control", "public, max-age=60, stale-while-revalidate=120")
 		c.JSON(http.StatusOK, gin.H{
 			"totalLoansOpened":   totalLoans,
 			"totalValueBorrowed": totalBorrowedAtomic,
