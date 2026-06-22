@@ -284,15 +284,12 @@ func utilisationBpsFromAtomics(deployedAtomic, totalLenderAtomic string) int {
 }
 
 // poolApyBpsForUtilisation matches the v1 tiered lender APY model used in AppendApyPoint.
+// Floor 10% (1000 bps); upside to 12% (1200 bps) when utilisation exceeds 75%.
 func poolApyBpsForUtilisation(utilBps int64) int {
-	switch {
-	case utilBps > 7500:
+	if utilBps > 7500 {
 		return 1200
-	case utilBps > 3000:
-		return 800
-	default:
-		return 600
 	}
+	return 1000
 }
 
 // classifyZone maps utilisation bps to the zone label per system design §6.5.

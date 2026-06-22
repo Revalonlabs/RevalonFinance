@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'Earn yield by lending USDC',
   description:
-    'Deposit USDC and earn origination fees from Revalon borrowers. Floor APY of 6%, dynamic upside above 30% utilisation. Minted as rlUSDC.',
+    'Deposit USDC and earn origination fees from Revalon borrowers. Floor APY of 10%, dynamic upside to 12% above 75% utilisation. Minted as rlUSDC.',
   alternates: { canonical: 'https://app.revalonlabs.xyz/earn' },
   openGraph: {
     title: 'Earn yield — Revalon Finance',

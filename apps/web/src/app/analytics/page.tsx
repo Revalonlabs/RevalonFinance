@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -24,7 +24,6 @@ type PublicStats = {
   activeLoans: number;
   repaymentRateBps: number;
   totalDeposits: string;
-  currentApyBps: number;
   utilisationBps: number;
   betaUsers: number;
   waitlistSize: number;
@@ -47,17 +46,12 @@ function isHexAddress(value: string | undefined): value is string {
 }
 
 const statValue = 'font-mono text-xl font-medium tracking-normal text-[var(--text)]';
+const CURRENT_APY_RANGE = '10–12%';
 
 export default function AnalyticsPage() {
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
-
-  useEffect(() => {
-    const tick = setInterval(() => setNowUnix(Math.floor(Date.now() / 1000)), 1000);
-    return () => clearInterval(tick);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,7 +64,7 @@ export default function AnalyticsPage() {
         setStats(json);
         setError(null);
       } catch {
-        if (!cancelled) setError('Could not load live protocol stats.');
+        if (!cancelled) setError('Could not load protocol stats.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -83,32 +77,16 @@ export default function AnalyticsPage() {
     };
   }, []);
 
-  const updatedAgo = useMemo(() => {
-    if (!stats?.updatedAtUnix) return null;
-    return Math.max(0, nowUnix - stats.updatedAtUnix);
-  }, [nowUnix, stats?.updatedAtUnix]);
-
   return (
     <div className="space-y-8">
       <PageChrome
         className="reveal-section reveal-d-1 space-y-3"
-        eyebrow="Live protocol metrics"
+        eyebrow="Protocol metrics"
         icon={
           <BarChart3 className="h-7 w-7 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden />
         }
         title="Traction"
-        description="Real on-chain activity across the Revalon lending protocol — refreshed every minute and verifiable on-chain."
-        actions={
-          stats ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--text-muted)]">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--green)] opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--green)]" />
-              </span>
-              Live{updatedAgo !== null ? ` · ${updatedAgo}s ago` : ''}
-            </span>
-          ) : null
-        }
+        description="On-chain activity across the Revalon lending protocol — verifiable on-chain."
       />
 
       {loading ? (
@@ -179,8 +157,8 @@ export default function AnalyticsPage() {
             <SnapshotMetric
               icon={<Percent className="h-4 w-4" aria-hidden />}
               label="Current APY"
-              tip="Annualised yield paid to lenders right now."
-              value={<span className={statValue}>{pctFromBps(stats.currentApyBps)}</span>}
+              tip="Tiered lender yield: 10% floor below 75% utilisation, up to 12% above."
+              value={<span className={statValue}>{CURRENT_APY_RANGE}</span>}
             />
             <SnapshotMetric
               icon={<Gauge className="h-4 w-4" aria-hidden />}
