@@ -37,7 +37,7 @@ jobs:
 
       - name: Extract image metadata (API)
         id: meta_api
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/revalon-api
           tags: |
@@ -55,7 +55,7 @@ jobs:
 
       - name: Extract image metadata (Web)
         id: meta_web
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/revalon-web
           tags: |
