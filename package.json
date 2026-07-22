@@ -30,11 +30,11 @@
     "clean": "pnpm turbo clean && rm -rf node_modules"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1",
-    "prettier": "^3.4.2",
-    "prettier-plugin-solidity": "^1.4.1",
-    "turbo": "^2.5.0",
-    "typescript": "^5.9.0"
+    "concurrently": "^10.0.3",
+    "prettier": "^3.9.6",
+    "prettier-plugin-solidity": "^2.3.1",
+    "turbo": "^2.10.6",
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=22.0.0",
